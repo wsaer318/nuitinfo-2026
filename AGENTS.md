@@ -15,6 +15,7 @@ avant de planifier.
 | `npm run format` | Corrige la mise en forme et les erreurs de lint réparables |
 | `npm run defi -- <nom>` | Crée `src/defis/<nom>/` à partir du modèle |
 | `npm start` | Sert l'API et l'interface compilée, comme en production |
+| `npm run outils` | Dans une copie neuve : recrée le bac à sable et réinstalle Spec Kit |
 
 ## Branches
 
@@ -35,9 +36,27 @@ Ne valide jamais directement sur `main`. Ce qui reste sur `dev` à 08h01 n'est p
 | `src/web/` | Interface React |
 | `src/defis/<nom>/` | Tout le code d'un défi : `web.tsx`, `server.ts`, et ses fichiers |
 | `specs/<n>-<nom>/` | Spécification, plan, tâches et `rendu.md` (Spec Kit) |
+| `docs/` | `SUJET.md` et `DEFIS.md` |
 | `data/` | Jeux de données du sujet |
 | `public/` | Ressources servies par le site, inscrites dans `public/SOURCES.md` |
+
+## Ce que git suit, et ce qui reste sur ton poste
+
+Git suit ce qu'il faut pour construire, lancer et comprendre le site. Ce qui sert à le fabriquer
+reste local et n'est jamais validé :
+
+| Dossier ignoré | Contenu |
+|---|---|
+| `bac_a_sable/missions/` | Fils de mission des agents, avec `consignes/` et `retours/` |
+| `bac_a_sable/essais/` | Code jetable pour essayer une approche |
+| `bac_a_sable/kits/` | Fichiers fournis par les défis |
 | `rendus/` | Captures, PDF et vidéos déposés auprès des jurys |
+| `.specify/` et `.claude/skills/` | Outillage Spec Kit, sauf la constitution, qui est suivie |
+
+- Le code du site n'importe rien de `bac_a_sable/` : le lint le refuse.
+- Un fichier ignoré n'est ni sauvegardé ni partagé. Ce qui mérite d'être gardé en sort : un
+  essai concluant devient du code dans `src/`, une décision va dans la spécification.
+- Rien ne s'écrit à la racine de `bac_a_sable/` : chaque fichier va dans un des trois dossiers.
 
 ## Règles à respecter en écrivant du code
 
@@ -59,10 +78,11 @@ Ne valide jamais directement sur `main`. Ce qui reste sur `dev` à 08h01 n'est p
   texte pour `curl`) ou qui installe un service worker se teste avec `npm run prod`, sur le
   port 3000.
 - Deux sessions en parallèle travaillent chacune dans sa copie de travail (worktree), avec ses
-  ports : `PORT` pour le serveur, `PORT_WEB` pour l'interface.
+  ports : `PORT` pour le serveur, `PORT_WEB` pour l'interface. Si les skills `/speckit-*`
+  manquent dans une copie neuve, lance `npm run outils`.
 
 ## Suivi
 
-- `SUJET.md` : le sujet national et le concept retenu.
-- `DEFIS.md` : les défis retenus, leur responsable, leur état ; et la grille des 28 défis.
+- `docs/SUJET.md` : le sujet national et le concept retenu.
+- `docs/DEFIS.md` : les défis retenus, leur responsable, leur état ; et la grille des 28 défis.
 - Une tâche est finie quand `npm run check` passe et que le résultat a été vu dans le navigateur.

@@ -1,0 +1,4 @@
+# Fichiers ignorés par git que Claude Code copie dans chaque nouvelle copie de
+# travail (worktree). Si l'outillage manque quand même, lance `npm run outils`.
+.specify/
+.claude/skills/

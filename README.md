@@ -14,6 +14,14 @@ npm run dev
 
 L'interface s'ouvre sur <http://localhost:5173> et le serveur écoute sur le port 3000.
 
+Pour travailler avec Spec Kit et les agents, une fois par copie du dépôt :
+
+```sh
+npm run outils
+```
+
+Cette commande recrée `bac_a_sable/` et réinstalle l'outillage Spec Kit, que git ne suit pas.
+
 Le travail se fait sur une branche par spécification, fusionnée dans `dev` quand ceci passe :
 
 ```sh
@@ -28,8 +36,8 @@ npm run promouvoir
 
 ## Organisation
 
-- [SUJET.md](SUJET.md) : le sujet et le concept retenu.
-- [DEFIS.md](DEFIS.md) : les défis retenus et la grille des 28 défis.
+- [docs/SUJET.md](docs/SUJET.md) : le sujet et le concept retenu.
+- [docs/DEFIS.md](docs/DEFIS.md) : les défis retenus et la grille des 28 défis.
 - [AGENTS.md](AGENTS.md) : commandes, arborescence et règles d'écriture.
 - [.specify/memory/constitution.md](.specify/memory/constitution.md) : les principes du projet.
 - `specs/` : une spécification pour le sujet, puis une par défi.
@@ -49,7 +57,7 @@ dossier retire le défi.
 | Heure | Étape |
 |---|---|
 | 16h39 | Lire le sujet, relever les éléments attendus et les lots des défis. Pas de code. |
-| 17h30 | Fixer le concept dans `SUJET.md` et spécifier le sujet. |
+| 17h30 | Fixer le concept dans `docs/SUJET.md` et spécifier le sujet. |
 | avant 21h30 | Inscrire l'équipe à cinq défis au plus. |
 | 05h00 | Plus de nouveau défi. |
 | 06h30 | Corrections seulement. |

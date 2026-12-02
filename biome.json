@@ -6,7 +6,7 @@
     "useIgnoreFile": true
   },
   "files": {
-    "includes": ["**", "!.specify", "!.claude", "!specs", "!dist", "!**/*.md"]
+    "includes": ["**", "!.specify", "!.claude", "!specs", "!dist", "!**/*.md", "!bac_a_sable"]
   },
   "formatter": {
     "indentStyle": "space",
@@ -23,6 +23,19 @@
       "preset": "recommended",
       "correctness": {
         "useImportExtensions": "error"
+      },
+      "style": {
+        "noRestrictedImports": {
+          "level": "error",
+          "options": {
+            "patterns": [
+              {
+                "group": ["**/bac_a_sable/**"],
+                "message": "Le code du site n'importe rien du bac à sable : ce dossier n'existe pas hors de ton poste."
+              }
+            ]
+          }
+        }
       }
     }
   },
@@ -43,6 +56,10 @@
                   {
                     "group": ["**/server/**", "**/web/**", "**/defis/**"],
                     "message": "src/core ne dépend ni du serveur, ni de l'interface, ni des défis."
+                  },
+                  {
+                    "group": ["**/bac_a_sable/**"],
+                    "message": "Le code du site n'importe rien du bac à sable : ce dossier n'existe pas hors de ton poste."
                   }
                 ]
               }
@@ -63,6 +80,10 @@
                   {
                     "group": ["../*/**", "!../../**"],
                     "message": "Un défi ne dépend pas d'un autre défi. Ce qui est commun va dans src/core."
+                  },
+                  {
+                    "group": ["**/bac_a_sable/**"],
+                    "message": "Le code du site n'importe rien du bac à sable : ce dossier n'existe pas hors de ton poste."
                   }
                 ]
               }

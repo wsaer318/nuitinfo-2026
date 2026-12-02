@@ -21,7 +21,8 @@
     "defi": "node scripts/nouveau-defi.ts",
     "promouvoir": "node scripts/promouvoir.ts",
     "prod": "npm run build && npm start",
-    "fumee": "node scripts/fumee.ts"
+    "fumee": "node scripts/fumee.ts",
+    "outils": "node scripts/outils.ts"
   },
   "dependencies": {
     "@hono/node-server": "2.1.11",

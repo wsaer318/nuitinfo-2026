@@ -1,8 +1,10 @@
 <!--
 Sync Impact Report
-- Version : 1.1.0 → 1.2.0 (MINEUR : le principe III distingue trois natures de défi ; la méthode
-  de travail allège le plan des défis et impose une copie de travail par session parallèle.
-  Amendement issu de la critique indépendante, voir docs/missions/critique-organisation.md)
+- Version : 1.2.0 → 1.2.1 (CORRECTIF : `DEFIS.md` est déplacé dans `docs/` ; la méthode de travail
+  précise ce que git suit et ce qui reste local)
+- 1.1.0 → 1.2.0 (MINEUR : le principe III distingue trois natures de défi ; la méthode de travail
+  allège le plan des défis et impose une copie de travail par session parallèle. Amendement issu
+  d'une critique indépendante)
 - 1.0.0 → 1.1.0 (MINEUR : le principe I distingue `main`, ce qui est en ligne, de `dev`, la
   branche d'intégration ; la méthode de travail fixe la promotion de `dev` vers `main`)
 - Historique : modèle vierge → 1.0.0 (première ratification)
@@ -122,9 +124,11 @@ change trop vite pendant la Nuit pour que ses tests survivent.
   pas rendu.
 - Échéances : cinq défis choisis avant 21h30 ; plus de nouveau défi après 05h00 ; corrections
   seulement après 06h30 ; rendus déposés à 07h00.
-- `DEFIS.md` dit à tout moment quels défis sont retenus, qui les porte et où ils en sont.
+- `docs/DEFIS.md` dit à tout moment quels défis sont retenus, qui les porte et où ils en sont.
 - Les spécifications et les décisions vivent dans le dépôt. Le journal des sessions d'assistant
   vit dans Global Brain. Aucun fait n'est tenu aux deux endroits.
+- Git suit ce qu'il faut pour construire, lancer et comprendre le site. Les missions d'agents,
+  les essais et l'outillage restent locaux, dans `bac_a_sable/` et les dossiers ignorés.
 
 ## Gouvernance
 
@@ -136,4 +140,4 @@ change trop vite pendant la Nuit pour que ses tests survivent.
 - Chaque plan vérifie sa conformité aux six principes avant l'implémentation.
 - Les consignes de tous les jours sont dans `AGENTS.md`.
 
-**Version** : 1.2.0 | **Ratifiée** : 2026-12-02 | **Dernier amendement** : 2026-12-02
+**Version** : 1.2.1 | **Ratifiée** : 2026-12-02 | **Dernier amendement** : 2026-12-02

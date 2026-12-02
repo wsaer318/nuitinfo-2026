@@ -1,7 +1,20 @@
+# Dépendances et fichiers produits
 node_modules/
 dist/
+*.log
+
+# Secrets
 .env
 .env.*
 !.env.example
-*.log
+
+# Fabrication : ce qui sert à produire le site reste local (voir AGENTS.md).
+# `npm run outils` remet tout en place dans une copie neuve.
+bac_a_sable/
+rendus/
+.claude/skills/
 .claude/settings.local.json
+.specify/*
+!.specify/memory/
+.specify/memory/*
+!.specify/memory/constitution.md
