@@ -1,0 +1,39 @@
+{
+  "$schema": "./node_modules/@biomejs/biome/configuration_schema.json",
+  "vcs": { "enabled": true, "clientKind": "git", "useIgnoreFile": true },
+  "files": { "includes": ["**", "!.specify", "!.claude", "!specs", "!dist", "!**/*.md"] },
+  "formatter": { "indentStyle": "space", "indentWidth": 2, "lineWidth": 100 },
+  "javascript": { "formatter": { "quoteStyle": "single" } },
+  "linter": {
+    "rules": {
+      "preset": "recommended",
+      "correctness": { "useImportExtensions": "error" }
+    }
+  },
+  "overrides": [
+    {
+      "includes": ["src/core/**"],
+      "linter": {
+        "rules": {
+          "style": {
+            "noRestrictedImports": {
+              "level": "error",
+              "options": {
+                "paths": {
+                  "hono": "src/core ne dépend pas de HTTP.",
+                  "react": "src/core ne dépend pas de l'interface."
+                },
+                "patterns": [
+                  {
+                    "group": ["**/server/**", "**/web/**", "**/defis/**"],
+                    "message": "src/core ne dépend ni du serveur, ni de l'interface, ni des défis."
+                  }
+                ]
+              }
+            }
+          }
+        }
+      }
+    }
+  ]
+}
