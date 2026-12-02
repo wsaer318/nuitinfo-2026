@@ -1,21 +1,17 @@
 import { Hono } from 'hono';
 import { etat } from '../core/index.ts';
-import { chargerDefisServeur } from './defis.ts';
+import { brancherDefis, chargerDefisServeur, type DefiCharge } from './defis.ts';
 
-/** Construit l'application HTTP : les défis d'abord, puis les routes du sujet. */
-export async function creerApp(): Promise<Hono> {
+/**
+ * Construit l'application HTTP : les défis d'abord, puis les routes du sujet.
+ * `defis` ne sert qu'aux tests ; par défaut, ils sont lus dans `src/defis/`.
+ */
+export async function creerApp(defis?: DefiCharge[]): Promise<Hono> {
   const app = new Hono();
 
-  const defis = await chargerDefisServeur();
-  for (const defi of defis) {
-    try {
-      defi.brancher(app, defi.nom);
-    } catch (erreur) {
-      console.error(`[défi ${defi.nom}] ignoré, branchement impossible :`, erreur);
-    }
-  }
+  const actifs = brancherDefis(app, defis ?? (await chargerDefisServeur()));
 
-  app.get('/api/etat', (c) => c.json({ ...etat(), defis: defis.map((d) => d.nom) }));
+  app.get('/api/etat', (c) => c.json({ ...etat(), defis: actifs }));
 
   app.all('/api/*', (c) => c.json({ erreur: 'Route inconnue' }, 404));
 

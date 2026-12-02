@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { BrowserRouter, Link, Route, Routes } from 'react-router';
 import type { Etat } from '../core/index.ts';
-import { defis } from './defis.ts';
+import { chargerDefis, type DefiMonte } from './defis.ts';
 import { Garde } from './Garde.tsx';
 
 function Accueil() {
@@ -36,8 +36,16 @@ function Introuvable() {
 }
 
 export function App() {
-  const pages = defis.filter((d) => d.Page);
-  const widgets = defis.filter((d) => d.Widget);
+  // `null` tant que les défis ne sont pas chargés : on ne peut pas encore dire
+  // qu'une adresse `/defis/...` est introuvable.
+  const [defis, setDefis] = useState<DefiMonte[] | null>(null);
+
+  useEffect(() => {
+    chargerDefis().then(setDefis);
+  }, []);
+
+  const pages = (defis ?? []).filter((d) => d.Page);
+  const widgets = (defis ?? []).filter((d) => d.Widget);
 
   return (
     <BrowserRouter>
@@ -67,7 +75,7 @@ export function App() {
               />
             ) : null,
           )}
-          <Route path="*" element={<Introuvable />} />
+          <Route path="*" element={defis ? <Introuvable /> : null} />
         </Routes>
       </main>
       {widgets.map(({ nom, Widget }) =>

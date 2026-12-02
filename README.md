@@ -14,10 +14,16 @@ npm run dev
 
 L'interface s'ouvre sur <http://localhost:5173> et le serveur écoute sur le port 3000.
 
-Avant de fusionner dans `main` :
+Le travail se fait sur une branche par spécification, fusionnée dans `dev` quand ceci passe :
 
 ```sh
 npm run check
+```
+
+`main` est ce qui est en ligne. Pour y porter `dev`, après avoir vu le site tourner :
+
+```sh
+npm run promouvoir
 ```
 
 ## Organisation
@@ -47,7 +53,7 @@ dossier retire le défi.
 | avant 21h30 | Inscrire l'équipe à cinq défis au plus. |
 | 05h00 | Plus de nouveau défi. |
 | 06h30 | Corrections seulement. |
-| 07h00 | Déposer les rendus. |
+| 07h00 | Dernière promotion de `dev` vers `main`, puis déposer les rendus. |
 | 08h01 | Fin : le site doit être en ligne. |
 
 ## Licence

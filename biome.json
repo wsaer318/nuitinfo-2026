@@ -1,13 +1,29 @@
 {
   "$schema": "./node_modules/@biomejs/biome/configuration_schema.json",
-  "vcs": { "enabled": true, "clientKind": "git", "useIgnoreFile": true },
-  "files": { "includes": ["**", "!.specify", "!.claude", "!specs", "!dist", "!**/*.md"] },
-  "formatter": { "indentStyle": "space", "indentWidth": 2, "lineWidth": 100 },
-  "javascript": { "formatter": { "quoteStyle": "single" } },
+  "vcs": {
+    "enabled": true,
+    "clientKind": "git",
+    "useIgnoreFile": true
+  },
+  "files": {
+    "includes": ["**", "!.specify", "!.claude", "!specs", "!dist", "!**/*.md"]
+  },
+  "formatter": {
+    "indentStyle": "space",
+    "indentWidth": 2,
+    "lineWidth": 100
+  },
+  "javascript": {
+    "formatter": {
+      "quoteStyle": "single"
+    }
+  },
   "linter": {
     "rules": {
       "preset": "recommended",
-      "correctness": { "useImportExtensions": "error" }
+      "correctness": {
+        "useImportExtensions": "error"
+      }
     }
   },
   "overrides": [
@@ -27,6 +43,26 @@
                   {
                     "group": ["**/server/**", "**/web/**", "**/defis/**"],
                     "message": "src/core ne dépend ni du serveur, ni de l'interface, ni des défis."
+                  }
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "includes": ["src/defis/*/*"],
+      "linter": {
+        "rules": {
+          "style": {
+            "noRestrictedImports": {
+              "level": "error",
+              "options": {
+                "patterns": [
+                  {
+                    "group": ["../*/**", "!../../**"],
+                    "message": "Un défi ne dépend pas d'un autre défi. Ce qui est commun va dans src/core."
                   }
                 ]
               }

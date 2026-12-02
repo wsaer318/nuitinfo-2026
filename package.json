@@ -9,16 +9,19 @@
   },
   "scripts": {
     "dev": "concurrently -k -n api,web -c blue,green \"npm:dev:api\" \"npm:dev:web\"",
-    "dev:api": "node --watch src/server/main.ts",
+    "dev:api": "node --watch src/server/main.ts --dev",
     "dev:web": "vite",
     "build": "vite build",
     "start": "node src/server/main.ts",
-    "typecheck": "tsc --noEmit",
+    "typecheck": "tsc --noEmit && tsc --noEmit -p tsconfig.server.json",
     "lint": "biome check .",
     "format": "biome check --write .",
     "test": "vitest run",
-    "check": "npm run lint && npm run typecheck && npm run test && npm run build",
-    "defi": "node scripts/nouveau-defi.ts"
+    "check": "npm run lint && npm run typecheck && npm run test && npm run build && npm run fumee",
+    "defi": "node scripts/nouveau-defi.ts",
+    "promouvoir": "node scripts/promouvoir.ts",
+    "prod": "npm run build && npm start",
+    "fumee": "node scripts/fumee.ts"
   },
   "dependencies": {
     "@hono/node-server": "2.1.11",
@@ -29,7 +32,7 @@
   },
   "devDependencies": {
     "@biomejs/biome": "2.6.9",
-    "@types/node": "26.6.11",
+    "@types/node": "24.19.4",
     "@types/react": "19.3.3",
     "@types/react-dom": "19.3.0",
     "@vitejs/plugin-react": "6.3.1",

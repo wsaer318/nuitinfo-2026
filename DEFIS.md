@@ -22,6 +22,10 @@ Cinq défis au maximum, à choisir **avant 21h30** le jeudi 3 décembre.
 3. À difficulté égale, préfère le défi qui compte le moins d'équipes inscrites. Le nombre est
    affiché en direct sur <https://www.nuitdelinfo.com/defis>.
 4. Regroupe : plusieurs défis reposent sur le même travail (voir « Travail partagé »).
+5. Note la nature de chaque défi retenu, d'après la colonne « Touche » : module autonome
+   (interface, serveur), changement transversal (cœur, architecture, infrastructure, tout le
+   site) ou livrable externe (hors site, paquet séparé). Pas plus d'un changement transversal en
+   cours à la fois.
 
 ## Grille des 28 défis
 
