@@ -1,0 +1,2 @@
+# Fins de ligne LF partout, y compris sous Windows : le lint les exige.
+* text=auto eol=lf
