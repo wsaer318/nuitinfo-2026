@@ -81,6 +81,18 @@ reste local et n'est jamais validé :
   ports : `PORT` pour le serveur, `PORT_WEB` pour l'interface. Si les skills `/speckit-*`
   manquent dans une copie neuve, lance `npm run outils`.
 
+## Échéances de la Nuit
+
+| Heure | Étape |
+|---|---|
+| 16h39 | Lire le sujet, relever les éléments attendus et les lots des défis. Pas de code. |
+| 17h30 | Fixer le concept dans `docs/SUJET.md` et spécifier le sujet. |
+| avant 21h30 | Inscrire l'équipe à cinq défis au plus. |
+| 05h00 | Plus de nouveau défi. |
+| 06h30 | Corrections seulement. |
+| 07h00 | Dernière promotion de `dev` vers `main`, puis déposer les rendus. |
+| 08h01 | Fin : le site doit être en ligne. |
+
 ## Suivi
 
 - `docs/SUJET.md` : le sujet national et le concept retenu.
