@@ -2,6 +2,8 @@
 node_modules/
 dist/
 *.log
+/donnees/
+/donnees-essai/
 
 # Secrets
 .env
@@ -14,6 +16,7 @@ bac_a_sable/
 rendus/
 .claude/skills/
 .claude/settings.local.json
+.claude/launch.json
 .specify/*
 !.specify/memory/
 .specify/memory/*

@@ -1,24 +1,932 @@
-/* Style de départ. Polices du système uniquement : aucune ressource tierce. */
+/*
+ * Rémanence. Le noir d'abord ; les traits sont la seule lumière.
+ * Palette et polices : docs/UNIVERS.md. Polices du système uniquement, aucune ressource tierce.
+ */
+
+/* ---------- Palette et thèmes ---------- */
+
 :root {
-  color-scheme: light dark;
-  font-family: system-ui, sans-serif;
-  line-height: 1.5;
+  /* Thème nocturne (par défaut) */
+  --nuit: #0b1026;
+  --encre: #141b3d;
+  --papier: #f4f1ea;
+  --brume: #a8b2d1;
+  --lueur: #ffd166;
+  --aurore: #5ce1e6;
+  --remanence: #b79cff;
+  --alerte: #ff8a7a;
+
+  /* Rôles */
+  --fond: var(--nuit);
+  --surface: var(--encre);
+  --texte: var(--papier);
+  --texte-2: var(--brume);
+  --lien: var(--papier);
+  --accent: var(--lueur);
+  --trait-archive: var(--lueur);
+  --trait-rapporte: var(--aurore);
+  --etat-net: var(--papier);
+  --etat-voile: var(--remanence);
+  --etat-efface: var(--alerte);
+  --filet: color-mix(in srgb, var(--brume) 22%, transparent);
+
+  /* Polices */
+  --serif: "Iowan Old Style", "Palatino Linotype", Palatino, Georgia, serif;
+  --sans: system-ui, "Segoe UI", Roboto, sans-serif;
+  --mono: ui-monospace, "Cascadia Code", Consolas, monospace;
+
+  --marge: clamp(1rem, 5vw, 3rem);
+  --lecture: 38rem;
+
+  color-scheme: dark;
+  background: var(--fond);
+  color: var(--texte);
+  font-family: var(--sans);
+  font-size: 100%;
+  line-height: 1.6;
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+}
+
+/* ---------- Base ---------- */
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
 }
 
 body {
   margin: 0;
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+  background:
+    radial-gradient(
+      ellipse 80% 50% at 50% -10%,
+      color-mix(in srgb, var(--encre) 85%, transparent),
+      transparent 70%
+    ),
+    var(--fond);
+  font-size: 1.0625rem;
+  overflow-wrap: break-word;
 }
 
-header nav {
+#racine {
+  display: contents;
+}
+
+h1,
+h2,
+h3 {
+  font-family: var(--serif);
+  font-weight: 400;
+  line-height: 1.15;
+  letter-spacing: 0.005em;
+  margin: 0 0 0.5em;
+  text-wrap: balance;
+}
+
+h1 {
+  font-size: clamp(2.25rem, 6vw, 3.5rem);
+}
+
+p {
+  margin: 0 0 1em;
+}
+
+ul,
+ol {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+a {
+  color: var(--lien);
+  text-decoration-line: underline;
+  text-decoration-color: color-mix(in srgb, var(--brume) 55%, transparent);
+  text-decoration-thickness: 1px;
+  text-underline-offset: 0.22em;
+  transition:
+    color 0.2s,
+    text-decoration-color 0.2s;
+}
+
+a:hover {
+  color: var(--accent);
+  text-decoration-color: currentColor;
+}
+
+:focus-visible {
+  outline: 3px solid var(--accent);
+  outline-offset: 3px;
+  border-radius: 2px;
+}
+
+#contenu:focus {
+  outline: none;
+}
+
+.visuellement-cache {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+  border: 0;
+}
+
+/* Petit titre de section : une étiquette de cartel, en chasse fixe. */
+.surtitre {
+  font-family: var(--mono);
+  font-size: 0.8125rem;
+  font-weight: 400;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: var(--texte-2);
+  margin: 0 0 1.5rem;
+}
+
+/* ---------- Lien d'évitement, bandeau, pied ---------- */
+
+.evitement {
+  position: absolute;
+  top: 0.5rem;
+  left: 0.5rem;
+  z-index: 10;
+  padding: 0.6rem 1rem;
+  background: var(--accent);
+  color: var(--nuit);
+  font-weight: 600;
+  text-decoration: none;
+  border-radius: 0.25rem;
+  transform: translateY(-200%);
+}
+
+.evitement:focus {
+  transform: none;
+  outline-color: var(--papier);
+}
+
+.bandeau {
+  padding: 1.25rem var(--marge);
+}
+
+.bandeau__liens {
   display: flex;
   flex-wrap: wrap;
-  gap: 1rem;
-  padding: 1rem;
-  border-bottom: 1px solid color-mix(in srgb, currentColor 20%, transparent);
+  align-items: baseline;
+  gap: 0.5rem 1.75rem;
+}
+
+.bandeau__liens a {
+  color: var(--texte-2);
+  text-decoration: none;
+  font-size: 0.9375rem;
+}
+
+.bandeau__liens a:where(:hover) {
+  color: var(--accent);
+}
+
+.bandeau__liens a.bandeau__nom {
+  font-family: var(--serif);
+  font-size: 1.25rem;
+  letter-spacing: 0.08em;
+  color: var(--texte);
+}
+
+.avis {
+  margin: 0.75rem 0 0;
+  font-family: var(--mono);
+  font-size: 0.8125rem;
+  color: var(--alerte);
 }
 
 main {
-  max-width: 60rem;
+  flex: 1;
+  width: 100%;
+  max-width: 72rem;
   margin: 0 auto;
-  padding: 1rem;
+  padding: 0 var(--marge) 4rem;
+}
+
+.pied {
+  margin-top: 4rem;
+  padding: 2.5rem var(--marge) 3rem;
+  border-top: 1px solid var(--filet);
+  color: var(--texte-2);
+  font-size: 0.9375rem;
+}
+
+.pied > * {
+  max-width: 72rem;
+  margin-inline: auto;
+}
+
+.pied .surtitre {
+  margin-bottom: 1rem;
+}
+
+.pied__salles {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem 1.75rem;
+  margin-bottom: 2rem;
+}
+
+.pied__salles a {
+  color: var(--texte);
+}
+
+.pied__mention {
+  margin: 0 auto;
+  font-size: 0.875rem;
+}
+
+/* ---------- Le trait ---------- */
+
+.trait {
+  display: block;
+  width: 100%;
+  height: auto;
+  overflow: visible;
+}
+
+.trait--archive {
+  color: var(--trait-archive);
+}
+
+.trait--rapporte {
+  color: var(--trait-rapporte);
+}
+
+.trait path {
+  fill: none;
+  stroke: currentColor;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+/* Le trait entier, en pointillé pâle : ce qui a été oublié reste deviné. */
+.trait__fantome {
+  stroke-opacity: 0.34;
+  stroke-width: 0.016px;
+  stroke-dasharray: 0px 0.014px;
+}
+
+/* L'ombre portée au sol : elle donne la profondeur. */
+.trait__ombre {
+  stroke-opacity: 0.09;
+  stroke-width: 0.012px;
+}
+
+/* La part nette, depuis le début : `pathLength="1"` et un décalage de tiret. */
+.trait__lumiere,
+.trait__halo {
+  stroke-dasharray: 1px 1px;
+  transition: stroke-dashoffset 2.2s cubic-bezier(0.22, 0.7, 0.2, 1);
+}
+
+.trait__lumiere {
+  stroke-width: 0.022px;
+}
+
+.trait__halo {
+  stroke-width: 0.07px;
+  stroke-opacity: 0.5;
+}
+
+.trait__debut {
+  fill: currentColor;
+}
+
+.trait--petit {
+  width: 4.5rem;
+  flex: none;
+}
+
+.trait--petit .trait__fantome {
+  stroke-width: 0.05px;
+  stroke-dasharray: 0px 0.04px;
+}
+
+.trait--petit .trait__lumiere {
+  stroke-width: 0.07px;
+}
+
+.trait--petit .trait__halo {
+  stroke-width: 0.2px;
+  stroke-opacity: 0.22;
+}
+
+.trait--grand {
+  max-width: 44rem;
+  margin-inline: auto;
+}
+
+.trait--grand .trait__fantome {
+  stroke-width: 0.012px;
+  stroke-dasharray: 0px 0.01px;
+}
+
+.trait--grand .trait__lumiere {
+  stroke-width: 0.015px;
+}
+
+.trait--grand .trait__halo {
+  stroke-width: 0.05px;
+}
+
+/* ---------- État, mention, relevé ---------- */
+
+.etat {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4em;
+  white-space: nowrap;
+}
+
+.etat__picto {
+  width: 1em;
+  height: 1em;
+  flex: none;
+}
+
+.etat--net {
+  color: var(--etat-net);
+}
+
+.etat--voile {
+  color: var(--etat-voile);
+}
+
+.etat--presque-efface {
+  color: var(--etat-efface);
+}
+
+.etat--inconnu {
+  color: var(--texte-2);
+}
+
+.mention--archive {
+  color: var(--trait-archive);
+}
+
+.mention--rapporte {
+  color: var(--trait-rapporte);
+}
+
+/* Le relevé : des notes prises en voyage, en chasse fixe. */
+.releve {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem 1.25rem;
+  font-family: var(--mono);
+  font-size: 0.875rem;
+  color: var(--texte-2);
+}
+
+/* ---------- Bouton Raviver ---------- */
+
+.raviver {
+  margin-top: 1.5rem;
+}
+
+.bouton-raviver {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.75rem;
+  min-height: 2.875rem;
+  padding: 0.7rem 1.4rem 0.7rem 1.1rem;
+  font: inherit;
+  font-size: 1rem;
+  letter-spacing: 0.01em;
+  text-align: left;
+  color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 6%, transparent);
+  border: 1px solid color-mix(in srgb, var(--accent) 70%, transparent);
+  border-radius: 999px;
+  cursor: pointer;
+  transition:
+    background-color 0.2s,
+    border-color 0.2s,
+    box-shadow 0.3s;
+}
+
+.bouton-raviver:hover {
+  background: color-mix(in srgb, var(--accent) 14%, transparent);
+  border-color: var(--accent);
+  box-shadow: 0 0 1.5rem color-mix(in srgb, var(--accent) 22%, transparent);
+}
+
+.bouton-raviver:active {
+  background: color-mix(in srgb, var(--accent) 22%, transparent);
+}
+
+.bouton-raviver[data-en-cours] {
+  cursor: progress;
+}
+
+/* Un point de lumière : celle qu'on rend au souvenir. */
+.bouton-raviver__lueur {
+  width: 0.55rem;
+  height: 0.55rem;
+  flex: none;
+  border-radius: 50%;
+  background: currentColor;
+  box-shadow: 0 0 0.6rem currentColor;
+}
+
+.bouton-raviver[data-en-cours] .bouton-raviver__lueur {
+  animation: pulsation 0.9s ease-in-out infinite alternate;
+}
+
+@keyframes pulsation {
+  from {
+    opacity: 0.35;
+    transform: scale(0.7);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1.2);
+  }
+}
+
+.raviver__message {
+  min-height: 1.6em;
+  margin: 0.75rem 0 0;
+  font-size: 0.9375rem;
+  color: var(--texte);
+}
+
+.raviver__message--echec {
+  color: var(--alerte);
+}
+
+/* ---------- Le seuil ---------- */
+
+.seuil {
+  padding: clamp(3.5rem, 12vh, 8rem) 0 clamp(3rem, 9vh, 6rem);
+  text-align: center;
+}
+
+.seuil__nom {
+  font-size: clamp(3rem, 13vw, 7.5rem);
+  letter-spacing: 0.04em;
+  line-height: 1;
+  margin-bottom: 1.25rem;
+}
+
+.seuil__sous-titre {
+  font-family: var(--mono);
+  font-size: 0.875rem;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--texte-2);
+  margin-bottom: 2.5rem;
+}
+
+.seuil__accueil {
+  max-width: 28ch;
+  margin: 0 auto;
+  font-family: var(--serif);
+  font-style: italic;
+  font-size: clamp(1.3rem, 3.2vw, 1.9rem);
+  line-height: 1.45;
+  text-wrap: balance;
+}
+
+.seuil__attente {
+  text-align: center;
+  color: var(--texte-2);
+  font-style: italic;
+  margin-bottom: 4rem;
+}
+
+.designe {
+  padding: 3rem 0 5rem;
+  border-top: 1px solid var(--filet);
+}
+
+.designe__corps {
+  display: grid;
+  gap: 2rem 3rem;
+  align-items: center;
+}
+
+.designe__titre {
+  font-family: var(--serif);
+  font-size: clamp(1.5rem, 3.5vw, 2.1rem);
+  line-height: 1.2;
+  margin-bottom: 1rem;
+  text-wrap: balance;
+}
+
+.designe__titre a {
+  text-decoration-color: transparent;
+}
+
+.designe__titre a:where(:hover) {
+  text-decoration-color: currentColor;
+}
+
+@media (min-width: 48rem) {
+  .designe__corps {
+    grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr);
+  }
+}
+
+.salles {
+  padding-top: 3rem;
+  border-top: 1px solid var(--filet);
+}
+
+.salles__liste {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 17rem), 1fr));
+  gap: 0 2.5rem;
+}
+
+.salle-carte {
+  position: relative;
+  padding: 1.75rem 0 2rem;
+  border-top: 1px solid var(--filet);
+}
+
+.salle-carte:has(.lien-etendu:focus-visible) {
+  outline: 3px solid var(--accent);
+  outline-offset: 4px;
+}
+
+.salle-carte__traits {
+  display: flex;
+  gap: 0.5rem;
+  margin-bottom: 1.25rem;
+}
+
+.salle-carte__nom {
+  font-size: 1.6rem;
+  margin-bottom: 0.4rem;
+}
+
+.salle-carte__nom a {
+  text-decoration: none;
+}
+
+:where(.salle-carte:hover) .salle-carte__nom a {
+  color: var(--accent);
+}
+
+.salle-carte__presentation {
+  color: var(--texte-2);
+  font-size: 0.9375rem;
+}
+
+.salle-carte__etats {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 1rem;
+  margin: 0;
+  font-family: var(--mono);
+  font-size: 0.8125rem;
+  color: var(--texte-2);
+}
+
+.salle-carte__nombre {
+  color: var(--texte);
+}
+
+.salle-carte__compte--voile .salle-carte__nombre {
+  color: var(--etat-voile);
+}
+
+.salle-carte__compte--presque-efface .salle-carte__nombre {
+  color: var(--etat-efface);
+}
+
+.salle-carte__vide {
+  margin: 0;
+  font-family: var(--serif);
+  font-style: italic;
+  color: var(--texte-2);
+}
+
+/* Toute la carte réagit au lien qu'elle contient. */
+.lien-etendu::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+}
+
+.lien-etendu:focus-visible {
+  outline: none;
+}
+
+/* ---------- Fil d'Ariane ---------- */
+
+.fil {
+  padding: 1.5rem 0 0;
+  font-family: var(--mono);
+  font-size: 0.8125rem;
+  color: var(--texte-2);
+}
+
+.fil a {
+  color: var(--texte-2);
+}
+
+.fil a:where(:hover) {
+  color: var(--accent);
+}
+
+/* ---------- Une salle ---------- */
+
+.salle__entete {
+  padding: clamp(2.5rem, 8vh, 5rem) 0 3rem;
+  max-width: var(--lecture);
+}
+
+.salle__entete h1 {
+  font-size: clamp(2.5rem, 8vw, 4.5rem);
+}
+
+.salle__presentation {
+  font-family: var(--serif);
+  font-size: 1.25rem;
+  font-style: italic;
+  color: var(--texte-2);
+}
+
+.salle__vide {
+  font-family: var(--serif);
+  font-style: italic;
+  color: var(--texte-2);
+}
+
+.epoque {
+  padding-top: 2.5rem;
+}
+
+.epoque--hier .surtitre {
+  color: var(--trait-archive);
+}
+
+.epoque--demain .surtitre {
+  color: var(--trait-rapporte);
+}
+
+/* Franchir 2026 : la lumière passe de l'or au cyan. */
+.epoque--hier + .epoque--demain {
+  margin-top: 2rem;
+  border-top: 1px solid transparent;
+  border-image: linear-gradient(90deg, var(--trait-archive), var(--trait-rapporte) 60%, transparent)
+    1;
+}
+
+.pieces {
+  display: grid;
+  gap: 0;
+}
+
+.piece {
+  position: relative;
+  display: grid;
+  gap: 1rem 2.5rem;
+  align-items: center;
+  padding: 1.5rem 0 2.25rem;
+}
+
+.piece + .piece {
+  border-top: 1px solid var(--filet);
+}
+
+.piece:has(.lien-etendu:focus-visible) {
+  outline: 3px solid var(--accent);
+  outline-offset: 4px;
+}
+
+.piece .trait {
+  max-width: 22rem;
+}
+
+@media (min-width: 44rem) {
+  .piece {
+    grid-template-columns: minmax(0, 20rem) minmax(0, 1fr);
+  }
+}
+
+.piece__annee {
+  font-family: var(--mono);
+  font-size: 0.875rem;
+  letter-spacing: 0.12em;
+  color: var(--texte-2);
+  margin-bottom: 0.4rem;
+}
+
+.piece__titre {
+  font-size: clamp(1.4rem, 3vw, 1.9rem);
+  margin-bottom: 0.75rem;
+}
+
+.piece__titre a {
+  text-decoration: none;
+}
+
+:where(.piece:hover) .piece__titre a {
+  color: var(--accent);
+}
+
+/* ---------- La fiche d'un souvenir ---------- */
+
+.fiche__trait {
+  margin: 1.5rem 0 3rem;
+}
+
+.fiche__trait figcaption {
+  max-width: 42ch;
+  margin: 1.25rem auto 0;
+  text-align: center;
+  font-size: 0.875rem;
+  font-style: italic;
+  color: var(--texte-2);
+}
+
+.fiche__texte {
+  max-width: var(--lecture);
+  margin: 0 auto;
+}
+
+.fiche__titre {
+  margin-bottom: 1.5rem;
+}
+
+/* Le cartel : « Je me souviens », en sérif, sur la surface d'encre. */
+.cartel {
+  margin: 0 0 2rem;
+  padding: 1.5rem 1.75rem;
+  background: var(--surface);
+  border-left: 2px solid var(--trait-archive);
+  font-family: var(--serif);
+  font-size: clamp(1.15rem, 2.4vw, 1.3rem);
+  line-height: 1.65;
+}
+
+.fiche--rapporte .cartel {
+  border-left-color: var(--trait-rapporte);
+}
+
+.releve--fiche {
+  display: grid;
+  gap: 0.6rem;
+  margin: 0 0 2.5rem;
+}
+
+.releve--fiche div {
+  display: grid;
+  grid-template-columns: 6rem minmax(0, 1fr);
+  gap: 1rem;
+}
+
+.releve--fiche dt {
+  text-transform: uppercase;
+  letter-spacing: 0.12em;
+  font-size: 0.75rem;
+  padding-top: 0.15rem;
+}
+
+.releve--fiche dd {
+  margin: 0;
+  color: var(--texte);
+}
+
+@media (max-width: 24rem) {
+  .releve--fiche div {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0;
+  }
+}
+
+.provenance,
+.memoire-souvenir {
+  padding: 2rem 0 0;
+  margin-bottom: 1rem;
+  border-top: 1px solid var(--filet);
+}
+
+.provenance .surtitre,
+.memoire-souvenir .surtitre {
+  margin-bottom: 1rem;
+}
+
+.provenance--archive .surtitre {
+  color: var(--trait-archive);
+}
+
+.provenance--rapporte .surtitre {
+  color: var(--trait-rapporte);
+}
+
+.provenance__consulte {
+  font-family: var(--mono);
+  font-size: 0.8125rem;
+  color: var(--texte-2);
+}
+
+.memoire-souvenir__etat {
+  font-size: 1.125rem;
+  margin-bottom: 0.5rem;
+}
+
+.memoire-souvenir__compte {
+  color: var(--texte-2);
+}
+
+/* ---------- Introuvable ---------- */
+
+.introuvable {
+  max-width: var(--lecture);
+  padding: clamp(3rem, 12vh, 7rem) 0;
+}
+
+.introuvable__texte {
+  font-family: var(--serif);
+  font-size: 1.25rem;
+  font-style: italic;
+  color: var(--texte-2);
+}
+
+/* ---------- Moins d'animations ---------- */
+
+/* Le trait prend aussitôt sa longueur ; le point du bouton ne pulse plus. */
+@media (prefers-reduced-motion: reduce) {
+  a,
+  .trait path,
+  .bouton-raviver {
+    transition: none;
+  }
+
+  .bouton-raviver[data-en-cours] .bouton-raviver__lueur {
+    animation: none;
+  }
+}
+
+/* ---------- Impression : thème clair ---------- */
+
+@media print {
+  :root {
+    --fond: #f4f1ea;
+    --surface: #ffffff;
+    --texte: #141b3d;
+    --texte-2: #4a5378;
+    --lien: #1f4fd8;
+    --accent: #8a5a00;
+    --trait-archive: #8a5a00;
+    --trait-rapporte: #006b73;
+    --etat-net: #141b3d;
+    --etat-voile: #5b3fc4;
+    --etat-efface: #a3261a;
+    --filet: #c9c5bb;
+    color-scheme: light;
+  }
+
+  body {
+    background: var(--fond);
+    font-size: 11pt;
+  }
+
+  .evitement,
+  .bandeau,
+  .pied,
+  .raviver,
+  .fil {
+    display: none;
+  }
+
+  .trait__halo {
+    display: none;
+  }
+
+  .cartel {
+    border: 1px solid var(--filet);
+    border-left-width: 3px;
+  }
+
+  .piece,
+  .salle-carte,
+  .fiche__trait {
+    break-inside: avoid;
+  }
+
+  .provenance a::after {
+    content: " <" attr(href) ">";
+    font-family: var(--mono);
+    font-size: 0.8em;
+    color: var(--texte-2);
+  }
 }

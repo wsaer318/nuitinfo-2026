@@ -23,7 +23,7 @@ Tout est dans `src/core`. Les heures sont des millisecondes depuis 1970.
 | `cartel` | texte | Commence par « Je me souviens », trois phrases au plus |
 | `nature` | `archive` ou `rapporte` | `archive` si `annee` ≤ 2026, sinon `rapporte` ; calculée, pas saisie |
 | `source` | `{ reference, lien, consulteLe }` | Obligatoire pour une archive, absente pour un rapporté |
-| `trait` | 96 points `[x, y, z]` | Chaque coordonnée entre −1 et 1 ; le premier point est le début du trait |
+| `trait` | 128 points `[x, y, z]` | Chaque coordonnée entre −1 et 1 ; le premier point est le début du trait |
 | `evoque` | texte | Ce que le trait représente, pour les lecteurs d'écran et le terminal |
 
 ## Visite comptée

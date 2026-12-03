@@ -1,5 +1,6 @@
 import { existsSync, readdirSync } from 'node:fs';
 import { Hono } from 'hono';
+import type { Musee } from '../core/types.ts';
 import type { DefiServeur } from '../defis/types.ts';
 
 const racine = new URL('../defis/', import.meta.url);
@@ -48,12 +49,12 @@ export async function chargerDefisServeur(): Promise<DefiCharge[]> {
  *
  * Renvoie les noms des défis réellement actifs.
  */
-export function brancherDefis(app: Hono, defis: DefiCharge[]): string[] {
+export function brancherDefis(app: Hono, defis: DefiCharge[], musee: Musee): string[] {
   const actifs: string[] = [];
   for (const defi of defis) {
     const sousApp = new Hono();
     try {
-      defi.brancher(sousApp, defi.nom);
+      defi.brancher(sousApp, defi.nom, musee);
     } catch (erreur) {
       signaler(defi.nom, 'branchement', erreur);
       continue;

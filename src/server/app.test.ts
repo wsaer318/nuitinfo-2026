@@ -1,4 +1,5 @@
 import { expect, test, vi } from 'vitest';
+import { creerMusee, journalEnMemoire } from '../core/index.ts';
 import { creerApp } from './app.ts';
 
 test("/api/etat renvoie l'état du projet et la liste des défis", async () => {
@@ -17,19 +18,31 @@ test('une route /api inconnue renvoie 404 en JSON', async () => {
 });
 
 test('un défi peut ajouter une route et intercepter les routes du sujet', async () => {
-  const app = await creerApp([
-    {
-      nom: 'sain',
-      brancher: (a, nom) => {
-        a.use('*', async (c, next) => {
-          c.header('x-defi', nom);
-          await next();
-        });
-        a.get(`/api/defis/${nom}`, (c) => c.json({ ok: true }));
+  const musee = creerMusee(journalEnMemoire());
+  const souvenir = 'onde-gravitationnelle-2015';
+  const app = await creerApp(
+    [
+      {
+        nom: 'sain',
+        brancher: (a, nom, museeDuDefi) => {
+          a.use('*', async (c, next) => {
+            c.header('x-defi', nom);
+            await next();
+          });
+          a.post(`/api/defis/${nom}`, (c) => {
+            expect(museeDuDefi).toBe(musee);
+            return c.json(
+              museeDuDefi.raviver(souvenir, { session: 'test-defi', provenance: 'terminal' }),
+            );
+          });
+        },
       },
-    },
-  ]);
-  expect((await app.request('/api/defis/sain')).status).toBe(200);
+    ],
+    musee,
+  );
+  expect((await app.request('/api/defis/sain', { method: 'POST' })).status).toBe(200);
+  const memoire = await app.request('/api/memoire');
+  expect(await memoire.json()).toMatchObject({ souvenirs: { [souvenir]: { ravivages: 1 } } });
   const etat = await app.request('/api/etat');
   expect(etat.headers.get('x-defi')).toBe('sain');
   expect(((await etat.json()) as { defis: string[] }).defis).toEqual(['sain']);

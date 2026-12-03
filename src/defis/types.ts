@@ -1,5 +1,6 @@
 import type { Hono } from 'hono';
 import type { ComponentType } from 'react';
+import type { Musee } from '../core/types.ts';
 
 /**
  * Contrat d'un défi. Un défi est un dossier `src/defis/<nom>/` qui contient
@@ -21,6 +22,7 @@ export interface DefiWeb {
 
 /**
  * Export par défaut de `server.ts`. Appelé avant les routes du sujet, donc un
- * défi peut aussi intercepter une requête existante (`app.use`).
+ * défi peut aussi intercepter une requête existante (`app.use`). Les défis et
+ * les routes du sujet partagent le même musée.
  */
-export type DefiServeur = (app: Hono, nom: string) => void;
+export type DefiServeur = (app: Hono, nom: string, musee: Musee) => void;

@@ -72,7 +72,7 @@ Aucune inconnue ne restait dans le contexte technique. Ce fichier garde les choi
 
 - **Décision** : cinq générateurs paramétrés (onde, hélice, spirale, orbite, contour par points)
   dans `traits.ts`. Chaque souvenir appelle un générateur avec ses paramètres et dit en une
-  phrase ce que le trait évoque. Tous les traits sont ramenés à 96 points dans un cube de côté 2.
+  phrase ce que le trait évoque. Tous les traits sont ramenés à 128 points dans un cube de côté 2.
 - **Raison** : un trait par souvenir reste propre à lui (FR-003) sans dessiner à la main, et le
   même tableau sert à la 3D, au SVG et au texte.
 - **Pièce témoin** : l'onde gravitationnelle. Son trait est une onde dont la fréquence monte de

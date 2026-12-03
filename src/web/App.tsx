@@ -1,37 +1,39 @@
-import { useEffect, useState } from 'react';
-import { BrowserRouter, Link, Route, Routes } from 'react-router';
-import type { Etat } from '../core/index.ts';
+import { useEffect, useRef, useState } from 'react';
+import { BrowserRouter, Link, Route, Routes, useLocation } from 'react-router';
+import { SALLES } from '../core/index.ts';
 import { chargerDefis, type DefiMonte } from './defis.ts';
 import { Garde } from './Garde.tsx';
+import { FournisseurMemoire, useMemoire } from './memoire.tsx';
+import { FicheSouvenir } from './pages/FicheSouvenir.tsx';
+import { Introuvable } from './pages/Introuvable.tsx';
+import { PageSalle } from './pages/Salle.tsx';
+import { Seuil } from './pages/Seuil.tsx';
 
-function Accueil() {
-  const [etat, setEtat] = useState<Etat | null>(null);
-  const [erreur, setErreur] = useState(false);
-
+/**
+ * À chaque changement de page (pas au premier affichage), on remonte en haut et
+ * on place le focus sur le contenu, pour que clavier et lecteur d'écran suivent.
+ */
+function SuiviDesPages() {
+  const { pathname } = useLocation();
+  const precedent = useRef<string | null>(null);
   useEffect(() => {
-    fetch('/api/etat')
-      .then((r) => (r.ok ? r.json() : Promise.reject(r.status)))
-      .then(setEtat)
-      .catch(() => setErreur(true));
-  }, []);
-
-  return (
-    <section>
-      <h1>{etat?.projet ?? "Nuit de l'Info 2026"}</h1>
-      {etat && <p>{etat.message}</p>}
-      {erreur && <p role="alert">Le serveur ne répond pas. Lance « npm run dev ».</p>}
-    </section>
-  );
+    const premier = precedent.current === null;
+    if (precedent.current === pathname) return;
+    precedent.current = pathname;
+    if (premier) return;
+    window.scrollTo(0, 0);
+    document.getElementById('contenu')?.focus({ preventScroll: true });
+  }, [pathname]);
+  return null;
 }
 
-function Introuvable() {
+function AvisMemoire() {
+  const { indisponible, memoire } = useMemoire();
+  if (!indisponible || !memoire) return null;
   return (
-    <section>
-      <h1>Page introuvable</h1>
-      <p>
-        <Link to="/">Revenir à l'accueil</Link>
-      </p>
-    </section>
+    <p className="avis" role="status">
+      La mémoire commune ne répond plus : les états affichés peuvent dater de quelques minutes.
+    </p>
   );
 }
 
@@ -49,42 +51,73 @@ export function App() {
 
   return (
     <BrowserRouter>
-      <header>
-        <nav aria-label="Navigation principale">
-          <Link to="/">Accueil</Link>
-          {pages.map((d) => (
-            <Link key={d.nom} to={`/defis/${d.nom}`}>
-              {d.titre}
-            </Link>
-          ))}
-        </nav>
-      </header>
-      <main>
-        <Routes>
-          <Route path="/" element={<Accueil />} />
-          {pages.map(({ nom, Page }) =>
-            Page ? (
-              <Route
-                key={nom}
-                path={`/defis/${nom}`}
-                element={
-                  <Garde nom={nom}>
-                    <Page />
-                  </Garde>
-                }
-              />
-            ) : null,
-          )}
-          <Route path="*" element={defis ? <Introuvable /> : null} />
-        </Routes>
-      </main>
-      {widgets.map(({ nom, Widget }) =>
-        Widget ? (
-          <Garde key={nom} nom={nom} discret>
-            <Widget />
-          </Garde>
-        ) : null,
-      )}
+      <FournisseurMemoire>
+        <SuiviDesPages />
+        <a className="evitement" href="#contenu">
+          Aller au contenu
+        </a>
+        <header className="bandeau">
+          <nav aria-label="Navigation principale">
+            <ul className="bandeau__liens">
+              <li>
+                <Link to="/" className="bandeau__nom">
+                  Rémanence
+                </Link>
+              </li>
+              {pages.map((d) => (
+                <li key={d.nom}>
+                  <Link to={`/defis/${d.nom}`}>{d.titre}</Link>
+                </li>
+              ))}
+            </ul>
+          </nav>
+          <AvisMemoire />
+        </header>
+        <main id="contenu" tabIndex={-1}>
+          <Routes>
+            <Route path="/" element={<Seuil />} />
+            <Route path="/salles/:id" element={<PageSalle />} />
+            <Route path="/souvenirs/:id" element={<FicheSouvenir />} />
+            {pages.map(({ nom, Page }) =>
+              Page ? (
+                <Route
+                  key={nom}
+                  path={`/defis/${nom}`}
+                  element={
+                    <Garde nom={nom}>
+                      <Page />
+                    </Garde>
+                  }
+                />
+              ) : null,
+            )}
+            <Route path="*" element={defis ? <Introuvable /> : null} />
+          </Routes>
+        </main>
+        <footer className="pied">
+          <nav aria-label="Plan du musée">
+            <h2 className="surtitre">Plan du musée</h2>
+            <ul className="pied__salles">
+              {SALLES.map((salle) => (
+                <li key={salle.id}>
+                  <Link to={`/salles/${salle.id}`}>{salle.nom}</Link>
+                </li>
+              ))}
+            </ul>
+          </nav>
+          <p className="pied__mention">
+            Nuit de l'Info 2026. Le musée ne demande ni compte ni donnée personnelle : il ne retient
+            que les souvenirs.
+          </p>
+        </footer>
+        {widgets.map(({ nom, Widget }) =>
+          Widget ? (
+            <Garde key={nom} nom={nom} discret>
+              <Widget />
+            </Garde>
+          ) : null,
+        )}
+      </FournisseurMemoire>
     </BrowserRouter>
   );
 }

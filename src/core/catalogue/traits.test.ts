@@ -1,0 +1,57 @@
+import { expect, test } from 'vitest';
+import type { Point } from '../types.ts';
+import { contour, helice, NB_POINTS, onde, orbite, spirale } from './traits.ts';
+
+test.each([
+  ['onde', onde()],
+  ['hélice', helice()],
+  ['spirale', spirale()],
+  ['orbite', orbite()],
+  [
+    'contour',
+    contour([
+      [-1, -1, 0],
+      [1, -1, 0],
+      [1, 0, 0],
+    ]),
+  ],
+] satisfies [string, Point[]][])('%s : 128 points bornés et arrondis', (_nom, points) => {
+  expect(NB_POINTS).toBe(128);
+  expect(points).toHaveLength(NB_POINTS);
+  for (const valeur of points.flat()) {
+    expect(Math.abs(valeur)).toBeLessThanOrEqual(1);
+    expect(valeur * 1000).toBeCloseTo(Math.round(valeur * 1000), 8);
+  }
+});
+
+test("le contour échantillonne la longueur d'arc et saute les doublons", () => {
+  const debut: Point = [-1, 0, 0];
+  const fin: Point = [1, 0, 0];
+  const points = contour([debut, [-0.95, 0, 0], [-0.95, 0, 0], fin]);
+  expect(points[0]).toEqual(debut);
+  expect(points.at(-1)).toEqual(fin);
+  for (const [i, point] of points.entries()) {
+    expect(point[0]).toBeCloseTo(-1 + (2 * i) / (NB_POINTS - 1), 3);
+  }
+  expect(contour([fin, fin])).toEqual(Array.from({ length: NB_POINTS }, () => fin));
+  expect(() => contour([])).toThrow(RangeError);
+});
+
+test("l'onde décrit six tours en 3D, s'amplifie puis s'éteint", () => {
+  const points = onde();
+  const rayons = points.map(([, y, z]) => Math.hypot(y, z));
+  const pic = rayons.indexOf(Math.max(...rayons));
+  expect(pic / (NB_POINTS - 1)).toBeGreaterThan(0.85);
+  expect(pic / (NB_POINTS - 1)).toBeLessThan(0.91);
+  expect(rayons.at(-1)).toBe(0);
+  const passages = points
+    .filter(([, y], i) => y < 0 && (points[i - 1]?.[1] ?? 0) >= 0)
+    .map(([x]) => x);
+  expect(passages).toHaveLength(6);
+  const [premier, deuxieme, troisieme, quatrieme, cinquieme] = passages;
+  expect.assert(premier !== undefined && deuxieme !== undefined);
+  expect.assert(troisieme !== undefined && quatrieme !== undefined && cinquieme !== undefined);
+  expect(deuxieme - premier).toBeGreaterThan(troisieme - deuxieme);
+  expect(troisieme - deuxieme).toBeGreaterThan(quatrieme - troisieme);
+  expect(quatrieme - troisieme).toBeGreaterThan(cinquieme - quatrieme);
+});
