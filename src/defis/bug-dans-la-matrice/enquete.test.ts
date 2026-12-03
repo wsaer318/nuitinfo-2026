@@ -14,8 +14,8 @@ test('l’enquête contient cinq incohérences numérotées sur cinq souvenirs f
 });
 
 test('verifier compare le souvenir et le champ', () => {
-  expect(verifier('apophis-2031', 'cartel')?.numero).toBe(1);
-  expect(verifier('apophis-2031', 'lieu')).toBeNull();
+  expect(verifier('aires-protegees-kunming-montreal-2034', 'cartel')?.numero).toBe(1);
+  expect(verifier('aires-protegees-kunming-montreal-2034', 'lieu')).toBeNull();
   expect(verifier('souvenir-inconnu', 'cartel')).toBeNull();
 });
 
