@@ -60,3 +60,56 @@ test('garde les 50 derniers cas', async () => {
   expect((await app.request(`${cheminCas}/cas-2`)).status).toBe(200);
   expect((await app.request(`${cheminCas}/cas-51`)).status).toBe(200);
 });
+
+const cheminDecisions = '/api/defis/data-detective/decisions';
+const demande = { cas: 'cas-1', choix: 'accepte', motif: 'doublon-avere' };
+
+test('refuse le JSON cassé, les demandes invalides et les cas inconnus', async () => {
+  const app = await creerApp([{ nom: 'data-detective', brancher }], creerMusee(journalEnMemoire()));
+  for (const [body, statut, erreur] of [
+    ['{', 400, 'corps JSON invalide'],
+    [JSON.stringify({ ...demande, motif: 'texte libre' }), 400, 'demande invalide'],
+    [JSON.stringify(demande), 404, 'cas inconnu'],
+  ] as const) {
+    const reponse = await app.request(cheminDecisions, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body,
+    });
+    expect(reponse.status).toBe(statut);
+    expect(await reponse.json()).toEqual({ erreur });
+  }
+  expect(await (await app.request(cheminDecisions)).json()).toEqual({ decisions: [] });
+});
+
+test('enregistre les décisions et les restitue de la plus récente à la plus ancienne', async () => {
+  const musee = creerMusee(journalEnMemoire());
+  const app = await creerApp([{ nom: 'data-detective', brancher }], musee);
+  expect((await app.request(cheminCas, { method: 'POST' })).status).toBe(200);
+
+  const premiere = {
+    ...demande,
+    souvenir: musee.souvenirs[0]?.id,
+    quand: expect.any(Number),
+    initial: 4,
+    corrige: 3,
+  };
+  const suivante = { ...premiere, choix: 'a-verifier', motif: 'journal-a-relire' };
+  const enregistrer = (body: object) =>
+    app.request(cheminDecisions, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+    });
+
+  const acceptation = await enregistrer({ ...demande, texte: 'Commentaire libre' });
+  expect(acceptation.status).toBe(200);
+  expect(await acceptation.json()).toEqual({ decision: premiere });
+  expect(await (await app.request(cheminDecisions)).json()).toEqual({ decisions: [premiere] });
+
+  const attente = await enregistrer({ ...demande, choix: suivante.choix, motif: suivante.motif });
+  expect(attente.status).toBe(200);
+  expect(await (await app.request(cheminDecisions)).json()).toEqual({
+    decisions: [suivante, premiere],
+  });
+});
