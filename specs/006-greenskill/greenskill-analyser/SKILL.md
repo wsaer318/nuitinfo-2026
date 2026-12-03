@@ -26,8 +26,8 @@ description: Détecte et corrige les structures de code qui surconsomment (proce
 ## La méthode
 
 1. **Cibler** : identifier le fichier ou le dossier demandé. Sans cible précise, analyser `src/`.
-2. **Mesurer avant** : lancer `node scripts/mesurer.mjs` dès que le ticket #39 aura fourni ce script, puis conserver intégralement la sortie.
-3. **Détecter** : rechercher chaque motif décrit dans `references/motifs.md`, fourni par le ticket #38, dans la cible.
+2. **Mesurer avant** : lancer `node scripts/mesurer.mjs` et conserver intégralement la sortie.
+3. **Détecter** : rechercher chaque motif décrit dans `references/motifs.md` dans la cible.
 4. **Classer** : noter chaque constat par coût estimé — fort, moyen ou faible — et par risque de correction.
 5. **Corriger** : traiter un motif à la fois. Relancer les tests après chaque correction. Revenir en arrière si un test échoue.
 6. **Mesurer après** : relancer la mesure, comparer les résultats réels avec ceux d'avant et produire un tableau avant/après.
@@ -56,5 +56,5 @@ Indiquer les mesures avant et après sous le tableau ou dans les colonnes approp
 
 ## Fichiers du skill
 
-- `references/motifs.md` : catalogue les motifs gourmands à rechercher.
-- `scripts/mesurer.mjs` : mesure rejouable les ressources ou coûts ciblés du projet.
+- `references/motifs.md` : le catalogue des motifs gourmands à rechercher.
+- `scripts/mesurer.mjs` : la mesure rejouable des coûts de la cible.
