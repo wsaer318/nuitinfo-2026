@@ -779,7 +779,7 @@ export const SOUVENIRS: readonly Souvenir[] = [
     lieu: 'Au plus près de la Terre',
     qui: 'Agence spatiale européenne, mission Ramses, et JAXA',
     cartel:
-      'Je me souviens d’avoir revu en classe le passage d’Apophis du 13 avril 2031. Sur l’écran, la maîtresse a arrêté l’animation au moment où les deux trajectoires se frôlaient. Mon voisin a enfin osé effacer la croix qu’il avait mise sur la Terre.',
+      'Je me souviens d’avoir revu en classe le passage d’Apophis du 13 avril 2029. Sur l’écran, la maîtresse a arrêté l’animation au moment où les deux trajectoires se frôlaient. Mon voisin a enfin osé effacer la croix qu’il avait mise sur la Terre.',
     ancre: releve(
       'Wikipédia, « Ramses (spacecraft) », mission de l’Agence spatiale européenne',
       'https://en.wikipedia.org/wiki/Ramses_(spacecraft)',
@@ -859,7 +859,7 @@ export const SOUVENIRS: readonly Souvenir[] = [
     lieu: 'Zones terrestres et marines',
     qui: 'Parties à la Convention sur la diversité biologique',
     cartel:
-      'Je me souviens du jour où presque un tiers de la planète s’est retrouvé sous protection. Sur la carte du village, la nouvelle zone protégée rejoignait celle d’à côté par un bras de rivière. Une habitante a enfin pu signaler les obstacles au passage des animaux sur les deux berges.',
+      'Je me souviens du jour où presque la moitié de la planète s’est retrouvé sous protection. Sur la carte du village, la nouvelle zone protégée rejoignait celle d’à côté par un bras de rivière. Une habitante a enfin pu signaler les obstacles au passage des animaux sur les deux berges.',
     ancre: releve(
       'Convention sur la diversité biologique, « Kunming-Montreal Global Biodiversity Framework Targets », cible 3',
       'https://www.cbd.int/gbf/targets',
@@ -1013,7 +1013,7 @@ export const SOUVENIRS: readonly Souvenir[] = [
     salle: 'reparer',
     annee: 2041,
     titre: 'La première étincelle de fusion à ITER',
-    lieu: 'Strasbourg, France',
+    lieu: 'Cadarache, France',
     qui: 'Organisation ITER, Pietro Barabaschi',
     cartel:
       'Je me souviens de la première fusion du deutérium et du tritium à ITER. Une technicienne a arrêté son geste le temps de voir le signal apparaître sur l’écran. Elle a inscrit l’heure dans son cahier, puis a repris son relevé.',
@@ -1083,7 +1083,7 @@ export const SOUVENIRS: readonly Souvenir[] = [
     lieu: 'Ici',
     qui: 'Vous',
     cartel:
-      "Je me souviens d'avoir visité ce musée en 2046. Tout ce qui y était accroché avait fini par arriver, et plus personne n'y trouvait rien d'extraordinaire. C'est en revenant que j'ai compris qu'il restait à le faire.",
+      "Je me souviens d'avoir visité ce musée en 2045. Tout ce qui y était accroché avait fini par arriver, et plus personne n'y trouvait rien d'extraordinaire. C'est en revenant que j'ai compris qu'il restait à le faire.",
     trait: orbite(0.94, 0.66, Math.PI / 3),
     evoque:
       "Une boucle qui part, s'éloigne et revient à son point de départ : l'aller et le retour du voyage.",
