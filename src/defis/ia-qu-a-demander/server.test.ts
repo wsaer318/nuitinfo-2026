@@ -37,6 +37,7 @@ async function appeler(
   { entetes = {}, adresse }: Connexion = {},
 ): Promise<Response> {
   const app = await creerApp([{ nom: 'ia-qu-a-demander', brancher }], musee);
+  // Ce que @hono/node-server fournit au serveur : la connexion et son adresse.
   const env =
     adresse === undefined ? undefined : { incoming: { socket: { remoteAddress: adresse } } };
   return app.request(
@@ -224,6 +225,28 @@ test('le même assistant deux fois de suite : repete, compteur inchangé', async
     adresse: '198.51.100.4',
   });
   expect(autre.structuredContent).toMatchObject({ resultat: 'accepte', ravivages: 2 });
+});
+
+test('changer de User-Agent ou de Mcp-Session-Id ne fait pas un nouveau visiteur', async () => {
+  const musee = nouveauMusee();
+  const adresse = '203.0.113.50';
+  const demande = { id: ID, confirmer: true };
+  const premier = await outil('raviver_souvenir', demande, musee, {
+    adresse,
+    entetes: { 'User-Agent': 'a' },
+  });
+  expect(premier.structuredContent).toMatchObject({ resultat: 'accepte', ravivages: 1 });
+  const deguisements: Record<string, string>[] = [
+    { 'User-Agent': 'b' },
+    { 'Mcp-Session-Id': 'session-neuve' },
+    { 'User-Agent': 'c', 'Mcp-Session-Id': 'encore-une', 'X-Session': 'autre' },
+  ];
+  for (const entetes of deguisements) {
+    const encore = await outil('raviver_souvenir', demande, musee, { adresse, entetes });
+    expect(encore.structuredContent).toMatchObject({ resultat: 'repete', ravivages: 1 });
+  }
+  expect(musee.visites(ID)).toHaveLength(1);
+  expect(musee.etat(ID)?.ravivages).toBe(1);
 });
 
 test('la session vient de la connexion : un argument « session » est refusé', async () => {

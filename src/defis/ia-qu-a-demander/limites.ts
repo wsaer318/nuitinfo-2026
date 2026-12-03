@@ -1,6 +1,6 @@
 /**
- * Ce qui protège le point d'entrée `/mcp` avant même le protocole : l'origine
- * de la requête, le nombre de requêtes par connexion, la taille du corps.
+ * Ce qui protège le point d'entrée `/mcp` avant même le protocole : l'hôte et
+ * l'origine de la requête, le nombre de requêtes par connexion, la taille du corps.
  */
 
 /** Requêtes permises par connexion et par minute. */
@@ -9,25 +9,52 @@ export const FENETRE_MS = 60 * 1000;
 /** Taille maximale d'un corps de requête, en octets. Un appel d'outil en fait quelques centaines. */
 export const CORPS_MAX = 16 * 1024;
 
-const LOCALES = new Set(['localhost', '127.0.0.1', '[::1]']);
+/** Toujours permis, sur n'importe quel port : le poste de la personne. */
+export const HOTES_LOCAUX: readonly string[] = ['localhost', '127.0.0.1', '[::1]'];
 
 /**
- * Règle de la spécification MCP pour le transport HTTP : si l'en-tête
- * `Origin` est présent et n'est pas permis, le serveur répond 403. Sont
- * permis l'absence d'en-tête (clients hors navigateur), le site lui-même
- * (même hôte que la requête) et les adresses locales.
+ * Les hôtes de confiance : les hôtes locaux, plus ceux de la configuration
+ * (`HOTES_MCP` : noms d'hôte séparés par des virgules, sans schéma ni port,
+ * par exemple `remanence.example`). Le port n'est jamais comparé.
  */
-export function originePermise(origine: string | undefined, hote: string | undefined): boolean {
-  if (origine === undefined) return true;
+export function hotesDeConfiance(configuration: string | undefined): ReadonlySet<string> {
+  const ajoutes = (configuration ?? '')
+    .split(',')
+    .map((hote) => hote.trim().toLowerCase())
+    .filter(Boolean);
+  return new Set([...HOTES_LOCAUX, ...ajoutes]);
+}
+
+/** Le nom d'hôte d'un en-tête `Host` (« site.example:443 » donne « site.example »). */
+function nomDHote(hote: string): string | undefined {
+  try {
+    return new URL(`http://${hote}`).hostname;
+  } catch {
+    return undefined;
+  }
+}
+
+/**
+ * Règle de la spécification MCP pour le transport HTTP, contre le « DNS
+ * rebinding » : l'hôte demandé doit être de confiance, et l'en-tête `Origin`,
+ * s'il est présent, aussi. Comparer `Origin` à `Host` ne suffirait pas : une
+ * page piégée envoie un `Host` et une `Origin` concordants, tous deux à elle.
+ */
+export function verifierProvenance(
+  demande: { hote: string | undefined; origine: string | undefined },
+  permis: ReadonlySet<string>,
+): 'ok' | 'hote' | 'origine' {
+  const hote = demande.hote === undefined ? undefined : nomDHote(demande.hote);
+  if (hote === undefined || !permis.has(hote)) return 'hote';
+  if (demande.origine === undefined) return 'ok';
   let url: URL;
   try {
-    url = new URL(origine);
+    url = new URL(demande.origine);
   } catch {
-    return false;
+    return 'origine';
   }
-  if (url.protocol !== 'http:' && url.protocol !== 'https:') return false;
-  if (LOCALES.has(url.hostname)) return true;
-  return hote !== undefined && url.host === hote.toLowerCase();
+  if (url.protocol !== 'http:' && url.protocol !== 'https:') return 'origine';
+  return permis.has(url.hostname) ? 'ok' : 'origine';
 }
 
 export interface Limiteur {

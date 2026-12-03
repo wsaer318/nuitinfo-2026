@@ -1,22 +1,41 @@
 import { expect, test } from 'vitest';
-import { creerLimiteur, originePermise } from './limites.ts';
+import { creerLimiteur, hotesDeConfiance, verifierProvenance } from './limites.ts';
 
-test("l'origine est permise si elle est absente, locale ou celle du site", () => {
-  expect(originePermise(undefined, 'musee.example')).toBe(true);
-  expect(originePermise('http://localhost:5173', 'musee.example')).toBe(true);
-  expect(originePermise('http://127.0.0.1:3000', undefined)).toBe(true);
-  expect(originePermise('http://[::1]:3000', undefined)).toBe(true);
-  expect(originePermise('https://musee.example', 'musee.example')).toBe(true);
-  expect(originePermise('https://MUSEE.example', 'Musee.Example')).toBe(true);
+const PERMIS = hotesDeConfiance('remanence.example, Autre.Example');
+
+test('les hôtes de confiance : locaux sur tout port, plus ceux de la configuration', () => {
+  expect([...hotesDeConfiance(undefined)]).toEqual(['localhost', '127.0.0.1', '[::1]']);
+  expect(PERMIS.has('remanence.example')).toBe(true);
+  expect(PERMIS.has('autre.example')).toBe(true);
+  expect(hotesDeConfiance(' , ').size).toBe(3);
 });
 
-test('toute autre origine est refusée, même une qui ressemble au site', () => {
-  expect(originePermise('https://malveillant.example', 'musee.example')).toBe(false);
-  expect(originePermise('https://musee.example.malveillant.example', 'musee.example')).toBe(false);
-  expect(originePermise('https://musee.example:8443', 'musee.example')).toBe(false);
-  expect(originePermise('null', 'musee.example')).toBe(false);
-  expect(originePermise('file:///etc/passwd', 'musee.example')).toBe(false);
-  expect(originePermise('https://musee.example', undefined)).toBe(false);
+test("l'hôte doit être de confiance, quel que soit le port", () => {
+  const v = (hote: string | undefined) => verifierProvenance({ hote, origine: undefined }, PERMIS);
+  expect(v('localhost:3400')).toBe('ok');
+  expect(v('127.0.0.1')).toBe('ok');
+  expect(v('[::1]:3000')).toBe('ok');
+  expect(v('remanence.example')).toBe('ok');
+  expect(v('REMANENCE.example:443')).toBe('ok');
+  expect(v('pirate.example')).toBe('hote');
+  expect(v('remanence.example.pirate.example')).toBe('hote');
+  expect(v(undefined)).toBe('hote');
+  expect(v('')).toBe('hote');
+});
+
+test("l'origine, si elle est présente, doit être de confiance", () => {
+  const v = (origine: string) => verifierProvenance({ hote: 'remanence.example', origine }, PERMIS);
+  expect(v('https://remanence.example')).toBe('ok');
+  expect(v('http://localhost:5173')).toBe('ok');
+  expect(v('https://malveillant.example')).toBe('origine');
+  expect(v('null')).toBe('origine');
+  expect(v('file:///etc/passwd')).toBe('origine');
+});
+
+test('un hôte et une origine concordants mais non autorisés sont refusés', () => {
+  expect(
+    verifierProvenance({ hote: 'pirate.example', origine: 'https://pirate.example' }, PERMIS),
+  ).toBe('hote');
 });
 
 test('le limiteur plafonne chaque clé sur sa fenêtre glissante', () => {
