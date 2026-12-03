@@ -42,7 +42,9 @@ function attendreAdresse(): Promise<string> {
 }
 
 async function lire(base: string, chemin: string, attendu: string): Promise<string> {
-  const reponse = await fetch(base + chemin, { headers: { connection: 'close' } });
+  const reponse = await fetch(base + chemin, {
+    headers: { connection: 'close', accept: 'text/html' },
+  });
   const corps = await reponse.text();
   if (reponse.status !== 200 || !corps.includes(attendu)) {
     throw new Error(`${chemin} ne répond pas comme attendu (statut ${reponse.status})`);
