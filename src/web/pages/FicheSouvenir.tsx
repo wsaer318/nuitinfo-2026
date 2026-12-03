@@ -1,10 +1,11 @@
-import { Link, useParams } from 'react-router';
+import { useParams } from 'react-router';
 import { natureDe, SALLES, SOUVENIRS, type Source } from '../../core/index.ts';
 import { BoutonRaviver } from '../composants/BoutonRaviver.tsx';
 import { Etat } from '../composants/Etat.tsx';
 import { Trait } from '../composants/Trait.tsx';
 import { useMemoire } from '../memoire.tsx';
 import { useTitre } from '../titre.ts';
+import { LienNoir, LienVue } from '../transitions.tsx';
 import { Introuvable } from './Introuvable.tsx';
 
 const FORMAT_HEURE = new Intl.DateTimeFormat('fr-FR', {
@@ -44,21 +45,39 @@ export function FicheSouvenir() {
   return (
     <article className={`fiche fiche--${nature}`}>
       <nav className="fil" aria-label="Fil d'Ariane">
-        <Link to="/">Le seuil</Link>
-        {salle && (
-          <>
-            <span aria-hidden="true"> / </span>
-            <Link to={`/salles/${salle.id}`}>{salle.nom}</Link>
-          </>
-        )}
+        <ol className="fil__chemin">
+          <li>
+            <LienVue to="/salles">Les salles</LienVue>
+          </li>
+          {salle && (
+            <li>
+              <LienVue to={`/salles/${salle.id}`}>{salle.nom}</LienVue>
+            </li>
+          )}
+          <li aria-current="page">{souvenir.titre}</li>
+        </ol>
+        {/* Vers la Scène, devant ce souvenir : par le noir, avec l'image rémanente du trait. */}
+        <LienNoir
+          to={`/?souvenir=${souvenir.id}`}
+          souvenir={souvenir}
+          partTrait={s?.nettete ?? null}
+          className="fil__scene"
+        >
+          Voir dans la scène
+        </LienNoir>
       </nav>
 
       <figure className="fiche__trait">
-        <Trait souvenir={souvenir} part={s?.nettete ?? null} taille="grand" />
+        <Trait
+          souvenir={souvenir}
+          part={s?.nettete ?? null}
+          taille="grand"
+          nomTransition={`trait-${souvenir.id}`}
+        />
         <figcaption>{souvenir.evoque}</figcaption>
       </figure>
 
-      <div className="fiche__texte">
+      <div className="fiche__texte apparition">
         <h1 className="fiche__titre">{souvenir.titre}</h1>
         <p className="cartel">{souvenir.cartel}</p>
 

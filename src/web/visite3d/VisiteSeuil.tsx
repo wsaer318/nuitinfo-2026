@@ -1,0 +1,789 @@
+import {
+  type KeyboardEvent as KeyboardEventReact,
+  type PointerEvent as PointerEventReact,
+  type RefObject,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
+import { useLocation, useNavigate, useSearchParams } from 'react-router';
+import { natureDe, plusMenaces, SALLES, SOUVENIRS, type Souvenir } from '../../core/index.ts';
+import { messageRavivage } from '../composants/BoutonRaviver.tsx';
+import { Etat } from '../composants/Etat.tsx';
+import { Mention } from '../composants/Mention.tsx';
+import { lancerOnde } from '../composants/onde.ts';
+import { useMemoire } from '../memoire.tsx';
+import { LienNoir } from '../transitions.tsx';
+import { espacerPoints } from './cadrage.ts';
+import { APPUI_INTERROMPU, type NiveauScene } from './niveau.ts';
+// Uniquement des types : three.js reste hors du lot initial.
+import type { RappelsScene, Scene } from './scene.ts';
+
+/**
+ * La Scène, côté React. Des zones fixes, chacune son rôle : le canevas au centre,
+ * le rail des salles et la ligne du temps en bas, la pastille du plus fragile en bas
+ * à gauche, la liste en tiroir à gauche, le cartel à droite. L'état est dans l'adresse :
+ * `/?salle=explorer`, `/?souvenir=…`.
+ */
+
+interface Props {
+  niveau: NiveauScene;
+  mouvementReduit: boolean;
+  /** La phrase d'accueil, tant qu'elle est là : le musée se pose en dessous. */
+  haut: RefObject<HTMLElement | null> | null;
+  compteur: RefObject<HTMLElement | null>;
+  onMesure: (images: number) => void;
+  onPerte: () => void;
+  onPlonge: (plonge: boolean) => void;
+  /** Le premier geste du visiteur : la phrase d'accueil s'efface. */
+  onInteraction: () => void;
+  /** Annonce un message dans la zone `aria-live` de la Scène. */
+  annoncer: (texte: string, succes: boolean) => void;
+}
+
+const ANNEE_DEBUT = 2006;
+const ANNEE_FIN = 2046;
+const BASCULE = 2027;
+/** Sous cette largeur, le tiroir et le cartel ne tiennent pas ensemble. */
+const LARGEUR_DEUX_CADRES = 1100;
+
+const INTERACTIFS = 'a, button, input, select, textarea, summary, [contenteditable="true"]';
+
+function parSalle(salle: string): Souvenir[] {
+  return SOUVENIRS.filter((s) => s.salle === salle).sort((a, b) => a.annee - b.annee);
+}
+
+function nombreSouvenirs(n: number): string {
+  if (n === 0) return 'en attente';
+  return n === 1 ? '1 souvenir' : `${n} souvenirs`;
+}
+
+function nombreDeRavivages(n: number): string {
+  if (n === 0) return 'Jamais ravivé';
+  if (n === 1) return 'Ravivé une fois';
+  return `Ravivé ${n} fois`;
+}
+
+function position(annee: number): number {
+  return ((annee - ANNEE_DEBUT) / (ANNEE_FIN - ANNEE_DEBUT)) * 100;
+}
+
+const SALLE_INITIALE =
+  SALLES.find((s) => SOUVENIRS.some((x) => x.salle === s.id))?.id ?? SALLES[0]?.id ?? '';
+
+/** Les paramètres d'essai (`mesure`, `couper`) suivent la visite d'une adresse à l'autre. */
+function adresse(params: URLSearchParams, cle: 'salle' | 'souvenir', valeur: string): string {
+  const suite = new URLSearchParams();
+  for (const garde of ['mesure', 'couper']) {
+    const v = params.get(garde);
+    if (v) suite.set(garde, v);
+  }
+  suite.set(cle, valeur);
+  return `/?${suite.toString()}`;
+}
+
+export function VisiteSeuil({
+  niveau,
+  mouvementReduit,
+  haut,
+  compteur,
+  onMesure,
+  onPerte,
+  onPlonge,
+  onInteraction,
+  annoncer,
+}: Props) {
+  const { memoire, maintenant, situation, raviver } = useMemoire();
+  const [params] = useSearchParams();
+  const navigate = useNavigate();
+  const location = useLocation();
+
+  const hote = useRef<HTMLDivElement>(null);
+  const bulle = useRef<HTMLDivElement>(null);
+  const anneau = useRef<HTMLDivElement>(null);
+  const cartel = useRef<HTMLElement>(null);
+  const rail = useRef<HTMLElement>(null);
+  const tiroir = useRef<HTMLElement>(null);
+  const boutonListe = useRef<HTMLButtonElement>(null);
+  const boutons = useRef(new Map<string, HTMLButtonElement>());
+  const scene = useRef<Scene | null>(null);
+
+  const [prete, setPrete] = useState(false);
+  const [survol, setSurvol] = useState<string | null>(null);
+  const [liste, setListe] = useState(false);
+  const [eclat, setEclat] = useState(0);
+
+  // ---------- L'état, lu dans l'adresse ----------
+
+  const idSouvenir = params.get('souvenir');
+  const souvenirOuvert = idSouvenir ? SOUVENIRS.find((s) => s.id === idSouvenir) : undefined;
+  const ouvert = souvenirOuvert?.id ?? null;
+  const idSalle = params.get('salle');
+  const salle =
+    souvenirOuvert?.salle ??
+    (idSalle && SALLES.some((s) => s.id === idSalle) ? idSalle : SALLE_INITIALE);
+  const depuisScene = Boolean((location.state as { scene?: boolean } | null)?.scene);
+
+  const parts = useMemo(() => {
+    const resultat: Record<string, number> = {};
+    if (!memoire) return resultat;
+    for (const s of SOUVENIRS) resultat[s.id] = situation(s)?.nettete ?? 0;
+    return resultat;
+  }, [memoire, situation]);
+  const partsCourantes = useRef(parts);
+  partsCourantes.current = parts;
+  const salleCourante = useRef(salle);
+  salleCourante.current = salle;
+  const ouvertCourant = useRef(ouvert);
+  ouvertCourant.current = ouvert;
+
+  // Le souvenir le plus fragile, choisi une fois : il ne change pas sous le doigt.
+  const [fragile, setFragile] = useState<Souvenir | null>(null);
+  useEffect(() => {
+    if (fragile || !memoire) return;
+    const [premier] = plusMenaces(SOUVENIRS, memoire, maintenant(), 1);
+    if (premier) setFragile(premier);
+  }, [fragile, memoire, maintenant]);
+
+  // ---------- Les gestes ----------
+
+  const allerSalle = useCallback(
+    (id: string) => {
+      onInteraction();
+      if (id === salleCourante.current && !ouvertCourant.current) {
+        scene.current?.recadrer();
+        return;
+      }
+      navigate(adresse(params, 'salle', id), { state: { scene: true } });
+    },
+    [navigate, params, onInteraction],
+  );
+
+  const decaler = useCallback(
+    (sens: 1 | -1) => {
+      const rang = SALLES.findIndex((s) => s.id === salleCourante.current);
+      const suivante = SALLES[(rang + sens + SALLES.length) % SALLES.length];
+      if (suivante) allerSalle(suivante.id);
+    },
+    [allerSalle],
+  );
+
+  const ouvrir = useCallback(
+    (id: string) => {
+      if (!SOUVENIRS.some((s) => s.id === id)) return;
+      onInteraction();
+      // La caméra part tout de suite : l'appui maintenu sur un trait enchaîne sur la pose.
+      scene.current?.viser(id);
+      if (id === ouvertCourant.current) return;
+      if (window.innerWidth < LARGEUR_DEUX_CADRES) setListe(false);
+      navigate(adresse(params, 'souvenir', id), {
+        state: { scene: true },
+        replace: ouvertCourant.current !== null,
+      });
+    },
+    [navigate, params, onInteraction],
+  );
+
+  const fermer = useCallback(() => {
+    const id = ouvertCourant.current;
+    if (!id) return;
+    const retour = cartel.current?.contains(document.activeElement);
+    scene.current?.viser(null);
+    if (depuisScene) navigate(-1);
+    else {
+      const s = SOUVENIRS.find((x) => x.id === id);
+      navigate(adresse(params, 'salle', s?.salle ?? SALLE_INITIALE), { replace: true });
+    }
+    if (retour) requestAnimationFrame(() => rail.current?.querySelector('button')?.focus());
+  }, [depuisScene, navigate, params]);
+
+  const basculerListe = useCallback(
+    (voulu?: boolean) => {
+      onInteraction();
+      setListe((l) => {
+        const suivant = voulu ?? !l;
+        if (suivant && ouvertCourant.current && window.innerWidth < LARGEUR_DEUX_CADRES) fermer();
+        return suivant;
+      });
+    },
+    [fermer, onInteraction],
+  );
+
+  /** Le cadre du cartel s'illumine, le compteur s'incrémente sous les yeux. */
+  const celebrer = useCallback((id: string) => {
+    scene.current?.onde(id);
+    lancerOnde(id);
+    setEclat((n) => n + 1);
+  }, []);
+
+  const raviverMaintenant = useCallback(
+    async (id: string, depuisPose: boolean) => {
+      const reponse = await raviver(id, 'visite3d');
+      const resultat = reponse?.resultat;
+      if (depuisPose) scene.current?.finPose(resultat === 'accepte' || resultat === 'repete');
+      if (resultat === 'accepte') celebrer(id);
+      const { texte, succes } = messageRavivage(reponse);
+      annoncer(texte, succes);
+    },
+    [raviver, annoncer, celebrer],
+  );
+
+  // Les rappels changent à chaque rendu ; la scène, elle, n'est créée qu'une fois.
+  const rappels = useRef<RappelsScene | null>(null);
+  rappels.current = {
+    survol: setSurvol,
+    choisir: (id) => ouvrir(id),
+    poseFinie: (id) => {
+      void raviverMaintenant(id, true);
+    },
+    mesure: onMesure,
+    perte: onPerte,
+    fond: () => {
+      onInteraction();
+      if (liste) setListe(false);
+      else if (ouvertCourant.current) fermer();
+    },
+    poseInterrompue: () =>
+      annoncer(
+        "Lâché trop tôt. Gardez l'appui jusqu'au bout du trait, ou faites un simple clic sur « Maintenir pour raviver ».",
+        false,
+      ),
+  };
+
+  // ---------- La scène, chargée à la demande ----------
+
+  useEffect(() => {
+    const element = hote.current;
+    if (!element) return;
+    let annule = false;
+    let instance: Scene | null = null;
+    import('./scene.ts')
+      .then(({ creerScene }) => {
+        if (annule) return;
+        const r = () => rappels.current as RappelsScene;
+        instance = creerScene({
+          hote: element,
+          niveau,
+          souvenirs: SOUVENIRS,
+          salles: SALLES,
+          parts: partsCourantes.current,
+          mouvementReduit,
+          salle: salleCourante.current,
+          elements: { bulle: bulle.current, compteur: compteur.current, anneau: anneau.current },
+          rappels: {
+            survol: (id) => r().survol(id),
+            choisir: (id) => r().choisir(id),
+            poseFinie: (id) => r().poseFinie(id),
+            mesure: (images) => r().mesure(images),
+            perte: () => r().perte(),
+            fond: () => r().fond(),
+            poseInterrompue: () => r().poseInterrompue(),
+          },
+        });
+        scene.current = instance;
+        // Les shaders se compilent avant que la scène ne se montre : pas de saccade à l'arrivée.
+        return instance.preparer().then(() => {
+          if (!annule) setPrete(true);
+        });
+      })
+      .catch((erreur: unknown) => {
+        if (annule) return;
+        console.error('[scène] repli vers les pages :', erreur);
+        rappels.current?.perte();
+      });
+    return () => {
+      annule = true;
+      instance?.detruire();
+      scene.current = null;
+      setPrete(false);
+    };
+  }, [niveau, mouvementReduit, compteur]);
+
+  useEffect(() => () => onPlonge(false), [onPlonge]);
+
+  // L'adresse commande la scène.
+  useEffect(() => {
+    if (prete) scene.current?.salle(salle);
+  }, [salle, prete]);
+  useEffect(() => {
+    onPlonge(ouvert !== null);
+    if (!prete) return;
+    scene.current?.viser(ouvert);
+    if (ouvert) requestAnimationFrame(() => cartel.current?.focus({ preventScroll: true }));
+  }, [ouvert, prete, onPlonge]);
+
+  useEffect(() => {
+    if (prete) scene.current?.parts(parts);
+  }, [parts, prete]);
+
+  // Le musée se pose entre ce qui est en haut (barre, phrase d'accueil) et le rail du bas.
+  useEffect(() => {
+    if (!prete) return;
+    const mesurer = () => {
+      const dessus =
+        haut?.current?.getBoundingClientRect().bottom ??
+        document.querySelector('.barre')?.getBoundingClientRect().bottom ??
+        0;
+      const cadreRail = rail.current?.getBoundingClientRect();
+      const dessous = cadreRail?.top ?? window.innerHeight;
+      // La pastille et le tiroir se posent juste au-dessus du rail, quelle que soit sa hauteur.
+      if (cadreRail) {
+        document.documentElement.style.setProperty('--rail-h', `${Math.round(cadreRail.height)}px`);
+      }
+      scene.current?.zone(dessus + 8, dessous - 10);
+    };
+    mesurer();
+    const observateur =
+      typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(() => mesurer());
+    if (observateur && rail.current) observateur.observe(rail.current);
+    window.addEventListener('resize', mesurer);
+    return () => {
+      observateur?.disconnect();
+      window.removeEventListener('resize', mesurer);
+    };
+  }, [prete, haut]);
+
+  // Le tiroir : le focus y entre à l'ouverture et revient au bouton à la fermeture.
+  const tiroirOuvert = useRef(false);
+  useEffect(() => {
+    if (liste) {
+      tiroirOuvert.current = true;
+      requestAnimationFrame(() => tiroir.current?.querySelector('button')?.focus());
+    } else if (tiroirOuvert.current) {
+      tiroirOuvert.current = false;
+      if (
+        tiroir.current?.contains(document.activeElement) ||
+        document.activeElement === document.body
+      )
+        boutonListe.current?.focus();
+    }
+  }, [liste]);
+
+  // Le clavier, en équivalent : Échap ferme, ← et → changent de salle, Espace maintenue ravive.
+  useEffect(() => {
+    const surTouche = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && e.type === 'keydown') {
+        if (liste) {
+          e.preventDefault();
+          setListe(false);
+        } else if (ouvert) {
+          e.preventDefault();
+          fermer();
+        }
+        return;
+      }
+      const cible = e.target instanceof Element ? e.target : null;
+      if ((e.key === 'ArrowLeft' || e.key === 'ArrowRight') && e.type === 'keydown') {
+        if (cible?.closest('input, select, textarea, .tiroir, .cartel-scene, .temps')) return;
+        e.preventDefault();
+        decaler(e.key === 'ArrowRight' ? 1 : -1);
+        return;
+      }
+      if (e.key !== ' ' || !ouvert) return;
+      if (cible?.closest(INTERACTIFS)) return;
+      e.preventDefault();
+      if (e.type === 'keydown' && !e.repeat) scene.current?.poser(true);
+      if (e.type === 'keyup' && (scene.current?.poser(false) ?? -1) >= APPUI_INTERROMPU) {
+        rappels.current?.poseInterrompue();
+      }
+    };
+    window.addEventListener('keydown', surTouche);
+    window.addEventListener('keyup', surTouche);
+    return () => {
+      window.removeEventListener('keydown', surTouche);
+      window.removeEventListener('keyup', surTouche);
+    };
+  }, [ouvert, liste, fermer, decaler]);
+
+  // ---------- La ligne du temps : un point par souvenir, et un glissé pour voyager ----------
+
+  const piste = useRef<HTMLDivElement>(null);
+  const [largeurPiste, setLargeurPiste] = useState(0);
+  useEffect(() => {
+    const el = piste.current;
+    if (!el) return;
+    const mesurer = () => setLargeurPiste(el.clientWidth);
+    mesurer();
+    const observateur =
+      typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(() => mesurer());
+    observateur?.observe(el);
+    window.addEventListener('resize', mesurer);
+    return () => {
+      observateur?.disconnect();
+      window.removeEventListener('resize', mesurer);
+    };
+  }, []);
+
+  const glisse = useRef<{ id: number } | null>(null);
+  const voyagerAuPointeur = (e: PointerEventReact<HTMLElement>) => {
+    const rect = e.currentTarget.getBoundingClientRect();
+    const f = Math.min(1, Math.max(0, (e.clientX - rect.left) / Math.max(1, rect.width)));
+    scene.current?.allerA(ANNEE_DEBUT + f * (ANNEE_FIN - ANNEE_DEBUT));
+  };
+
+  // ---------- Le bouton « Maintenir pour raviver » ----------
+
+  const appui = useRef(0);
+  const commencerPose = () => {
+    if (!ouvert) return;
+    appui.current = performance.now();
+    scene.current?.poser(true);
+  };
+  const finirPose = () => {
+    if (!appui.current || !ouvert) return;
+    const duree = performance.now() - appui.current;
+    appui.current = 0;
+    const interrompue = (scene.current?.poser(false) ?? -1) >= 0;
+    // Un simple clic (moins de 0,28 s) reste valable : le ravivage part tout de suite.
+    // Au-delà, c'est un appui : lâché avant la fin, il ne ravive pas, et on le dit.
+    if (duree < APPUI_INTERROMPU) void raviverMaintenant(ouvert, false);
+    else if (interrompue) rappels.current?.poseInterrompue();
+  };
+
+  const surToucheListe = (e: KeyboardEventReact<HTMLElement>) => {
+    if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return;
+    const tous = [...e.currentTarget.querySelectorAll<HTMLButtonElement>('.tiroir__corps button')];
+    const i = tous.indexOf(document.activeElement as HTMLButtonElement);
+    const suivant = tous[i + (e.key === 'ArrowDown' ? 1 : -1)];
+    if (suivant) {
+      e.preventDefault();
+      suivant.focus();
+    }
+  };
+
+  const situationOuverte = souvenirOuvert ? situation(souvenirOuvert) : null;
+  const souvenirSurvole = survol ? SOUVENIRS.find((s) => s.id === survol) : undefined;
+  const salleAffichee = SALLES.find((s) => s.id === salle);
+  const souvenirsSalle = parSalle(salle);
+  // Deux souvenirs de la même année ne se recouvrent pas : chacun garde 44 px cliquables.
+  const placesPoints =
+    largeurPiste > 0
+      ? espacerPoints(
+          souvenirsSalle.map((s) => (position(s.annee) / 100) * largeurPiste),
+          largeurPiste,
+        )
+      : null;
+
+  return (
+    <>
+      <div
+        className={`scene${prete ? ' scene--prete' : ''}${ouvert ? ' scene--plonge' : ''}`}
+        aria-hidden="true"
+        onPointerDown={onInteraction}
+      >
+        <div ref={hote} className="scene__hote" />
+        <div ref={bulle} className="scene__bulle cadre">
+          {souvenirSurvole && (
+            <>
+              <span className="scene__bulle-ligne">
+                <span className="scene__bulle-titre">{souvenirSurvole.titre}</span>
+                <span
+                  className={`scene__bulle-annee scene__bulle-annee--${natureDe(souvenirSurvole)}`}
+                >
+                  {souvenirSurvole.annee}
+                </span>
+              </span>
+              <span className="scene__bulle-invite">
+                Cliquer pour s'approcher, ou garder l'appui pour raviver
+              </span>
+            </>
+          )}
+        </div>
+        <div ref={anneau} className="anneau" />
+      </div>
+
+      {/* Le rail : salle, puis temps, puis souvenir. */}
+      <nav
+        ref={rail}
+        className={`rail cadre${ouvert ? ' rail--discret' : ''}`}
+        aria-label="Salles et temps de la scène"
+      >
+        <div className="rail__haut">
+          <button
+            ref={boutonListe}
+            type="button"
+            className="rail__bouton rail__liste"
+            aria-expanded={liste}
+            aria-controls="tiroir-souvenirs"
+            onClick={() => basculerListe()}
+          >
+            <span aria-hidden="true">☰</span> Liste
+          </button>
+          <div className="rail__salle">
+            <button
+              type="button"
+              className="rail__fleche"
+              aria-label="Salle précédente"
+              title="Salle précédente"
+              onClick={() => decaler(-1)}
+            >
+              <span aria-hidden="true">‹</span>
+            </button>
+            <p className="rail__nom" aria-live="polite">
+              <span className="rail__titre">{salleAffichee?.nom}</span>
+              <span className="rail__compte">{nombreSouvenirs(souvenirsSalle.length)}</span>
+            </p>
+            <button
+              type="button"
+              className="rail__fleche"
+              aria-label="Salle suivante"
+              title="Salle suivante"
+              onClick={() => decaler(1)}
+            >
+              <span aria-hidden="true">›</span>
+            </button>
+          </div>
+          <div className="rail__vue">
+            <button
+              type="button"
+              className="rail__bouton rail__carre"
+              aria-label="S'approcher"
+              title="S'approcher"
+              onClick={() => {
+                onInteraction();
+                scene.current?.zoomer(-0.18);
+              }}
+            >
+              <span aria-hidden="true">+</span>
+            </button>
+            <button
+              type="button"
+              className="rail__bouton rail__carre"
+              aria-label="Reculer"
+              title="Reculer"
+              onClick={() => {
+                onInteraction();
+                scene.current?.zoomer(0.18);
+              }}
+            >
+              <span aria-hidden="true">−</span>
+            </button>
+            <button
+              type="button"
+              className="rail__bouton"
+              onClick={() => {
+                onInteraction();
+                // Toujours un cadrage propre : le souvenir approché se referme aussi.
+                if (ouvertCourant.current) fermer();
+                scene.current?.recadrer();
+              }}
+            >
+              Vue d'ensemble
+            </button>
+          </div>
+        </div>
+
+        <div
+          className="temps"
+          onPointerDown={(e) => {
+            if ((e.target as Element).closest('button')) return;
+            onInteraction();
+            glisse.current = { id: e.pointerId };
+            e.currentTarget.setPointerCapture(e.pointerId);
+            voyagerAuPointeur(e);
+          }}
+          onPointerMove={(e) => {
+            if (glisse.current?.id === e.pointerId) voyagerAuPointeur(e);
+          }}
+          onPointerUp={() => {
+            glisse.current = null;
+          }}
+          onPointerCancel={() => {
+            glisse.current = null;
+          }}
+        >
+          <span className="temps__borne" aria-hidden="true">
+            {ANNEE_DEBUT}
+          </span>
+          <div ref={piste} className="temps__piste">
+            <span className="temps__ligne" aria-hidden="true" />
+            <ul
+              className="temps__points"
+              aria-label={`Souvenirs de la salle ${salleAffichee?.nom ?? ''}`}
+            >
+              {souvenirsSalle.map((s, i) => {
+                const part = situation(s)?.nettete ?? 1;
+                const x = placesPoints?.[i];
+                return (
+                  <li
+                    key={s.id}
+                    style={{ left: x === undefined ? `${position(s.annee)}%` : `${x}px` }}
+                  >
+                    <button
+                      type="button"
+                      className={`temps__point temps__point--${s.annee < BASCULE ? 'hier' : 'demain'}`}
+                      style={{ opacity: 0.35 + 0.65 * part }}
+                      aria-pressed={ouvert === s.id}
+                      onClick={() => ouvrir(s.id)}
+                    >
+                      <span className="visuellement-cache">
+                        {s.titre}, {s.annee}
+                      </span>
+                      <span className="temps__info" aria-hidden="true">
+                        {s.titre} · {s.annee}
+                      </span>
+                    </button>
+                  </li>
+                );
+              })}
+            </ul>
+          </div>
+          <span className="temps__borne" aria-hidden="true">
+            {ANNEE_FIN}
+          </span>
+        </div>
+      </nav>
+
+      {fragile && !ouvert && !liste && (
+        <button type="button" className="pastille cadre" onClick={() => ouvrir(fragile.id)}>
+          <span className="pastille__lueur" aria-hidden="true" />
+          <span>
+            <span className="pastille__surtitre">Le plus fragile</span>
+            <span className="pastille__titre">{fragile.titre}</span>
+          </span>
+        </button>
+      )}
+
+      {liste && (
+        <aside
+          ref={tiroir}
+          id="tiroir-souvenirs"
+          className="tiroir cadre"
+          aria-label="Liste des souvenirs"
+          onKeyDown={surToucheListe}
+        >
+          <div className="tiroir__tete">
+            <h2 className="tiroir__titre">Les souvenirs</h2>
+            <button
+              type="button"
+              className="croix"
+              aria-label="Fermer la liste"
+              onClick={() => basculerListe(false)}
+            >
+              <span aria-hidden="true">×</span>
+            </button>
+          </div>
+          <ul className="tiroir__corps">
+            {SALLES.map((s) => (
+              <li key={s.id}>
+                <button
+                  type="button"
+                  className="tiroir__salle"
+                  aria-current={s.id === salle ? 'true' : undefined}
+                  onClick={() => allerSalle(s.id)}
+                >
+                  {s.nom}
+                  <span className="tiroir__compte">
+                    {' '}
+                    · {nombreSouvenirs(parSalle(s.id).length)}
+                  </span>
+                </button>
+                <ul>
+                  {parSalle(s.id).map((x) => (
+                    <li key={x.id}>
+                      <button
+                        type="button"
+                        className="tiroir__souvenir"
+                        aria-pressed={ouvert === x.id}
+                        ref={(el) => {
+                          if (el) boutons.current.set(x.id, el);
+                          else boutons.current.delete(x.id);
+                        }}
+                        onClick={() => ouvrir(x.id)}
+                      >
+                        <span className="tiroir__annee">{x.annee}</span> {x.titre}
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              </li>
+            ))}
+          </ul>
+        </aside>
+      )}
+
+      {souvenirOuvert && (
+        <aside
+          key={souvenirOuvert.id}
+          ref={cartel}
+          className={`cartel-scene cadre cartel-scene--${natureDe(souvenirOuvert)}`}
+          data-eclat={eclat || undefined}
+          tabIndex={-1}
+          aria-labelledby="cartel-scene-titre"
+        >
+          {eclat > 0 && <span key={eclat} className="cartel-scene__eclat" aria-hidden="true" />}
+          <button
+            type="button"
+            className="croix cartel-scene__croix"
+            aria-label="Fermer le cartel et revenir à la salle"
+            onClick={fermer}
+          >
+            <span aria-hidden="true">×</span>
+          </button>
+          <p className="releve cartel-scene__releve">
+            <span>{souvenirOuvert.annee}</span>
+            <Mention souvenir={souvenirOuvert} />
+            <Etat etat={situationOuverte?.etat ?? null} />
+          </p>
+          <h2 id="cartel-scene-titre" className="cartel-scene__titre">
+            {souvenirOuvert.titre}
+          </h2>
+          <p className="cartel cartel-scene__texte">{souvenirOuvert.cartel}</p>
+          {situationOuverte && (
+            <p className="cartel-scene__compte">
+              <span key={situationOuverte.ravivages} className="cartel-scene__nombre">
+                {nombreDeRavivages(situationOuverte.ravivages)}
+              </span>{' '}
+              depuis l'ouverture du musée.
+            </p>
+          )}
+          <button
+            type="button"
+            className="maintenir"
+            onPointerDown={(e) => {
+              if (e.button !== 0) return;
+              e.currentTarget.setPointerCapture(e.pointerId);
+              commencerPose();
+            }}
+            onPointerUp={finirPose}
+            onPointerCancel={finirPose}
+            onContextMenu={(e) => e.preventDefault()}
+            onKeyDown={(e) => {
+              if (e.key !== ' ' && e.key !== 'Enter') return;
+              e.preventDefault();
+              e.stopPropagation();
+              if (!e.repeat) commencerPose();
+            }}
+            onKeyUp={(e) => {
+              if (e.key !== ' ' && e.key !== 'Enter') return;
+              e.preventDefault();
+              e.stopPropagation();
+              finirPose();
+            }}
+          >
+            <span className="maintenir__jauge" aria-hidden="true" />
+            <span className="maintenir__texte">
+              Maintenir pour raviver
+              <span className="maintenir__aide">ou un simple clic</span>
+            </span>
+          </button>
+          <div className="cartel-scene__actions">
+            <button type="button" className="cartel-scene__fermer" onClick={fermer}>
+              <span aria-hidden="true">‹</span> Retour à la salle
+            </button>
+            <LienNoir
+              to={`/souvenirs/${souvenirOuvert.id}`}
+              souvenir={souvenirOuvert}
+              partTrait={situationOuverte?.nettete ?? null}
+              className="cartel-scene__fiche"
+            >
+              Lire la fiche
+            </LienNoir>
+          </div>
+        </aside>
+      )}
+    </>
+  );
+}

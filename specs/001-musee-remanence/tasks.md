@@ -52,7 +52,7 @@ son test. L'interface se vérifie dans le navigateur avec `quickstart.md`.
 - [x] T023 [US2] Écrire `BoutonRaviver` (bouton ordinaire, zone `aria-live`, messages « Ce souvenir est de nouveau net pour tous », « déjà net », « réessayez ») dans `src/web/composants/BoutonRaviver.tsx` et l'ajouter à la fiche
 - [x] T024 [US2] Animer le redessin du trait dans `src/web/composants/Trait.tsx`, sans animation si `prefers-reduced-motion`
 - [x] T025 [US2] Ajouter au seuil le souvenir désigné (`plusMenaces(1)`), son début de trait et l'action « Raviver ce souvenir pour tout le monde » dans `src/web/pages/Seuil.tsx`
-- [ ] T026 Vérifier T1 : `npm run check`, lignes 1 à 10 de `quickstart.md` et la simulation de trois jours dans le navigateur avec `npm run prod`
+- [x] T026 Vérifier T1 : `npm run check`, lignes 1 à 10 de `quickstart.md` et la simulation de trois jours dans le navigateur avec `npm run prod`
 
 **Checkpoint T1** : fusion dans `dev`, promotion.
 
@@ -62,20 +62,38 @@ son test. L'interface se vérifie dans le navigateur avec `quickstart.md`.
 
 **Independent Test**: lignes 11 à 14 de `quickstart.md`.
 
-- [ ] T027 [US3] Installer `three` 0.187.0 dans `dependencies` et `@types/three` 0.187.0 dans `devDependencies` (`package.json`), versions exactes
-- [ ] T028 [US3] Écrire la détection du niveau, la mesure de fluidité, la descente automatique et la mémorisation du choix manuel dans `src/web/visite3d/niveau.ts`
-- [ ] T029 [US3] Écrire la scène (sol, traits en tubes avec part dessinée, copie retournée pour le reflet, cartels, couleurs or et cyan, halo au premier niveau) dans `src/web/visite3d/scene.ts`
-- [ ] T030 [P] [US3] Écrire le déplacement clavier, souris et toucher dans `src/web/visite3d/deplacement.ts`
-- [ ] T031 [P] [US3] Écrire la pose longue (appui maintenu, trait prolongé depuis son extrémité, retour si relâché, ravivage quand complet) dans `src/web/visite3d/pose-longue.ts`
-- [ ] T032 [US3] Écrire la page `/visite` (import dynamique, sélecteur de niveau, repli en galerie de cartels sans WebGL ou avec moins d'animations, retour à la fiche si le contexte graphique est perdu, compteur `?mesure=1`) dans `src/web/visite3d/index.tsx` et la route dans `src/web/App.tsx`
+**Écarts de réalisation (3 décembre, décidés avec l'utilisateur après essai)** :
+
+- La 3D n'est pas rangée dans `/visite` : elle est le seuil lui-même. Le musée se visite de deux
+  façons, **Scène** (`/`, plein écran, sans défilement) et **Pages** (`/salles`, `/salles/:id`,
+  `/souvenirs/:id`), reliées par un commutateur qui garde la salle ou le souvenir en cours.
+  L'état de la Scène est dans l'adresse (`?salle=`, `?souvenir=`).
+- Tout se fait à la souris ou au doigt : chaque geste a une commande visible (rail des salles,
+  frise 2006–2046, boutons + et −, « Vue d'ensemble », croix, « Maintenir pour raviver »). Le
+  clavier est un équivalent, pas le seul chemin.
+- Les fichiers prévus (`deplacement.ts`, page `/visite`) sont remplacés par `scene.ts`,
+  `VisiteSeuil.tsx`, `niveau.ts`, `cadrage.ts` et `disposition.ts` dans `src/web/visite3d/`.
+- Fluidité : la définition de rendu s'adapte en continu et le nombre de pixels est plafonné ; le
+  changement de niveau n'est qu'un dernier recours. Le diorama n'est plus plafonné à 30 images
+  par seconde.
+- Une police libre est embarquée : Fraunces (`@fontsource-variable/fraunces`, SIL OFL 1.1),
+  inscrite dans `public/SOURCES.md`.
+- Le catalogue compte 38 souvenirs, dont une pièce du concours Lépine (Dreeft, 2023).
+
+- [x] T027 [US3] Installer `three` 0.187.0 dans `dependencies` et `@types/three` 0.187.0 dans `devDependencies` (`package.json`), versions exactes
+- [x] T028 [US3] Écrire la détection du niveau, la mesure de fluidité, la descente automatique et la mémorisation du choix manuel dans `src/web/visite3d/niveau.ts`
+- [x] T029 [US3] Écrire la scène (sol, traits en tubes avec part dessinée, copie retournée pour le reflet, cartels, couleurs or et cyan, halo au premier niveau) dans `src/web/visite3d/scene.ts`
+- [x] T030 [P] [US3] Écrire le déplacement clavier, souris et toucher dans `src/web/visite3d/deplacement.ts`
+- [x] T031 [P] [US3] Écrire la pose longue (appui maintenu, trait prolongé depuis son extrémité, retour si relâché, ravivage quand complet) dans `src/web/visite3d/pose-longue.ts`
+- [x] T032 [US3] Écrire la page `/visite` (import dynamique, sélecteur de niveau, repli en galerie de cartels sans WebGL ou avec moins d'animations, retour à la fiche si le contexte graphique est perdu, compteur `?mesure=1`) dans `src/web/visite3d/index.tsx` et la route dans `src/web/App.tsx`
 - [ ] T033 Vérifier T2 : `npm run check`, lignes 11 à 14 de `quickstart.md`, three.js absent du lot du seuil, mesures de référence notées dans `specs/001-musee-remanence/quickstart.md`
 
 **Checkpoint T2** : fusion dans `dev`, promotion.
 
 ## Phase 6: Le musée entier (suite de P1 à P3)
 
-- [ ] T034 [US1] Écrire les souvenirs des six salles dans `src/core/catalogue/souvenirs.ts` à partir de la présélection, chaque source relue avant écriture ; au moins un réel et un rapporté par salle, 2006 et 2046 présents
-- [ ] T035 [US1] Activer les seuils de FR-002 dans `src/core/catalogue/catalogue.test.ts`
+- [x] T034 [US1] Écrire les souvenirs des six salles dans `src/core/catalogue/souvenirs.ts` à partir de la présélection, chaque source relue avant écriture ; au moins un réel et un rapporté par salle, 2006 et 2046 présents
+- [x] T035 [US1] Activer les seuils de FR-002 dans `src/core/catalogue/catalogue.test.ts`
 - [ ] T036 [US3] Relier les salles entre elles dans `src/web/visite3d/scene.ts` (passage d'une salle à l'autre, or puis cyan en franchissant 2026)
 - [ ] T037 Vérifier T3 : `npm run check`, lecture de chaque fiche dans le navigateur, ligne 15 de `quickstart.md`
 

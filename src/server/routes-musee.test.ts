@@ -29,10 +29,9 @@ test('les lectures exposent le catalogue complet et la mémoire sans compter de 
   expect(await memoire.json()).toEqual({
     ouvertLe: 0,
     maintenant: 10,
-    souvenirs: {
-      [archive]: { dernierRavivage: null, ravivages: 0 },
-      [rapporte]: { dernierRavivage: null, ravivages: 0 },
-    },
+    souvenirs: Object.fromEntries(
+      SOUVENIRS.map(({ id }) => [id, { dernierRavivage: null, ravivages: 0 }]),
+    ),
   });
   expect(await (await app.request('/api/visites')).json()).toEqual({ visites: [] });
 });

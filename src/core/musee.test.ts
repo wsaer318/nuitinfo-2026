@@ -1,4 +1,5 @@
 import { expect, test } from 'vitest';
+import { SOUVENIRS } from './catalogue/souvenirs.ts';
 import { creerMusee, journalEnMemoire } from './musee.ts';
 
 const archive = 'onde-gravitationnelle-2015';
@@ -11,10 +12,9 @@ test('le musée reconstitue sa mémoire, le registre et les promesses au redéma
   expect(musee.memoire()).toEqual({
     ouvertLe: 0,
     maintenant: 10_000,
-    souvenirs: {
-      [archive]: { dernierRavivage: null, ravivages: 0 },
-      [rapporte]: { dernierRavivage: null, ravivages: 0 },
-    },
+    souvenirs: Object.fromEntries(
+      SOUVENIRS.map(({ id }) => [id, { dernierRavivage: null, ravivages: 0 }]),
+    ),
   });
   expect(musee.raviver(archive, demande)).toMatchObject({
     resultat: 'accepte',
@@ -40,7 +40,7 @@ test('le musée reconstitue sa mémoire, le registre et les promesses au redéma
     { id: 'v2', souvenir: rapporte, quand: 10_000, provenance: 'terminal' },
   ]);
   expect(relu.promesses()).toEqual({ [archive]: 1 });
-  expect(relu.plusMenaces(1).map(({ id }) => id)).toEqual([rapporte]);
+  expect(relu.plusMenaces(1).map(({ id }) => id)).toEqual(['visite-du-musee-2046']);
   expect(relu.raviver(archive, demande)).toMatchObject({ resultat: 'accepte', visite: 'v3' });
 });
 

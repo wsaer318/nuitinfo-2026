@@ -1,13 +1,17 @@
 import { useEffect, useRef, useState } from 'react';
-import { BrowserRouter, Link, Route, Routes, useLocation } from 'react-router';
+import { BrowserRouter, Route, Routes, useLocation } from 'react-router';
 import { SALLES } from '../core/index.ts';
+import { BarreHaut } from './composants/BarreHaut.tsx';
 import { chargerDefis, type DefiMonte } from './defis.ts';
 import { Garde } from './Garde.tsx';
 import { FournisseurMemoire, useMemoire } from './memoire.tsx';
 import { FicheSouvenir } from './pages/FicheSouvenir.tsx';
 import { Introuvable } from './pages/Introuvable.tsx';
 import { PageSalle } from './pages/Salle.tsx';
+import { PageSalles } from './pages/Salles.tsx';
 import { Seuil } from './pages/Seuil.tsx';
+import { FournisseurRideau, LienVue } from './transitions.tsx';
+import { FournisseurRendu, useRendu } from './visite3d/useNiveau.ts';
 
 /**
  * À chaque changement de page (pas au premier affichage), on remonte en haut et
@@ -25,6 +29,34 @@ function SuiviDesPages() {
     document.getElementById('contenu')?.focus({ preventScroll: true });
   }, [pathname]);
   return null;
+}
+
+/** Le plan du musée appartient aux Pages : la Scène, plein écran, n'a pas de pied. */
+function Pied() {
+  const { pathname } = useLocation();
+  const { niveau } = useRendu();
+  if (pathname === '/' && niveau !== 'galerie') return null;
+  return (
+    <footer className="pied">
+      <nav aria-label="Plan du musée">
+        <h2 className="surtitre">Plan du musée</h2>
+        <ul className="pied__salles">
+          <li>
+            <LienVue to="/salles">Toutes les salles</LienVue>
+          </li>
+          {SALLES.map((salle) => (
+            <li key={salle.id}>
+              <LienVue to={`/salles/${salle.id}`}>{salle.nom}</LienVue>
+            </li>
+          ))}
+        </ul>
+      </nav>
+      <p className="pied__mention">
+        Nuit de l'Info 2026. Le musée ne demande ni compte ni donnée personnelle : il ne retient que
+        les souvenirs.
+      </p>
+    </footer>
+  );
 }
 
 function AvisMemoire() {
@@ -52,71 +84,52 @@ export function App() {
   return (
     <BrowserRouter>
       <FournisseurMemoire>
-        <SuiviDesPages />
-        <a className="evitement" href="#contenu">
-          Aller au contenu
-        </a>
-        <header className="bandeau">
-          <nav aria-label="Navigation principale">
-            <ul className="bandeau__liens">
-              <li>
-                <Link to="/" className="bandeau__nom">
-                  Rémanence
-                </Link>
-              </li>
-              {pages.map((d) => (
-                <li key={d.nom}>
-                  <Link to={`/defis/${d.nom}`}>{d.titre}</Link>
-                </li>
+        <FournisseurRendu>
+          <FournisseurRideau>
+            <SuiviDesPages />
+            <a className="evitement" href="#contenu">
+              Aller au contenu
+            </a>
+            <BarreHaut
+              liens={pages.map((d) => (
+                <LienVue key={d.nom} to={`/defis/${d.nom}`}>
+                  {d.titre}
+                </LienVue>
               ))}
-            </ul>
-          </nav>
-          <AvisMemoire />
-        </header>
-        <main id="contenu" tabIndex={-1}>
-          <Routes>
-            <Route path="/" element={<Seuil />} />
-            <Route path="/salles/:id" element={<PageSalle />} />
-            <Route path="/souvenirs/:id" element={<FicheSouvenir />} />
-            {pages.map(({ nom, Page }) =>
-              Page ? (
-                <Route
-                  key={nom}
-                  path={`/defis/${nom}`}
-                  element={
-                    <Garde nom={nom}>
-                      <Page />
-                    </Garde>
-                  }
-                />
+            />
+            <AvisMemoire />
+            <main id="contenu" tabIndex={-1}>
+              <Routes>
+                <Route path="/" element={<Seuil />} />
+                <Route path="/salles" element={<PageSalles />} />
+                <Route path="/salles/:id" element={<PageSalle />} />
+                <Route path="/souvenirs/:id" element={<FicheSouvenir />} />
+                {pages.map(({ nom, Page }) =>
+                  Page ? (
+                    <Route
+                      key={nom}
+                      path={`/defis/${nom}`}
+                      element={
+                        <Garde nom={nom}>
+                          <Page />
+                        </Garde>
+                      }
+                    />
+                  ) : null,
+                )}
+                <Route path="*" element={defis ? <Introuvable /> : null} />
+              </Routes>
+            </main>
+            <Pied />
+            {widgets.map(({ nom, Widget }) =>
+              Widget ? (
+                <Garde key={nom} nom={nom} discret>
+                  <Widget />
+                </Garde>
               ) : null,
             )}
-            <Route path="*" element={defis ? <Introuvable /> : null} />
-          </Routes>
-        </main>
-        <footer className="pied">
-          <nav aria-label="Plan du musée">
-            <h2 className="surtitre">Plan du musée</h2>
-            <ul className="pied__salles">
-              {SALLES.map((salle) => (
-                <li key={salle.id}>
-                  <Link to={`/salles/${salle.id}`}>{salle.nom}</Link>
-                </li>
-              ))}
-            </ul>
-          </nav>
-          <p className="pied__mention">
-            Nuit de l'Info 2026. Le musée ne demande ni compte ni donnée personnelle : il ne retient
-            que les souvenirs.
-          </p>
-        </footer>
-        {widgets.map(({ nom, Widget }) =>
-          Widget ? (
-            <Garde key={nom} nom={nom} discret>
-              <Widget />
-            </Garde>
-          ) : null,
-        )}
+          </FournisseurRideau>
+        </FournisseurRendu>
       </FournisseurMemoire>
     </BrowserRouter>
   );

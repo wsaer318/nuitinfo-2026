@@ -1,0 +1,1947 @@
+/**
+ * La scène du seuil : tous les souvenirs en traits de lumière, dans le noir.
+ *
+ * Ce module est chargé à la demande (`import('./scene.ts')`) : three.js n'entre
+ * jamais dans le lot initial. Il ne connaît pas React : il reçoit une bulle à
+ * placer et rend compte par des rappels.
+ *
+ * Une salle à la fois est au premier plan, en pleine lumière ; celles de
+ * derrière restent en veilleuse, celles de devant s'effacent.
+ *
+ * Le halo n'est pas un post-traitement plein écran : des tubes larges sont
+ * rendus dans une image de faible définition (moitié ou quart), floutée, puis
+ * ajoutée par-dessus. C'est ce qui garde trente images par seconde et plus sur
+ * un processeur graphique intégré.
+ *
+ * Unités : un trait du cœur tient dans un cube de côté 2 ; il est réduit à
+ * ECHELLE dans la scène. Le sol est le plan y = 0.
+ */
+import {
+  AdditiveBlending,
+  BufferAttribute,
+  BufferGeometry,
+  CanvasTexture,
+  CatmullRomCurve3,
+  Color,
+  FogExp2,
+  Group,
+  Line,
+  LinearFilter,
+  LineBasicMaterial,
+  Mesh,
+  MeshBasicMaterial,
+  OrthographicCamera,
+  PerspectiveCamera,
+  PlaneGeometry,
+  Points,
+  PointsMaterial,
+  Raycaster,
+  RingGeometry,
+  Scene as SceneThree,
+  ShaderMaterial,
+  SphereGeometry,
+  type Texture,
+  TubeGeometry,
+  Vector2,
+  Vector3,
+  WebGLRenderer,
+  WebGLRenderTarget,
+} from 'three';
+import { natureDe, type Salle, type Souvenir } from '../../core/index.ts';
+import {
+  borner,
+  course,
+  distanceSure,
+  glisser,
+  LACET_MAX,
+  rappeler,
+  TANGAGE_MAX,
+  TANGAGE_MIN,
+  ZOOM_MAX,
+  ZOOM_MIN,
+} from './cadrage.ts';
+import { abscisse, DEMI_LARGEUR, disposer, hacher, type Place } from './disposition.ts';
+import { APPUI_INTERROMPU, type NiveauScene } from './niveau.ts';
+
+export interface ElementsScene {
+  /** La bulle qui suit le trait survolé. */
+  bulle: HTMLElement | null;
+  /** Le compteur d'images (`?mesure=1`), ou `null`. */
+  compteur: HTMLElement | null;
+  /** L'anneau de progression qui suit le pointeur pendant l'appui maintenu. */
+  anneau: HTMLElement | null;
+}
+
+export interface RappelsScene {
+  survol(id: string | null): void;
+  choisir(id: string): void;
+  /** Le trait est complet : c'est au visiteur que revient l'appel au musée. */
+  poseFinie(id: string): void;
+  /** Dernier recours : même à la plus basse définition, les images restent lentes. */
+  mesure(images: number): void;
+  /** Le contexte graphique est perdu. */
+  perte(): void;
+  /** Un clic sur le fond, hors de tout trait. */
+  fond(): void;
+  /** L'appui a été relâché avant que le trait ne soit redessiné jusqu'au bout. */
+  poseInterrompue(): void;
+}
+
+export interface OptionsScene {
+  hote: HTMLElement;
+  niveau: NiveauScene;
+  souvenirs: readonly Souvenir[];
+  salles: readonly Salle[];
+  /** Netteté de chaque souvenir, de 0 à 1. */
+  parts: Readonly<Record<string, number>>;
+  mouvementReduit: boolean;
+  /** La salle au premier plan d'abord. */
+  salle: string | null;
+  elements: ElementsScene;
+  rappels: RappelsScene;
+}
+
+export interface Scene {
+  parts(parts: Readonly<Record<string, number>>): void;
+  /** Glisse la caméra jusqu'à un souvenir, ou revient à sa salle. */
+  viser(id: string | null): void;
+  /** Met une salle au premier plan. */
+  salle(id: string): void;
+  /** Revient au cadrage de la salle : sans rotation ni voyage dans le temps. */
+  recadrer(): void;
+  /** S'approche (pas négatif) ou recule (pas positif). */
+  zoomer(pas: number): void;
+  /** Mène la caméra à une année de la salle courante. */
+  allerA(annee: number): void;
+  /** Voyage le long du temps de la salle, en années (négatif : vers 2006). */
+  voyager(annees: number): void;
+  /**
+   * Commence ou relâche la pose longue sur le souvenir visé. Au relâcher d'une pose
+   * inachevée, rend la durée de l'appui en millisecondes ; sinon −1.
+   */
+  poser(actif: boolean): number;
+  /** Réponse du musée après une pose complète. */
+  finPose(reussie: boolean): void;
+  /** Le souvenir vient d'être ravivé : une onde part de lui. */
+  onde(id: string): void;
+  /** La bande de l'écran, en pixels, où poser le musée (le texte occupe le reste). */
+  zone(haut: number, bas: number): void;
+  /** Défilement de la page, en hauteurs d'écran. */
+  defilement(p: number): void;
+  /** La scène est-elle à l'écran ? Sinon le rendu s'arrête. */
+  visible(v: boolean): void;
+  /** Compile les shaders et rend une première image, avant que la scène ne se montre. */
+  preparer(): Promise<void>;
+  detruire(): void;
+}
+
+const FOND = 0x05070f;
+const LUEUR = new Color('#ffd166');
+const AURORE = new Color('#5ce1e6');
+const REMANENCE = new Color('#b79cff');
+const BLANC = new Color('#fff6e0');
+
+const ECHELLE = 1.2;
+const RAYON_TUBE = 0.028;
+const RAYON_HALO = 0.05;
+const SEGMENTS: Record<NiveauScene, number> = { grand: 180, fluide: 140, diorama: 120 };
+const RADIAUX: Record<NiveauScene, number> = { grand: 6, fluide: 5, diorama: 5 };
+const RADIAUX_HALO = 5;
+/** Définition du halo : une image de 1/2 ou 1/4 de côté. */
+const DIVISEUR_HALO: Record<NiveauScene, number> = { grand: 2, fluide: 2, diorama: 4 };
+const FORCE_HALO: Record<NiveauScene, number> = { grand: 2.6, fluide: 2.3, diorama: 1.9 };
+const N_ECLATS = 16;
+const N_ETINCELLES = 120;
+/** Plafond dur de pixels rendus, quel que soit l'écran. */
+const PIXELS_MAX: Record<NiveauScene, number> = { grand: 1.2e6, fluide: 0.9e6, diorama: 0.6e6 };
+/** La définition interne, en part de la taille CSS : elle démarre bas et s'adapte. */
+const DEFINITION_DEPART = 0.55;
+const DEFINITION_MIN = 0.45;
+/** Écart médian entre deux images, en millisecondes : on monte en dessous, on descend au-dessus. */
+const ECART_MONTER = 18;
+const ECART_DESCENDRE = 22;
+/** Une image de plus de 30 ms est une image sautée ; trois dans une fenêtre, c'est trop. */
+const ECART_SAUTE = 30;
+const SAUTEES_MAX = 3;
+/** Fenêtres bonnes de suite avant de monter d'un cran, et avant de retenir la définition. */
+const BONNES_POUR_MONTER = 4;
+const TENUES_POUR_RETENIR = 6;
+const PAS_MONTEE = 0.05;
+/** Une définition qui vient d'échouer n'est pas retentée avant une minute. */
+const ATTENTE_ECHEC = 60_000;
+const CLE_DEFINITION = 'remanence.definition.';
+
+/** La dernière définition qui a tenu sur cet appareil, pour ce niveau. */
+function lireDefinition(niveau: NiveauScene): number | null {
+  try {
+    const v = Number(localStorage.getItem(CLE_DEFINITION + niveau));
+    return Number.isFinite(v) && v >= DEFINITION_MIN && v <= 2 ? v : null;
+  } catch {
+    return null;
+  }
+}
+
+function retenirDefinition(niveau: NiveauScene, valeur: number): void {
+  try {
+    localStorage.setItem(CLE_DEFINITION + niveau, valeur.toFixed(3));
+  } catch {
+    // Stockage refusé : on repartira du départ par défaut.
+  }
+}
+const N_ANNEAUX = 3;
+const PART_MIN = 0.02;
+const FOV = 40;
+const FOV_PORTRAIT = 52;
+/** Une année le long d'une allée, en unités de scène. */
+const UNITE_ANNEE = (2 * DEMI_LARGEUR) / 40;
+
+function limiter(v: number, min: number, max: number): number {
+  return Math.min(max, Math.max(min, v));
+}
+
+/** Part du chemin à parcourir pendant `dt` pour un amortissement de raideur `k`. */
+function amortir(k: number, dt: number): number {
+  return 1 - Math.exp(-k * dt);
+}
+
+/** Une tache ronde et douce, dessinée à la volée : ni image, ni fichier. */
+function texteRonde(): CanvasTexture {
+  const toile = document.createElement('canvas');
+  toile.width = 64;
+  toile.height = 64;
+  const ctx = toile.getContext('2d');
+  if (ctx) {
+    const degrade = ctx.createRadialGradient(32, 32, 0, 32, 32, 32);
+    degrade.addColorStop(0, 'rgba(255,255,255,1)');
+    degrade.addColorStop(0.3, 'rgba(255,255,255,0.5)');
+    degrade.addColorStop(1, 'rgba(255,255,255,0)');
+    ctx.fillStyle = degrade;
+    ctx.fillRect(0, 0, 64, 64);
+  }
+  return new CanvasTexture(toile);
+}
+
+const SOMMET_PLEIN_ECRAN = /* glsl */ `
+  varying vec2 vUv;
+  void main() {
+    vUv = uv;
+    gl_Position = vec4(position.xy, 0.0, 1.0);
+  }
+`;
+
+/** Flou gaussien sur neuf points, dans une direction : deux passes font un flou rond. */
+const FRAGMENT_FLOU = /* glsl */ `
+  uniform sampler2D carte;
+  uniform vec2 pas;
+  varying vec2 vUv;
+  void main() {
+    vec4 s = texture2D(carte, vUv) * 0.227027;
+    s += (texture2D(carte, vUv + pas * 1.3846) + texture2D(carte, vUv - pas * 1.3846)) * 0.3162162;
+    s += (texture2D(carte, vUv + pas * 3.2308) + texture2D(carte, vUv - pas * 3.2308)) * 0.0702703;
+    gl_FragColor = s;
+  }
+`;
+
+const FRAGMENT_AJOUT = /* glsl */ `
+  uniform sampler2D carte;
+  uniform float force;
+  varying vec2 vUv;
+  void main() {
+    // La courbe resserre le halo : les traînes pâles s'éteignent, le pied reste vif.
+    vec3 c = texture2D(carte, vUv).rgb;
+    gl_FragColor = vec4(pow(c, vec3(1.45)) * force, 1.0);
+    #include <colorspace_fragment>
+  }
+`;
+
+interface Trace {
+  id: string;
+  salle: string;
+  rangAllee: number;
+  place: Place;
+  courbe: CatmullRomCurve3;
+  groupe: Group;
+  tube: Mesh<TubeGeometry, MeshBasicMaterial>;
+  debut: Mesh<SphereGeometry, MeshBasicMaterial>;
+  segments: number;
+  groupeHalo: Group;
+  halo: Mesh<TubeGeometry, MeshBasicMaterial>;
+  segmentsHalo: number;
+  reflet: Group | null;
+  matiereReflet: MeshBasicMaterial | null;
+  flaque: Mesh<PlaneGeometry, MeshBasicMaterial>;
+  eclats: Points<BufferGeometry, PointsMaterial>;
+  eclatsDirections: Float32Array;
+  eclatsBase: Float32Array;
+  eclatsRelatif: Float32Array;
+  partEclats: number;
+  base: Color;
+  couleur: Color;
+  /** Points du trait dans la scène, pour viser au pointeur. */
+  pointsMonde: Vector3[];
+  centre: Vector3;
+  /** Part affichée, et part tenue par la mémoire commune. */
+  part: number;
+  partReelle: number;
+  phase: number;
+  retard: number;
+  survol: number;
+  frisson: number;
+  /** De 0 (éteint) à 1 (pleine lumière), selon la salle au premier plan et le souvenir visé. */
+  presence: number;
+  /** Rotation vers le pointeur, en radians. */
+  tourne: number;
+}
+
+interface Pose {
+  id: string;
+  part: number;
+  depart: number;
+  /** Quand l'appui a commencé (performance.now) : un appui lâché tôt se mesure en durée. */
+  debut: number;
+  vitesse: number;
+  phase: 'monte' | 'retour' | 'tenu';
+}
+
+interface Anneau {
+  maille: Mesh<RingGeometry, MeshBasicMaterial>;
+  actif: boolean;
+  debut: number;
+  origine: Vector3;
+  touches: Set<string>;
+}
+
+interface Camera {
+  cible: Vector3;
+  distance: number;
+  tangage: number;
+  lacet: number;
+  decalage: number;
+}
+
+export function creerScene(o: OptionsScene): Scene {
+  const { hote, niveau, elements, rappels } = o;
+  const reduit = o.mouvementReduit;
+  const grand = niveau === 'grand';
+  const diorama = niveau === 'diorama';
+  // Pour les essais (`?mesure=1&couper=halo,trainee,reflets,poussiere,aa,adapte`) : retirer un
+  // élément à la fois pour en lire le coût.
+  const couper = new Set(
+    elements.compteur
+      ? (new URLSearchParams(window.location.search).get('couper') ?? '').split(',')
+      : [],
+  );
+
+  // Le premier geste risqué : sans WebGL 2, three.js lève une erreur ici, avant
+  // que rien ne soit ajouté à la page.
+  const renderer = new WebGLRenderer({
+    antialias: !diorama && !couper.has('aa'),
+    powerPreference: grand ? 'high-performance' : 'default',
+  });
+  const toile = renderer.domElement;
+  const ecoute = new AbortController();
+  const { signal } = ecoute;
+  const jetables: { dispose(): void }[] = [];
+  function garder<T extends { dispose(): void }>(objet: T): T {
+    jetables.push(objet);
+    return objet;
+  }
+
+  let toileTrainee: HTMLCanvasElement | null = null;
+  let detruite = false;
+  let perdu = false;
+  let raf = 0;
+  let minuteriePose = 0;
+
+  function liberer(): void {
+    if (detruite) return;
+    detruite = true;
+    if (raf) cancelAnimationFrame(raf);
+    raf = 0;
+    window.clearTimeout(minuteriePose);
+    ecoute.abort();
+    for (const objet of jetables) objet.dispose();
+    renderer.dispose();
+    if (!perdu) renderer.forceContextLoss();
+    toile.remove();
+    toileTrainee?.remove();
+    elements.bulle?.style.setProperty('opacity', '0');
+    document.documentElement.style.removeProperty('--pose');
+    const fenetre = window as unknown as { __scene3d?: unknown };
+    if (fenetre.__scene3d) fenetre.__scene3d = undefined;
+  }
+
+  try {
+    return monter();
+  } catch (erreur) {
+    liberer();
+    throw erreur;
+  }
+
+  function monter(): Scene {
+    const dimensions = () => ({
+      l: Math.max(1, hote.clientWidth || window.innerWidth),
+      h: Math.max(1, hote.clientHeight || window.innerHeight),
+    });
+    let { l, h } = dimensions();
+    // Le plus fin que l'on s'autorise ; la définition réelle s'adapte en continu en dessous.
+    const ratioMax = Math.min(window.devicePixelRatio || 1, grand ? 1.25 : 1);
+    let definition = couper.has('adapte')
+      ? ratioMax
+      : Math.min(ratioMax, lireDefinition(niveau) ?? DEFINITION_DEPART);
+    let ratio = 1;
+
+    function ratioPermis(): number {
+      const plafond = Math.sqrt(PIXELS_MAX[niveau] / Math.max(1, l * h));
+      return Math.max(0.25, Math.min(definition, ratioMax, plafond));
+    }
+
+    renderer.setPixelRatio(ratioPermis());
+    renderer.setSize(l, h, false);
+    renderer.setClearColor(FOND, 1);
+    toile.className = 'scene__toile';
+    toile.setAttribute('aria-hidden', 'true');
+    hote.appendChild(toile);
+
+    const scene = new SceneThree();
+    scene.background = new Color(FOND);
+    const brouillard = new FogExp2(FOND, 0.025);
+    scene.fog = brouillard;
+    const sceneHalo = new SceneThree();
+    sceneHalo.fog = brouillard;
+    const camera = new PerspectiveCamera(FOV, l / h, 0.1, 200);
+
+    // ---------- Le halo, en faible définition ----------
+
+    const optionsCible = { minFilter: LinearFilter, magFilter: LinearFilter, depthBuffer: false };
+    const cibleHalo = garder(new WebGLRenderTarget(1, 1, optionsCible));
+    const cibleFlou = garder(new WebGLRenderTarget(1, 1, optionsCible));
+    const geoPleinEcran = garder(new PlaneGeometry(2, 2));
+    const cameraPlate = new OrthographicCamera(-1, 1, 1, -1, 0, 1);
+    const carteFlou: { value: Texture | null } = { value: null };
+    const pasFlou = { value: new Vector2() };
+    const flou = garder(
+      new ShaderMaterial({
+        uniforms: { carte: carteFlou, pas: pasFlou },
+        vertexShader: SOMMET_PLEIN_ECRAN,
+        fragmentShader: FRAGMENT_FLOU,
+        depthTest: false,
+        depthWrite: false,
+      }),
+    );
+    const ajout = garder(
+      new ShaderMaterial({
+        uniforms: { carte: { value: cibleHalo.texture }, force: { value: FORCE_HALO[niveau] } },
+        vertexShader: SOMMET_PLEIN_ECRAN,
+        fragmentShader: FRAGMENT_AJOUT,
+        blending: AdditiveBlending,
+        transparent: true,
+        depthTest: false,
+        depthWrite: false,
+      }),
+    );
+    const quad = new Mesh(geoPleinEcran, flou);
+    quad.frustumCulled = false;
+    const scenePlate = new SceneThree();
+    scenePlate.add(quad);
+
+    function rendreHalo(): void {
+      renderer.setClearColor(0x000000, 1);
+      renderer.setRenderTarget(cibleHalo);
+      renderer.clear();
+      renderer.render(sceneHalo, camera);
+      const passes = grand ? 2 : 1;
+      quad.material = flou;
+      for (let i = 0; i < passes; i++) {
+        const etale = 1 + i * 0.5;
+        carteFlou.value = cibleHalo.texture;
+        pasFlou.value.set(etale / cibleHalo.width, 0);
+        renderer.setRenderTarget(cibleFlou);
+        renderer.render(scenePlate, cameraPlate);
+        carteFlou.value = cibleFlou.texture;
+        pasFlou.value.set(0, etale / cibleHalo.height);
+        renderer.setRenderTarget(cibleHalo);
+        renderer.render(scenePlate, cameraPlate);
+      }
+      renderer.setRenderTarget(null);
+      renderer.setClearColor(FOND, 1);
+    }
+
+    const sansHalo = couper.has('halo');
+    function rendre(): void {
+      if (sansHalo) {
+        renderer.render(scene, camera);
+        return;
+      }
+      rendreHalo();
+      renderer.render(scene, camera);
+      quad.material = ajout;
+      renderer.autoClear = false;
+      renderer.render(scenePlate, cameraPlate);
+      renderer.autoClear = true;
+    }
+
+    const ronde = garder(texteRonde());
+    const dispo = disposer(o.souvenirs, o.salles);
+    const rangs = new Map(dispo.allees.map((a) => [a.salle, a.rang]));
+
+    // ---------- Le sol, qui reflète ----------
+
+    const geoPlan = garder(new PlaneGeometry(1, 1));
+    const sol = new Mesh(
+      garder(new PlaneGeometry(160, 160)),
+      garder(
+        new MeshBasicMaterial({
+          color: FOND,
+          transparent: true,
+          opacity: diorama ? 1 : 0.82,
+          depthWrite: false,
+        }),
+      ),
+    );
+    sol.rotation.x = -Math.PI / 2;
+    sol.renderOrder = 1;
+    sol.name = 'sol';
+    scene.add(sol);
+
+    // Une ligne de temps au sol pour chaque allée : l'or vire au cyan en 2026.
+    const geoLigne = garder(new BufferGeometry());
+    {
+      const n = 32;
+      const positions = new Float32Array((n + 1) * 3);
+      const couleurs = new Float32Array((n + 1) * 3);
+      const c = new Color();
+      for (let i = 0; i <= n; i++) {
+        const f = i / n;
+        positions[i * 3] = -DEMI_LARGEUR + f * 2 * DEMI_LARGEUR;
+        const bascule = limiter((f - 0.42) / 0.16, 0, 1);
+        // Les bouts s'éteignent : la ligne n'a pas de bord net.
+        const bords = Math.min(1, f * 6, (1 - f) * 6);
+        c.copy(LUEUR)
+          .lerp(AURORE, bascule)
+          .multiplyScalar(0.6 * bords);
+        couleurs[i * 3] = c.r;
+        couleurs[i * 3 + 1] = c.g;
+        couleurs[i * 3 + 2] = c.b;
+      }
+      geoLigne.setAttribute('position', new BufferAttribute(positions, 3));
+      geoLigne.setAttribute('color', new BufferAttribute(couleurs, 3));
+    }
+    const lignes = new Map<string, Line<BufferGeometry, LineBasicMaterial>>();
+    for (const allee of dispo.allees) {
+      const ligne = new Line(
+        geoLigne,
+        garder(
+          new LineBasicMaterial({
+            vertexColors: true,
+            transparent: true,
+            opacity: 0,
+            blending: AdditiveBlending,
+            depthWrite: false,
+          }),
+        ),
+      );
+      ligne.position.set(0, 0.015, allee.z);
+      ligne.renderOrder = 2;
+      scene.add(ligne);
+      lignes.set(allee.salle, ligne);
+    }
+    const presenceAllee = new Map(dispo.allees.map((a) => [a.salle, 0]));
+
+    // ---------- Les traits ----------
+
+    const geoDebut = garder(new SphereGeometry(0.05, 10, 6));
+    const traces = new Map<string, Trace>();
+    for (const s of o.souvenirs) {
+      const placeAllee = dispo.places.get(s.id);
+      if (!placeAllee || s.trait.length < 2) continue;
+      // Un peu de profondeur dans l'allée : les traits ne sont pas alignés au cordeau.
+      const place = {
+        x: placeAllee.x,
+        // Les allées du fond restent basses : elles ne montent pas jusqu'au texte.
+        y: 1.75 + (placeAllee.y - 1.3) * 0.2,
+        z: placeAllee.z + (hacher(`${s.id}/profondeur`) - 0.5) * 1.1,
+      };
+      const points = s.trait.map(([x, y, z]) => new Vector3(x, y, z));
+      const courbe = new CatmullRomCurve3(points, false, 'centripetal');
+      const segments = SEGMENTS[niveau];
+      const radiaux = RADIAUX[niveau];
+      const base = (natureDe(s) === 'archive' ? LUEUR : AURORE).clone();
+
+      const groupe = new Group();
+      groupe.position.set(place.x, place.y, place.z);
+      groupe.scale.setScalar(ECHELLE);
+      scene.add(groupe);
+
+      const geometrie = garder(new TubeGeometry(courbe, segments, RAYON_TUBE, radiaux, false));
+      geometrie.setDrawRange(0, 0);
+      const tube = new Mesh(geometrie, garder(new MeshBasicMaterial({ color: base.clone() })));
+      tube.name = 'tube';
+      groupe.add(tube);
+
+      // Le début du trait ne disparaît jamais : c'est ce qu'on garde.
+      const debut = new Mesh(geoDebut, tube.material);
+      const premier = points[0];
+      if (premier) debut.position.copy(premier);
+      groupe.add(debut);
+
+      // Le halo vit dans sa propre scène, rendue en faible définition.
+      const segmentsHalo = Math.round(segments / 2);
+      const geoHalo = garder(
+        new TubeGeometry(courbe, segmentsHalo, RAYON_HALO, RADIAUX_HALO, false),
+      );
+      geoHalo.setDrawRange(0, 0);
+      const halo = new Mesh(
+        geoHalo,
+        garder(
+          new MeshBasicMaterial({
+            color: base.clone(),
+            blending: AdditiveBlending,
+            transparent: true,
+            depthTest: false,
+            depthWrite: false,
+          }),
+        ),
+      );
+      halo.name = 'halo';
+      const groupeHalo = new Group();
+      groupeHalo.position.copy(groupe.position);
+      groupeHalo.scale.setScalar(ECHELLE);
+      groupeHalo.add(halo);
+      const debutHalo = new Mesh(geoDebut, halo.material);
+      debutHalo.scale.setScalar(2.2);
+      if (premier) debutHalo.position.copy(premier);
+      groupeHalo.add(debutHalo);
+      sceneHalo.add(groupeHalo);
+
+      // Le reflet : le même tube, retourné sous le sol semi-transparent.
+      let reflet: Group | null = null;
+      let matiereReflet: MeshBasicMaterial | null = null;
+      if (!diorama && !couper.has('reflets')) {
+        matiereReflet = garder(
+          new MeshBasicMaterial({
+            color: base.clone(),
+            transparent: true,
+            opacity: 0.22,
+            depthWrite: false,
+          }),
+        );
+        reflet = new Group();
+        reflet.position.set(place.x, -place.y, place.z);
+        reflet.scale.set(ECHELLE, -ECHELLE, ECHELLE);
+        const tubeReflet = new Mesh(geometrie, matiereReflet);
+        tubeReflet.renderOrder = 0;
+        reflet.add(tubeReflet);
+        reflet.name = 'reflet';
+        scene.add(reflet);
+      }
+
+      // Un souvenir net éclaire le sol sous lui.
+      const flaque = new Mesh(
+        geoPlan,
+        garder(
+          new MeshBasicMaterial({
+            map: ronde,
+            color: base.clone(),
+            transparent: true,
+            opacity: 0,
+            blending: AdditiveBlending,
+            depthWrite: false,
+          }),
+        ),
+      );
+      flaque.rotation.x = -Math.PI / 2;
+      flaque.position.set(place.x, 0.02, place.z);
+      flaque.scale.setScalar(2.4);
+      flaque.renderOrder = 2;
+      flaque.name = 'flaque';
+      scene.add(flaque);
+
+      // Ce qui s'est détaché de la fin : quelques points qui dérivent.
+      const geoEclats = garder(new BufferGeometry());
+      geoEclats.setAttribute('position', new BufferAttribute(new Float32Array(N_ECLATS * 3), 3));
+      geoEclats.setAttribute('color', new BufferAttribute(new Float32Array(N_ECLATS * 3), 3));
+      geoEclats.setDrawRange(0, 0);
+      const eclats = new Points(
+        geoEclats,
+        garder(
+          new PointsMaterial({
+            size: 0.1,
+            map: ronde,
+            vertexColors: true,
+            transparent: true,
+            blending: AdditiveBlending,
+            depthWrite: false,
+          }),
+        ),
+      );
+      eclats.frustumCulled = false;
+      eclats.renderOrder = 4;
+      eclats.name = 'eclats';
+      groupe.add(eclats);
+      const eclatsDirections = new Float32Array(N_ECLATS * 3);
+      for (let i = 0; i < N_ECLATS; i++) {
+        const a = hacher(`${s.id}/a${i}`) * Math.PI * 2;
+        const b = (hacher(`${s.id}/b${i}`) - 0.5) * Math.PI;
+        eclatsDirections[i * 3] = Math.cos(a) * Math.cos(b) * 0.16;
+        eclatsDirections[i * 3 + 1] = Math.sin(b) * 0.16 - 0.04;
+        eclatsDirections[i * 3 + 2] = Math.sin(a) * Math.cos(b) * 0.16;
+      }
+
+      const placeVec = new Vector3(place.x, place.y, place.z);
+      // Le pointeur vise la courbe elle-même, pas seulement ses points d'appui.
+      const pointsMonde = courbe
+        .getSpacedPoints(64)
+        .map((p) => p.multiplyScalar(ECHELLE).add(placeVec));
+      const centre = new Vector3();
+      for (const p of points) centre.add(p);
+      centre.divideScalar(points.length).multiplyScalar(ECHELLE).add(placeVec);
+
+      const partReelle = limiter(o.parts[s.id] ?? 0, 0, 1);
+      // L'arrivée est une vague, de 2006 vers 2046.
+      const vague = (place.x + DEMI_LARGEUR) / (2 * DEMI_LARGEUR);
+      traces.set(s.id, {
+        id: s.id,
+        salle: s.salle,
+        rangAllee: rangs.get(s.salle) ?? 0,
+        place,
+        courbe,
+        groupe,
+        tube,
+        debut,
+        segments,
+        groupeHalo,
+        halo,
+        segmentsHalo,
+        reflet,
+        matiereReflet,
+        flaque,
+        eclats,
+        eclatsDirections,
+        eclatsBase: new Float32Array(N_ECLATS * 3),
+        eclatsRelatif: new Float32Array(N_ECLATS),
+        partEclats: -1,
+        base,
+        couleur: base.clone(),
+        pointsMonde,
+        centre,
+        part: reduit ? partReelle : 0,
+        partReelle,
+        phase: hacher(s.id),
+        retard: reduit ? 0 : 0.5 + vague * 2.2 + hacher(`${s.id}/r`) * 0.25,
+        survol: 0,
+        frisson: 0,
+        presence: 0,
+        tourne: 0,
+      });
+    }
+    for (const trace of traces.values()) teinter(trace);
+
+    /** Plus un souvenir s'efface, plus sa lumière tire vers le violet de la rémanence. */
+    function teinter(trace: Trace): void {
+      trace.couleur.copy(trace.base).lerp(REMANENCE, (1 - trace.partReelle) * 0.45);
+    }
+
+    // ---------- Poussière lumineuse (grand spectacle) ----------
+
+    let poussiere: Points<BufferGeometry, PointsMaterial> | null = null;
+    if (grand && !couper.has('poussiere')) {
+      const n = 420;
+      const positions = new Float32Array(n * 3);
+      const couleurs = new Float32Array(n * 3);
+      for (let i = 0; i < n; i++) {
+        const alea = (k: number) => hacher(`poussiere/${i}/${k}`);
+        positions[i * 3] = (alea(1) - 0.5) * 24;
+        positions[i * 3 + 1] = 0.1 + alea(2) * 6;
+        positions[i * 3 + 2] = (alea(3) - 0.5) * 18 - 1;
+        const force = 0.2 + alea(4) * 0.45;
+        couleurs[i * 3] = BLANC.r * force;
+        couleurs[i * 3 + 1] = BLANC.g * force;
+        couleurs[i * 3 + 2] = BLANC.b * force;
+      }
+      const geo = garder(new BufferGeometry());
+      geo.setAttribute('position', new BufferAttribute(positions, 3));
+      geo.setAttribute('color', new BufferAttribute(couleurs, 3));
+      poussiere = new Points(
+        geo,
+        garder(
+          new PointsMaterial({
+            size: 0.065,
+            map: ronde,
+            vertexColors: true,
+            transparent: true,
+            blending: AdditiveBlending,
+            depthWrite: false,
+          }),
+        ),
+      );
+      poussiere.renderOrder = 4;
+      scene.add(poussiere);
+    }
+
+    // ---------- Étincelles de la pose longue ----------
+
+    const etincellesPos = new Float32Array(N_ETINCELLES * 3);
+    const etincellesCouleur = new Float32Array(N_ETINCELLES * 3);
+    const etincellesVitesse = new Float32Array(N_ETINCELLES * 3);
+    const etincellesVie = new Float32Array(N_ETINCELLES);
+    const etincellesVieMax = new Float32Array(N_ETINCELLES).fill(1);
+    const geoEtincelles = garder(new BufferGeometry());
+    geoEtincelles.setAttribute('position', new BufferAttribute(etincellesPos, 3));
+    geoEtincelles.setAttribute('color', new BufferAttribute(etincellesCouleur, 3));
+    const etincelles = new Points(
+      geoEtincelles,
+      garder(
+        new PointsMaterial({
+          size: 0.08,
+          map: ronde,
+          vertexColors: true,
+          transparent: true,
+          blending: AdditiveBlending,
+          depthWrite: false,
+        }),
+      ),
+    );
+    etincelles.frustumCulled = false;
+    etincelles.renderOrder = 5;
+    scene.add(etincelles);
+    let prochaineEtincelle = 0;
+    let etincellesVivantes = false;
+
+    // ---------- Ondes de ravivage ----------
+
+    const geoAnneau = garder(new RingGeometry(0.94, 1, 128));
+    const anneaux: Anneau[] = Array.from({ length: N_ANNEAUX }, () => {
+      const maille = new Mesh(
+        geoAnneau,
+        garder(
+          new MeshBasicMaterial({
+            color: LUEUR.clone(),
+            transparent: true,
+            opacity: 0,
+            blending: AdditiveBlending,
+            depthWrite: false,
+          }),
+        ),
+      );
+      maille.rotation.x = -Math.PI / 2;
+      maille.visible = false;
+      maille.renderOrder = 2;
+      scene.add(maille);
+      return { maille, actif: false, debut: 0, origine: new Vector3(), touches: new Set<string>() };
+    });
+    let flash = 0;
+
+    // ---------- La traînée du pointeur (2D, par-dessus la scène) ----------
+
+    let trainee: CanvasRenderingContext2D | null = null;
+    if (!diorama && !reduit && !couper.has('trainee')) {
+      toileTrainee = document.createElement('canvas');
+      toileTrainee.className = 'scene__trainee';
+      toileTrainee.setAttribute('aria-hidden', 'true');
+      hote.appendChild(toileTrainee);
+      trainee = toileTrainee.getContext('2d');
+    }
+    type Echantillon = { x: number; y: number; t: number };
+    let dernierEchantillon: Echantillon | null = null;
+    const segmentsTrainee: [Echantillon, Echantillon][] = [];
+    let dernierTrait = 0;
+    let traineeVide = true;
+
+    // ---------- État ----------
+
+    let salleCourante =
+      o.salle && rangs.has(o.salle)
+        ? o.salle
+        : (dispo.allees.find((a) => a.souvenirs.length > 0)?.salle ?? dispo.allees[0]?.salle ?? '');
+    let vise: string | null = null;
+    let survolId: string | null = null;
+    let pose: Pose | null = null;
+    let eclat = 1;
+    let eclatCible = 1;
+    let defil = 0;
+    let defilLisse = 0;
+    let zoom = 1;
+    let zoomLisse = 1;
+    let lacetUtil = 0;
+    let tangageUtil = 0;
+    /** Vitesse du défilement le long de la salle, en unités par seconde (l'inertie). */
+    let vitesseVoyage = 0;
+    let voyage = 0;
+    /** Demi-largeur de salle visible à l'écran, et jusqu'où la vue peut glisser. */
+    let demiVisible = 6;
+    let bornesVoyage = { min: 0, max: 0 };
+    let visibleEcran = true;
+    let debutScene = -1;
+    let zoneHaut = 0;
+    let zoneBas = 0;
+    const pointeur = new Vector2(0, 0);
+    let pointeurActif = false;
+
+    const cam: Camera = {
+      cible: new Vector3(0, 2.4, 0),
+      distance: 14,
+      tangage: 0.3,
+      lacet: 0,
+      decalage: 0,
+    };
+    const objectif: Camera = {
+      cible: new Vector3(),
+      distance: 14,
+      tangage: 0.3,
+      lacet: 0,
+      decalage: 0,
+    };
+
+    function ajuster(): void {
+      ({ l, h } = dimensions());
+      camera.aspect = l / h;
+      camera.fov = camera.aspect < 0.8 ? FOV_PORTRAIT : FOV;
+      camera.updateProjectionMatrix();
+      ratio = ratioPermis();
+      renderer.setPixelRatio(ratio);
+      renderer.setSize(l, h, false);
+      const d = DIVISEUR_HALO[niveau];
+      const lh = Math.max(1, Math.round((l * ratio) / d));
+      const hh = Math.max(1, Math.round((h * ratio) / d));
+      cibleHalo.setSize(lh, hh);
+      cibleFlou.setSize(lh, hh);
+      if (toileTrainee && trainee && toileTrainee.width !== Math.max(1, Math.round(l / 2))) {
+        // La traînée est floue par nature : une demi-définition suffit, et coûte quatre fois moins.
+        toileTrainee.width = Math.max(1, Math.round(l / 2));
+        toileTrainee.height = Math.max(1, Math.round(h / 2));
+        trainee.setTransform(0.5, 0, 0, 0.5, 0, 0);
+        traineeVide = true;
+      }
+    }
+    ajuster();
+
+    /** Où la caméra veut aller, selon la salle au premier plan et le souvenir visé. */
+    function viserObjectif(t: number): void {
+      const aspect = l / h;
+      const portrait = aspect < 0.8;
+      const tanH = Math.tan((camera.fov * Math.PI) / 360);
+      const balance = reduit || diorama || vise ? 0 : 0.12 * Math.sin((t * 2 * Math.PI) / 70);
+      // L'allée fuit à peine en biais : de la profondeur, mais les traits restent de face.
+      const biais = -0.3;
+      lacetUtil = limiter(lacetUtil, -LACET_MAX, LACET_MAX);
+      tangageUtil = limiter(tangageUtil, TANGAGE_MIN, TANGAGE_MAX);
+      objectif.lacet = biais + lacetUtil + balance;
+
+      if (vise) {
+        const trace = traces.get(vise);
+        if (trace) {
+          const d = portrait ? 8.5 : 7.4;
+          objectif.distance = d;
+          objectif.tangage = limiter(0.12 + tangageUtil, 0.03, 1.1);
+          objectif.cible.copy(trace.centre);
+          objectif.decalage = 0;
+          // Le trait se range d'un côté ; son cartel occupe l'autre.
+          if (portrait) {
+            objectif.cible.y -= d * tanH * 0.42;
+          } else {
+            const decalage = d * tanH * aspect * 0.36;
+            objectif.cible.x += Math.cos(objectif.lacet) * decalage;
+            objectif.cible.z -= Math.sin(objectif.lacet) * decalage;
+          }
+          return;
+        }
+      }
+
+      // La salle au premier plan, posée dans la bande laissée libre par le texte.
+      const allee = dispo.allees.find((a) => a.salle === salleCourante) ?? dispo.allees[0];
+      if (!allee) return;
+      const haut = zoneBas > zoneHaut + 40 ? zoneHaut : 0;
+      const bas = zoneBas > zoneHaut + 40 ? zoneBas : h;
+      const hauteurZone = bas - haut;
+      objectif.decalage = (haut + bas) / 2 - h / 2;
+      const tanZ = tanH * (hauteurZone / h);
+      const vide = allee.souvenirs.length === 0;
+      const xMin = vide ? -DEMI_LARGEUR : allee.xMin;
+      const xMax = vide ? DEMI_LARGEUR : allee.xMax;
+      // Sur un écran étroit, on voit une part de la salle, de face, et l'on fait défiler le reste.
+      const demiLargeur = portrait
+        ? Math.min(2.6, Math.max(2.2, (xMax - xMin) / 2 + 1.5))
+        : Math.max(3.2, (xMax - xMin) / 2 + 1.5);
+      const demiHauteur = 1.9;
+      const raccourci = Math.cos(biais) * 1.08;
+      const d = Math.max((demiLargeur * raccourci) / (tanH * aspect), demiHauteur / tanZ) + 1.2;
+      // Toutes les bornes viennent de cadrage.ts, testées à part.
+      const avant = borner(
+        { lacet: lacetUtil, tangage: tangageUtil, zoom, voyage },
+        { xMin, xMax, demiVisible },
+      );
+      zoom = avant.zoom;
+      objectif.distance = distanceSure(limiter(d, 4.5, 34) * (1 + defilLisse * 0.8) * zoomLisse);
+      demiVisible = (objectif.distance * tanH * aspect) / Math.cos(biais);
+      bornesVoyage = vide ? { min: 0, max: 0 } : course(xMin, xMax, demiVisible);
+      voyage = limiter(avant.voyage, bornesVoyage.min, bornesVoyage.max);
+      objectif.tangage = limiter(
+        (portrait ? 0.4 : 0.26) + tangageUtil + defilLisse * 0.12,
+        0.03,
+        1.1,
+      );
+      const milieu = (xMin + xMax) / 2;
+      objectif.cible.set(milieu + voyage, 1.75 + (allee.y - 1.3) * 0.2, allee.z);
+    }
+
+    function appliquerDecalage(): void {
+      const dy = Math.round(cam.decalage);
+      if (Math.abs(dy) < 1) {
+        if (camera.view?.enabled) camera.clearViewOffset();
+        return;
+      }
+      camera.setViewOffset(l, h, 0, -dy, l, h);
+    }
+
+    // ---------- Viser au pointeur ----------
+
+    const lanceur = new Raycaster();
+    const ndc = new Vector2();
+    const pointMonde = new Vector3();
+
+    function viserAuPointeur(x: number, y: number): string | null {
+      const rect = toile.getBoundingClientRect();
+      if (rect.width === 0 || rect.height === 0) return null;
+      ndc.set(((x - rect.left) / rect.width) * 2 - 1, -((y - rect.top) / rect.height) * 2 + 1);
+      lanceur.setFromCamera(ndc, camera);
+      const rayon = lanceur.ray;
+      // Une tolérance d'environ quatorze pixels, quelle que soit la distance.
+      const parPixel = (2 * Math.tan((camera.fov * Math.PI) / 360)) / rect.height;
+      let meilleur: string | null = null;
+      let meilleurScore = 1;
+      for (const trace of traces.values()) {
+        if (trace.presence < 0.3) continue;
+        const distanceCentre = camera.position.distanceTo(trace.centre);
+        const tolerance = Math.max(0.05, 14 * parPixel * distanceCentre);
+        if (rayon.distanceSqToPoint(trace.centre) > (ECHELLE * 1.8 + tolerance) ** 2) continue;
+        const tol2 = tolerance * tolerance;
+        // Les points suivent la rotation du trait.
+        const angle = trace.groupe.rotation.y;
+        const cosA = Math.cos(angle);
+        const sinA = Math.sin(angle);
+        for (const p of trace.pointsMonde) {
+          const dx = p.x - trace.place.x;
+          const dz = p.z - trace.place.z;
+          pointMonde.set(
+            trace.place.x + dx * cosA + dz * sinA,
+            p.y,
+            trace.place.z - dx * sinA + dz * cosA,
+          );
+          const score = rayon.distanceSqToPoint(pointMonde) / tol2;
+          if (score < meilleurScore) {
+            meilleurScore = score;
+            meilleur = trace.id;
+          }
+        }
+      }
+      return meilleur;
+    }
+
+    function changerSurvol(id: string | null): void {
+      if (id === survolId) return;
+      survolId = id;
+      toile.style.cursor = id ? 'pointer' : 'grab';
+      // Les voisins frémissent quand on s'approche d'un trait.
+      const trace = id ? traces.get(id) : undefined;
+      if (trace && !reduit) {
+        for (const autre of traces.values()) {
+          if (autre.id === id || autre.salle !== trace.salle) continue;
+          const d = Math.abs(autre.place.x - trace.place.x);
+          if (d < 4) autre.frisson = Math.max(autre.frisson, 0.35 * (1 - d / 4));
+        }
+      }
+      rappels.survol(id);
+    }
+
+    // ---------- Pointeur et toucher ----------
+
+    interface Appui {
+      id: number;
+      x: number;
+      y: number;
+      dernierX: number;
+      dernierT: number;
+      dernierY: number;
+      debut: number;
+      deplace: boolean;
+      pose: boolean;
+    }
+    let appui: Appui | null = null;
+
+    toile.style.cursor = 'grab';
+    toile.addEventListener(
+      'pointerdown',
+      (e) => {
+        if (e.pointerType === 'mouse' && e.button !== 0) return;
+        vitesseVoyage = 0;
+        appui = {
+          id: e.pointerId,
+          x: e.clientX,
+          y: e.clientY,
+          dernierX: e.clientX,
+          dernierY: e.clientY,
+          dernierT: performance.now(),
+          debut: performance.now(),
+          deplace: false,
+          pose: false,
+        };
+        try {
+          toile.setPointerCapture(e.pointerId);
+        } catch {
+          // Capture refusée : les mouvements hors du canevas seront perdus, rien de grave.
+        }
+        // Maintenir sur un trait le choisit puis le ravive ; sur le souvenir déjà approché,
+        // l'appui le redessine directement.
+        const vise0 = vise ?? viserAuPointeur(e.clientX, e.clientY);
+        if (vise0) {
+          window.clearTimeout(minuteriePose);
+          minuteriePose = window.setTimeout(
+            () => {
+              if (!appui || appui.deplace) return;
+              if (vise !== vise0) rappels.choisir(vise0);
+              if (vise !== vise0) return;
+              appui.pose = true;
+              api.poser(true);
+            },
+            vise ? 170 : 320,
+          );
+        }
+      },
+      { signal },
+    );
+
+    toile.addEventListener(
+      'pointermove',
+      (e) => {
+        const rect = toile.getBoundingClientRect();
+        pointeur.set(
+          ((e.clientX - rect.left) / Math.max(1, rect.width)) * 2 - 1,
+          -((e.clientY - rect.top) / Math.max(1, rect.height)) * 2 + 1,
+        );
+        pointeurActif = true;
+        if (appui && appui.id === e.pointerId) {
+          // Pendant l'appui maintenu, un petit tremblement de la main ne l'annule pas.
+          const tolerance = appui.pose ? 28 : 7;
+          if (!appui.deplace && Math.hypot(e.clientX - appui.x, e.clientY - appui.y) > tolerance) {
+            appui.deplace = true;
+            window.clearTimeout(minuteriePose);
+            if (appui.pose) {
+              appui.pose = false;
+              if (api.poser(false) >= APPUI_INTERROMPU) rappels.poseInterrompue();
+            }
+          }
+          if (appui.deplace) {
+            const maintenant = performance.now();
+            const dx = e.clientX - appui.dernierX;
+            const dy = e.clientY - appui.dernierY;
+            // Glisser tire la salle comme une bande : elle suit le doigt, le long du temps.
+            if (!vise) {
+              const pas = (-dx * 2 * demiVisible) / Math.max(1, l);
+              voyage = limiter(voyage + pas, bornesVoyage.min, bornesVoyage.max);
+              // L'inertie : la vitesse du geste se prolonge au relâcher.
+              const dtGeste = Math.max(8, maintenant - appui.dernierT) / 1000;
+              vitesseVoyage = vitesseVoyage * 0.6 + (pas / dtGeste) * 0.4;
+            }
+            // La rotation n'est qu'une parallaxe légère, qui revient de face au relâcher.
+            lacetUtil = limiter(lacetUtil - dx * 0.0012, -LACET_MAX, LACET_MAX);
+            tangageUtil = limiter(tangageUtil + dy * 0.0008, TANGAGE_MIN, TANGAGE_MAX);
+            appui.dernierT = maintenant;
+          }
+          appui.dernierX = e.clientX;
+          appui.dernierY = e.clientY;
+          return;
+        }
+        if (e.pointerType === 'mouse') changerSurvol(viserAuPointeur(e.clientX, e.clientY));
+      },
+      { signal },
+    );
+
+    const finAppui = (e: PointerEvent, annule: boolean) => {
+      if (!appui || appui.id !== e.pointerId) return;
+      const fini = appui;
+      appui = null;
+      window.clearTimeout(minuteriePose);
+      if (fini.pose) {
+        // Sur le trait, la pose ne commence qu'après un appui déjà long : tout lâcher compte.
+        if (api.poser(false) >= 0) rappels.poseInterrompue();
+        return;
+      }
+      if (!fini.deplace || performance.now() - fini.dernierT > 120 || reduit) vitesseVoyage = 0;
+      if (annule || fini.deplace || performance.now() - fini.debut > 450) return;
+      const id = viserAuPointeur(e.clientX, e.clientY);
+      if (id) rappels.choisir(id);
+      else rappels.fond();
+    };
+    toile.addEventListener('pointerup', (e) => finAppui(e, false), { signal });
+    toile.addEventListener('pointercancel', (e) => finAppui(e, true), { signal });
+    toile.addEventListener(
+      'pointerleave',
+      () => {
+        changerSurvol(null);
+        pointeurActif = false;
+      },
+      { signal },
+    );
+    // Le doigt posé longtemps ne doit pas ouvrir le menu du navigateur.
+    toile.addEventListener('contextmenu', (e) => e.preventDefault(), { signal });
+    // Double-clic : on retrouve le cadrage de la salle.
+    toile.addEventListener('dblclick', () => api.recadrer(), { signal });
+    // Molette horizontale (ou Maj + molette) : voyage dans le temps le long de la salle.
+    // La molette verticale reste au défilement de la page.
+    toile.addEventListener(
+      'wheel',
+      (e) => {
+        const horizontal = Math.abs(e.deltaX) > Math.abs(e.deltaY);
+        e.preventDefault();
+        // La molette seule approche ou recule ; à l'horizontale (ou avec Maj), elle voyage.
+        if (!horizontal && !e.shiftKey) {
+          api.zoomer(limiter(e.deltaY, -120, 120) * 0.0012);
+          return;
+        }
+        const delta = horizontal ? e.deltaX : e.deltaY;
+        api.voyager(delta * 0.05);
+      },
+      { signal, passive: false },
+    );
+
+    window.addEventListener(
+      'pointermove',
+      (e) => {
+        if (!trainee || !visibleEcran) return;
+        const p = { x: e.clientX, y: e.clientY, t: performance.now() };
+        if (dernierEchantillon && p.t - dernierEchantillon.t < 140) {
+          segmentsTrainee.push([dernierEchantillon, p]);
+        }
+        dernierEchantillon = p;
+        dernierTrait = p.t;
+      },
+      { signal, passive: true },
+    );
+    // Le pointeur quitte la fenêtre : la prochaine traînée ne doit pas s'y raccrocher.
+    window.addEventListener(
+      'pointerout',
+      (e) => {
+        if (e.relatedTarget === null) dernierEchantillon = null;
+      },
+      { signal, passive: true },
+    );
+
+    window.addEventListener('resize', ajuster, { signal });
+    document.addEventListener('visibilitychange', () => boucler(), { signal });
+    toile.addEventListener(
+      'webglcontextlost',
+      (e) => {
+        e.preventDefault();
+        perdu = true;
+        boucler();
+        rappels.perte();
+      },
+      { signal },
+    );
+
+    // ---------- La boucle ----------
+
+    let dernier = 0;
+    let imagePrecedente = 0;
+    let debutCompte = 0;
+    let imagesCompte = 0;
+    let tempsCalcul = 0;
+    let tempsRendu = 0;
+
+    function doitTourner(): boolean {
+      return !detruite && !perdu && visibleEcran && document.visibilityState === 'visible';
+    }
+
+    function boucler(): void {
+      if (doitTourner()) {
+        if (!raf) {
+          dernier = performance.now();
+          raf = requestAnimationFrame(image);
+        }
+      } else if (raf) {
+        cancelAnimationFrame(raf);
+        raf = 0;
+      }
+    }
+
+    function image(maintenant: number): void {
+      raf = requestAnimationFrame(image);
+      // Rien n'est rendu avant la préparation : la première image ne doit pas compiler.
+      if (!prete) {
+        dernier = maintenant;
+        return;
+      }
+      const dt = Math.min(0.05, Math.max(0, (maintenant - dernier) / 1000));
+      dernier = maintenant;
+      const t = maintenant / 1000;
+      if (debutScene < 0) debutScene = t;
+      const avant = performance.now();
+      animer(dt, t, maintenant);
+      const milieu = performance.now();
+      rendre();
+      if (elements.compteur) {
+        tempsCalcul += milieu - avant;
+        tempsRendu += performance.now() - milieu;
+      }
+      compter(maintenant);
+    }
+
+    // ---------- La définition qui s'adapte ----------
+
+    // Les écarts entre images, par fenêtres d'une demi-seconde. Les premières images après
+    // la préparation ne comptent pas ; un onglet caché non plus ; un trou de plus d'une
+    // seconde est une pause du navigateur, pas une lenteur de l'appareil.
+    const ecarts = new Float32Array(90);
+    let nEcarts = 0;
+    let debutFenetre = -1;
+    let lentesDeSuite = 0;
+    let sauteesFenetre = 0;
+    let bonnesDeSuite = 0;
+    let tenuesDeSuite = 0;
+    let echec: { valeur: number; depuis: number } | null = null;
+    let mesureFaite = false;
+    let prete = false;
+    let debutCompteMesure = Number.POSITIVE_INFINITY;
+
+    function mediane(): number {
+      const vue = ecarts.subarray(0, nEcarts);
+      vue.sort();
+      return vue[Math.floor(nEcarts / 2)] ?? 0;
+    }
+
+    function adapter(maintenant: number): void {
+      const ecart = maintenant - imagePrecedente;
+      imagePrecedente = maintenant;
+      if (!prete || maintenant < debutCompteMesure || document.hidden || ecart > 1000) {
+        debutFenetre = -1;
+        return;
+      }
+      if (debutFenetre < 0) {
+        debutFenetre = maintenant;
+        nEcarts = 0;
+        sauteesFenetre = 0;
+        return;
+      }
+      if (nEcarts < ecarts.length) ecarts[nEcarts++] = ecart;
+      if (ecart > ECART_SAUTE) sauteesFenetre++;
+      if (maintenant - debutFenetre < 500 || nEcarts < 8) return;
+      const m = mediane();
+      const sautees = sauteesFenetre;
+      debutFenetre = maintenant;
+      nEcarts = 0;
+      sauteesFenetre = 0;
+      if (couper.has('adapte')) return;
+      const avant = ratioPermis();
+      const lente = m > ECART_DESCENDRE || sautees >= SAUTEES_MAX;
+      if (lente) {
+        bonnesDeSuite = 0;
+        tenuesDeSuite = 0;
+        // Cette définition a échoué : on n'y revient pas avant une minute.
+        echec = { valeur: definition, depuis: maintenant };
+        definition = Math.max(DEFINITION_MIN, definition * 0.85);
+      } else {
+        tenuesDeSuite++;
+        if (tenuesDeSuite === TENUES_POUR_RETENIR) retenirDefinition(niveau, definition);
+        if (m < ECART_MONTER && sautees === 0) bonnesDeSuite++;
+        else bonnesDeSuite = 0;
+        if (bonnesDeSuite >= BONNES_POUR_MONTER) {
+          bonnesDeSuite = 0;
+          const plafondEchec =
+            echec && maintenant - echec.depuis < ATTENTE_ECHEC ? echec.valeur - 0.02 : ratioMax;
+          const suivante = Math.min(ratioMax, plafondEchec, definition + PAS_MONTEE);
+          if (suivante > definition + 1e-3) {
+            definition = suivante;
+            tenuesDeSuite = 0;
+          }
+        }
+      }
+      if (m <= 28) lentesDeSuite = 0;
+      if (lente && m > ECART_DESCENDRE) {
+        // Déjà au plus bas, et toujours lent : un cran de niveau, en dernier recours.
+        // Quatre secondes d'affilée sous 36 images/s à la plus basse définition : ce n'est
+        // plus un à-coup, c'est l'appareil.
+        if ((avant <= DEFINITION_MIN + 1e-3 || definition <= DEFINITION_MIN + 1e-3) && m > 28) {
+          lentesDeSuite++;
+          if (lentesDeSuite >= 8 && !mesureFaite) {
+            mesureFaite = true;
+            rappels.mesure(1000 / m);
+          }
+        }
+      }
+      if (Math.abs(ratioPermis() - avant) > 0.01) ajuster();
+    }
+
+    function compter(maintenant: number): void {
+      adapter(maintenant);
+      if (elements.compteur) {
+        imagesCompte++;
+        if (maintenant - debutCompte >= 500) {
+          const ips = Math.round((imagesCompte * 1000) / (maintenant - debutCompte));
+          const n = Math.max(1, imagesCompte);
+          elements.compteur.textContent = `${ips} images/s · définition ${ratio.toFixed(2)} · calcul ${(tempsCalcul / n).toFixed(1)} ms · envoi ${(tempsRendu / n).toFixed(1)} ms`;
+          debutCompte = maintenant;
+          imagesCompte = 0;
+          tempsCalcul = 0;
+          tempsRendu = 0;
+        }
+      }
+    }
+
+    const tip = new Vector3();
+    const projete = new Vector3();
+    const couleurTrainee = new Color();
+    let bulleEcrite = '';
+
+    function placerBulle(): void {
+      const bulle = elements.bulle;
+      if (!bulle) return;
+      const trace = survolId && survolId !== vise ? traces.get(survolId) : undefined;
+      let style = 'hidden';
+      if (trace && trace.presence > 0.3) {
+        projete.set(trace.centre.x, trace.centre.y + ECHELLE + 0.3, trace.centre.z).project(camera);
+        if (projete.z > -1 && projete.z < 1) {
+          const x = ((projete.x + 1) / 2) * l;
+          const y = ((1 - projete.y) / 2) * h;
+          style = `translate3d(${x.toFixed(0)}px, ${y.toFixed(0)}px, 0) translate(-50%, -100%)`;
+        }
+      }
+      if (style === bulleEcrite) return;
+      bulleEcrite = style;
+      if (style === 'hidden') {
+        bulle.style.opacity = '0';
+      } else {
+        bulle.style.transform = style;
+        bulle.style.opacity = '1';
+      }
+    }
+
+    // La progression de l'appui maintenu, pour l'anneau près du pointeur et le bouton du
+    // cartel : une variable CSS, écrite seulement quand elle change.
+    let poseEcrite = '';
+    function publierPose(): void {
+      const enCours = pose && pose.phase !== 'retour';
+      const valeur =
+        enCours && pose
+          ? Math.min(1, (pose.part - pose.depart) / Math.max(0.01, 1 - pose.depart)).toFixed(2)
+          : '';
+      const anneau = elements.anneau;
+      const auPointeur = enCours && appui?.pose;
+      const cle = `${valeur}|${auPointeur ? `${appui?.dernierX},${appui?.dernierY}` : ''}`;
+      if (cle === poseEcrite) return;
+      poseEcrite = cle;
+      const racine = document.documentElement.style;
+      if (valeur) racine.setProperty('--pose', valeur);
+      else racine.removeProperty('--pose');
+      if (!anneau) return;
+      if (auPointeur && appui) {
+        anneau.style.transform = `translate3d(${appui.dernierX}px, ${appui.dernierY}px, 0)`;
+        anneau.style.opacity = '1';
+      } else {
+        anneau.style.opacity = '0';
+      }
+    }
+
+    function animer(dt: number, t: number, maintenant: number): void {
+      const ecoule = t - debutScene;
+      const a = reduit ? 1 : amortir(2.6, dt);
+
+      // L'inertie du geste.
+      if (!appui) {
+        if (vitesseVoyage !== 0 && !reduit) {
+          ({ voyage, vitesse: vitesseVoyage } = glisser(voyage, vitesseVoyage, dt, bornesVoyage));
+        }
+        // Le retour élastique vers la vue de face.
+        lacetUtil = reduit ? 0 : rappeler(lacetUtil, dt);
+        tangageUtil = reduit ? 0 : rappeler(tangageUtil, dt);
+      }
+
+      // La caméra.
+      defilLisse += (defil - defilLisse) * (reduit ? 1 : amortir(6, dt));
+      zoomLisse += (zoom - zoomLisse) * (reduit ? 1 : amortir(6, dt));
+      viserObjectif(t);
+      cam.cible.lerp(objectif.cible, a);
+      cam.distance += (objectif.distance - cam.distance) * a;
+      cam.tangage += (objectif.tangage - cam.tangage) * a;
+      cam.lacet += (objectif.lacet - cam.lacet) * a;
+      cam.decalage += (objectif.decalage - cam.decalage) * a;
+      appliquerDecalage();
+      const cosT = Math.cos(cam.tangage);
+      camera.position.set(
+        cam.cible.x + cam.distance * Math.sin(cam.lacet) * cosT,
+        cam.cible.y + cam.distance * Math.sin(cam.tangage),
+        cam.cible.z + cam.distance * Math.cos(cam.lacet) * cosT,
+      );
+      camera.lookAt(cam.cible);
+      brouillard.density = 0.5 / (cam.distance + 8);
+
+      eclat += (eclatCible - eclat) * amortir(1.5, dt);
+      flash *= Math.exp(-dt * 3);
+
+      // Les allées : celle du premier plan en pleine lumière ; au loin, seules les deux
+      // suivantes restent en veilleuse, pour que la salle courante se détache.
+      const rangCourant = rangs.get(salleCourante) ?? 0;
+      for (const [salle, ligne] of lignes) {
+        const rang = rangs.get(salle) ?? 0;
+        const derriere = rang - rangCourant;
+        let voulue = derriere === 0 ? 1 : derriere === 1 ? 0.014 : derriere === 2 ? 0.005 : 0;
+        if (diorama && rang !== rangCourant) voulue = 0;
+        if (vise) voulue *= 0.3;
+        const p = (presenceAllee.get(salle) ?? 0) + (voulue - (presenceAllee.get(salle) ?? 0)) * a;
+        presenceAllee.set(salle, p);
+        ligne.material.opacity = Math.min(1, p * p * 1.1 + 0.25 * p);
+        ligne.visible = p > 0.01;
+      }
+
+      // Un trait qui s'éteint (changement de salle) ne garde pas le survol.
+      if (survolId && (traces.get(survolId)?.presence ?? 0) < 0.3 && !appui) changerSurvol(null);
+
+      // La pose longue.
+      if (pose) {
+        const trace = traces.get(pose.id);
+        if (!trace) {
+          pose = null;
+        } else if (pose.phase === 'monte') {
+          pose.part = Math.min(1, pose.part + dt * pose.vitesse);
+          if (!reduit) emettre(trace, pose.part, 3);
+          if (pose.part >= 1) {
+            pose.phase = 'tenu';
+            rappels.poseFinie(pose.id);
+          }
+        } else if (pose.phase === 'retour') {
+          pose.part += (trace.partReelle - pose.part) * amortir(5, dt);
+          if (Math.abs(pose.part - trace.partReelle) < 0.004) {
+            trace.part = trace.partReelle;
+            pose = null;
+          }
+        } else if (!reduit && Math.random() < 0.3) {
+          emettre(trace, 1, 1);
+        }
+      }
+
+      publierPose();
+
+      // Les traits.
+      for (const trace of traces.values()) {
+        const allee = presenceAllee.get(trace.salle) ?? 0;
+        let voulue = allee;
+        if (vise) {
+          voulue = trace.id === vise ? 1 : trace.salle === salleCourante ? 0.018 : allee * 0.5;
+        }
+        trace.presence += (voulue - trace.presence) * (reduit ? 1 : amortir(3.5, dt));
+        const montre = trace.presence > 0.01;
+        trace.groupe.visible = montre;
+        trace.groupeHalo.visible = montre;
+        trace.flaque.visible = montre;
+        if (trace.reflet) trace.reflet.visible = montre;
+        if (!montre) continue;
+
+        const enPose = pose?.id === trace.id ? pose : null;
+        const apparu = reduit ? 1 : limiter((ecoule - trace.retard) / 1.1, 0, 1);
+        if (enPose) {
+          trace.part = enPose.part;
+        } else if (apparu > 0) {
+          trace.part += (trace.partReelle - trace.part) * (reduit ? 1 : amortir(2.2, dt));
+        }
+        const p = limiter(trace.part, PART_MIN, 1);
+        trace.tube.geometry.setDrawRange(
+          0,
+          Math.max(1, Math.round(p * trace.segments)) * RADIAUX[niveau] * 6,
+        );
+        trace.halo.geometry.setDrawRange(
+          0,
+          Math.max(1, Math.round(p * trace.segmentsHalo)) * RADIAUX_HALO * 6,
+        );
+
+        const viseIci = trace.id === survolId || trace.id === vise ? 1 : 0;
+        trace.survol += (viseIci - trace.survol) * amortir(7, dt);
+        trace.frisson *= Math.exp(-dt * 2.4);
+        const souffle = reduit
+          ? 1
+          : 1 +
+            (0.08 + 0.12 * trace.survol) *
+              Math.sin(t * (0.45 + 1.4 * trace.survol) + trace.phase * Math.PI * 2);
+        const vigueur =
+          (0.55 + 0.45 * trace.partReelle) *
+          souffle *
+          eclat *
+          (1 + 0.4 * trace.survol + 0.9 * trace.frisson + flash * 0.3) *
+          (0.2 + 0.8 * apparu) *
+          trace.presence;
+        trace.tube.material.color.copy(trace.couleur).multiplyScalar(Math.min(1.25, vigueur));
+        // Le halo suit la lumière du trait ; un trait voilé rayonne moins.
+        trace.halo.material.color
+          .copy(trace.couleur)
+          .multiplyScalar(vigueur * trace.presence * (0.35 + 0.65 * trace.partReelle) * 0.55);
+        if (trace.matiereReflet) {
+          trace.matiereReflet.color.copy(trace.couleur).multiplyScalar(Math.min(1, vigueur));
+        }
+        trace.flaque.material.color.copy(trace.couleur);
+        trace.flaque.material.opacity =
+          (0.14 * limiter((trace.partReelle - 0.2) / 0.8, 0, 1) * souffle * eclat +
+            0.3 * trace.frisson) *
+          apparu *
+          trace.presence;
+
+        // Le trait approché se tourne un peu vers le pointeur.
+        let tourneVoulu = 0;
+        if (!reduit && pointeurActif && trace.survol > 0.01) {
+          projete.copy(trace.centre).project(camera);
+          tourneVoulu = limiter((pointeur.x - projete.x) * 1.2, -0.35, 0.35) * trace.survol;
+        }
+        trace.tourne += (tourneVoulu - trace.tourne) * amortir(5, dt);
+
+        // Le frisson d'une onde ; le tremblement d'un souvenir presque effacé.
+        let jx = 0;
+        let jy = 0;
+        if (!reduit) {
+          const tremble = trace.partReelle < 0.35 ? 0.012 : 0;
+          const ampleur = 0.035 * trace.frisson + tremble;
+          if (ampleur > 0.0005) {
+            jx = Math.sin(t * 37 + trace.phase * 9) * ampleur;
+            jy = Math.sin(t * 43 + trace.phase * 5) * ampleur;
+          }
+        }
+        trace.groupe.position.set(trace.place.x + jx, trace.place.y + jy, trace.place.z);
+        // Chaque trait fait face au regard, même quand l'allée fuit en biais.
+        const face = cam.lacet * 0.85 + trace.tourne;
+        trace.groupe.rotation.y = face;
+        trace.groupeHalo.position.copy(trace.groupe.position);
+        trace.groupeHalo.rotation.y = face;
+        if (trace.reflet) trace.reflet.rotation.y = face;
+
+        mettreEclats(trace, p, t, apparu);
+      }
+
+      // Les étincelles.
+      if (etincellesVivantes) {
+        let vivantes = false;
+        for (let i = 0; i < N_ETINCELLES; i++) {
+          const vie = etincellesVie[i] ?? 0;
+          const k = i * 3;
+          if (vie <= 0) {
+            etincellesCouleur[k] = 0;
+            etincellesCouleur[k + 1] = 0;
+            etincellesCouleur[k + 2] = 0;
+            continue;
+          }
+          vivantes = true;
+          const reste = Math.max(0, vie - dt);
+          etincellesVie[i] = reste;
+          const vx = (etincellesVitesse[k] ?? 0) * 0.97;
+          const vy = ((etincellesVitesse[k + 1] ?? 0) - 0.7 * dt) * 0.97;
+          const vz = (etincellesVitesse[k + 2] ?? 0) * 0.97;
+          etincellesVitesse[k] = vx;
+          etincellesVitesse[k + 1] = vy;
+          etincellesVitesse[k + 2] = vz;
+          etincellesPos[k] = (etincellesPos[k] ?? 0) + vx * dt;
+          etincellesPos[k + 1] = (etincellesPos[k + 1] ?? 0) + vy * dt;
+          etincellesPos[k + 2] = (etincellesPos[k + 2] ?? 0) + vz * dt;
+          const f = reste / (etincellesVieMax[i] ?? 1);
+          etincellesCouleur[k] = f * 1.4;
+          etincellesCouleur[k + 1] = f * 1.25;
+          etincellesCouleur[k + 2] = f * 0.95;
+        }
+        const attrs = geoEtincelles.attributes;
+        if (attrs.position) attrs.position.needsUpdate = true;
+        if (attrs.color) attrs.color.needsUpdate = true;
+        etincellesVivantes = vivantes;
+      }
+
+      // Les ondes.
+      for (const anneau of anneaux) {
+        if (!anneau.actif) continue;
+        const age = t - anneau.debut;
+        if (age > 2.6) {
+          anneau.actif = false;
+          anneau.maille.visible = false;
+          continue;
+        }
+        const r = 0.3 + age * 9;
+        anneau.maille.scale.setScalar(r);
+        anneau.maille.material.opacity = 0.9 * (1 - age / 2.6) ** 1.6;
+        for (const autre of traces.values()) {
+          if (anneau.touches.has(autre.id)) continue;
+          const d = Math.hypot(autre.place.x - anneau.origine.x, autre.place.z - anneau.origine.z);
+          if (r >= d) {
+            anneau.touches.add(autre.id);
+            autre.frisson = Math.max(autre.frisson, 0.85 * (1 - d / 30));
+          }
+        }
+      }
+
+      if (poussiere) poussiere.rotation.y = reduit ? 0 : t * 0.012;
+
+      placerBulle();
+      dessinerTrainee(dt, maintenant);
+    }
+
+    function emettre(trace: Trace, part: number, nombre: number): void {
+      trace.courbe.getPointAt(limiter(part, 0, 1), tip);
+      trace.groupe.updateMatrixWorld();
+      trace.groupe.localToWorld(tip);
+      etincellesVivantes = true;
+      for (let n = 0; n < nombre; n++) {
+        const i = prochaineEtincelle;
+        prochaineEtincelle = (prochaineEtincelle + 1) % N_ETINCELLES;
+        const k = i * 3;
+        etincellesPos[k] = tip.x;
+        etincellesPos[k + 1] = tip.y;
+        etincellesPos[k + 2] = tip.z;
+        const a = Math.random() * Math.PI * 2;
+        const b = Math.acos(2 * Math.random() - 1);
+        const v = 0.4 + Math.random() * 0.9;
+        etincellesVitesse[k] = Math.sin(b) * Math.cos(a) * v;
+        etincellesVitesse[k + 1] = Math.cos(b) * v + 0.3;
+        etincellesVitesse[k + 2] = Math.sin(b) * Math.sin(a) * v;
+        const vie = 0.45 + Math.random() * 0.45;
+        etincellesVie[i] = vie;
+        etincellesVieMax[i] = vie;
+      }
+    }
+
+    function mettreEclats(trace: Trace, p: number, t: number, apparu: number): void {
+      const geo = trace.eclats.geometry;
+      const positions = geo.attributes.position;
+      const couleurs = geo.attributes.color;
+      if (!positions || !couleurs) return;
+      const efface = 1 - p;
+      if (efface < 0.04) {
+        geo.setDrawRange(0, 0);
+        return;
+      }
+      const n = Math.min(N_ECLATS, Math.max(3, Math.round(N_ECLATS * efface * 1.5)));
+      geo.setDrawRange(0, n);
+      if (Math.abs(p - trace.partEclats) > 0.02) {
+        trace.partEclats = p;
+        for (let i = 0; i < n; i++) {
+          // Les points se raréfient vers la fin : ce qui part le plus loin est ce qu'on a oublié en premier.
+          const relatif = ((i + 0.5) / n) ** 1.35;
+          trace.eclatsRelatif[i] = relatif;
+          trace.courbe.getPointAt(limiter(p + efface * relatif, 0, 1), tip);
+          trace.eclatsBase[i * 3] = tip.x;
+          trace.eclatsBase[i * 3 + 1] = tip.y;
+          trace.eclatsBase[i * 3 + 2] = tip.z;
+        }
+      }
+      const tableauPos = positions.array as Float32Array;
+      const tableauCouleur = couleurs.array as Float32Array;
+      for (let i = 0; i < n; i++) {
+        const relatif = trace.eclatsRelatif[i] ?? 0;
+        // Chaque point dérive lentement, s'éloigne, puis revient : l'effacement vit.
+        const derive = reduit ? 0.6 : 0.5 + 0.5 * Math.sin(t * 0.5 + i * 1.7 + trace.phase * 6);
+        const loin = (0.4 + 2.6 * relatif) * derive;
+        for (let c = 0; c < 3; c++) {
+          tableauPos[i * 3 + c] =
+            (trace.eclatsBase[i * 3 + c] ?? 0) + (trace.eclatsDirections[i * 3 + c] ?? 0) * loin;
+        }
+        const force = (1 - relatif) ** 1.2 * 0.95 * eclat * apparu * trace.presence;
+        tableauCouleur[i * 3] = trace.couleur.r * force;
+        tableauCouleur[i * 3 + 1] = trace.couleur.g * force;
+        tableauCouleur[i * 3 + 2] = trace.couleur.b * force;
+      }
+      positions.needsUpdate = true;
+      couleurs.needsUpdate = true;
+    }
+
+    function dessinerTrainee(dt: number, maintenant: number): void {
+      if (!trainee) return;
+      const ctx = trainee;
+      if (!traineeVide) {
+        // La lumière s'éteint lentement : il en reste 4 % après une seconde et demie.
+        ctx.globalCompositeOperation = 'destination-out';
+        ctx.fillStyle = `rgba(0,0,0,${(1 - 0.04 ** (dt / 1.5)).toFixed(4)})`;
+        ctx.fillRect(0, 0, l, h);
+        // Le fondu laisse un voile qui ne s'en va jamais tout à fait : on l'efface net.
+        if (maintenant - dernierTrait > 2600) {
+          ctx.clearRect(0, 0, l, h);
+          traineeVide = true;
+        }
+      }
+      if (segmentsTrainee.length === 0) return;
+      traineeVide = false;
+      ctx.globalCompositeOperation = 'lighter';
+      ctx.lineCap = 'round';
+      const c = couleurTrainee;
+      for (const [debut, fin] of segmentsTrainee) {
+        // À gauche l'or d'hier, à droite le cyan de demain : la traînée suit le temps du musée.
+        c.copy(LUEUR).lerp(AURORE, limiter((fin.x / l - 0.3) / 0.4, 0, 1));
+        const teinte = `${Math.round(c.r * 255)},${Math.round(c.g * 255)},${Math.round(c.b * 255)}`;
+        ctx.beginPath();
+        ctx.moveTo(debut.x, debut.y);
+        ctx.lineTo(fin.x, fin.y);
+        // Trois passes de largeur décroissante font la lueur, sans `shadowBlur`, qui coûte cher.
+        ctx.strokeStyle = `rgba(${teinte},0.14)`;
+        ctx.lineWidth = 22;
+        ctx.stroke();
+        ctx.strokeStyle = `rgba(${teinte},0.4)`;
+        ctx.lineWidth = 9;
+        ctx.stroke();
+        ctx.strokeStyle = 'rgba(255,250,235,0.95)';
+        ctx.lineWidth = 2.2;
+        ctx.stroke();
+      }
+      segmentsTrainee.length = 0;
+    }
+
+    // ---------- Ce que la page peut demander ----------
+
+    const api: Scene = {
+      parts(parts) {
+        for (const trace of traces.values()) {
+          const v = parts[trace.id];
+          if (typeof v !== 'number' || !Number.isFinite(v)) continue;
+          const nouvelle = limiter(v, 0, 1);
+          if (Math.abs(nouvelle - trace.partReelle) < 1e-4) continue;
+          trace.partReelle = nouvelle;
+          teinter(trace);
+        }
+      },
+      viser(id) {
+        if (pose && pose.id !== id && pose.phase === 'monte') pose.phase = 'retour';
+        const trace = id ? traces.get(id) : undefined;
+        if (trace) {
+          if (trace.salle !== salleCourante) api.recadrer();
+          salleCourante = trace.salle;
+          vise = trace.id;
+        } else {
+          vise = null;
+        }
+      },
+      salle(id) {
+        if (!rangs.has(id)) return;
+        if (pose && pose.phase === 'monte') pose.phase = 'retour';
+        // Une autre salle repart toujours du cadrage propre, même au milieu d'un geste.
+        if (id !== salleCourante) api.recadrer();
+        salleCourante = id;
+        vise = null;
+      },
+      recadrer() {
+        lacetUtil = 0;
+        tangageUtil = 0;
+        vitesseVoyage = 0;
+        voyage = 0;
+        zoom = 1;
+      },
+      zoomer(pas) {
+        zoom = limiter(zoom * (1 + pas), ZOOM_MIN, ZOOM_MAX);
+      },
+      allerA(annee) {
+        const allee = dispo.allees.find((a) => a.salle === salleCourante);
+        if (!allee || allee.souvenirs.length === 0) return;
+        voyage = abscisse(annee) - (allee.xMin + allee.xMax) / 2;
+      },
+      voyager(annees) {
+        voyage += annees * UNITE_ANNEE;
+      },
+      poser(actif) {
+        if (!actif) {
+          if (pose && pose.phase === 'monte') {
+            pose.phase = 'retour';
+            return performance.now() - pose.debut;
+          }
+          return -1;
+        }
+        if (!vise) return -1;
+        if (pose && pose.phase !== 'retour') return -1;
+        const trace = traces.get(vise);
+        if (!trace) return -1;
+        // Un trait déjà net se reprend sur sa dernière part : le geste reste visible.
+        const depart = Math.min(pose?.part ?? trace.part, 0.9);
+        const reste = 1 - depart;
+        pose = {
+          id: trace.id,
+          part: depart,
+          depart,
+          debut: performance.now(),
+          vitesse: reste / Math.max(1.1, reste * 2.8),
+          phase: 'monte',
+        };
+        return 0;
+      },
+      finPose(reussie) {
+        if (pose?.phase !== 'tenu') return;
+        const trace = traces.get(pose.id);
+        if (reussie && trace) {
+          trace.partReelle = 1;
+          trace.part = 1;
+          teinter(trace);
+          pose = null;
+        } else {
+          pose.phase = 'retour';
+        }
+      },
+      onde(id) {
+        const trace = traces.get(id);
+        if (!trace) return;
+        trace.frisson = 1;
+        eclatCible = Math.min(1.4, eclatCible + 0.08);
+        if (reduit) return;
+        flash = 1;
+        const anneau = anneaux.find((x) => !x.actif) ?? anneaux[0];
+        if (!anneau) return;
+        anneau.actif = true;
+        anneau.debut = performance.now() / 1000;
+        anneau.origine.set(trace.place.x, 0.03, trace.place.z);
+        anneau.maille.position.copy(anneau.origine);
+        anneau.maille.material.color.copy(trace.couleur);
+        anneau.maille.visible = true;
+        anneau.touches = new Set([id]);
+      },
+      zone(haut, bas) {
+        zoneHaut = haut;
+        zoneBas = bas;
+      },
+      defilement(p) {
+        defil = limiter(p, 0, 1.5);
+      },
+      visible(v) {
+        visibleEcran = v;
+        if (!v) {
+          changerSurvol(null);
+          if (trainee) {
+            trainee.clearRect(0, 0, l, h);
+            traineeVide = true;
+          }
+          dernierEchantillon = null;
+        }
+        boucler();
+      },
+      async preparer() {
+        try {
+          await renderer.compileAsync(scene, camera);
+          await renderer.compileAsync(sceneHalo, camera);
+          quad.material = flou;
+          await renderer.compileAsync(scenePlate, cameraPlate);
+          quad.material = ajout;
+          await renderer.compileAsync(scenePlate, cameraPlate);
+        } catch {
+          // Sans compilation anticipée, les shaders se compileront à la première image.
+        }
+        if (detruite) return;
+        rendre();
+        // L'arrivée commence maintenant ; la mesure, une seconde plus tard.
+        debutScene = -1;
+        prete = true;
+        debutCompteMesure = performance.now() + 1000;
+      },
+      detruire: liberer,
+    };
+
+    // Arrivée : la caméra part de plus loin et de plus haut, puis s'approche.
+    viserObjectif(0);
+    cam.cible.copy(objectif.cible);
+    cam.lacet = objectif.lacet;
+    cam.decalage = objectif.decalage;
+    cam.distance = reduit ? objectif.distance : objectif.distance * 1.5;
+    cam.tangage = reduit ? objectif.tangage : objectif.tangage + 0.25;
+
+    // Pour les essais de fluidité (`?mesure=1` seulement) : la scène, à portée de la console.
+    if (elements.compteur) {
+      (window as unknown as { __scene3d?: unknown }).__scene3d = { scene, sceneHalo, renderer };
+    }
+
+    boucler();
+    return api;
+  }
+}

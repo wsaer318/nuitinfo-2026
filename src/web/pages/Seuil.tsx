@@ -1,161 +1,173 @@
-import { useEffect, useState } from 'react';
-import { Link } from 'react-router';
-import {
-  type EtatSouvenir,
-  plusMenaces,
-  SALLES,
-  type Salle,
-  type Situation,
-  SOUVENIRS,
-  type Souvenir,
-} from '../../core/index.ts';
-import { BoutonRaviver } from '../composants/BoutonRaviver.tsx';
-import { Etat } from '../composants/Etat.tsx';
-import { Mention } from '../composants/Mention.tsx';
-import { Trait } from '../composants/Trait.tsx';
-import { useMemoire } from '../memoire.tsx';
+import { type CSSProperties, useCallback, useEffect, useRef, useState } from 'react';
+import { useLocation } from 'react-router';
+import { Logo } from '../composants/Logo.tsx';
 import { useTitre } from '../titre.ts';
+import { LienVue } from '../transitions.tsx';
+import { nomNiveau } from '../visite3d/niveau.ts';
+import { useRendu } from '../visite3d/useNiveau.ts';
+import { VisiteSeuil } from '../visite3d/VisiteSeuil.tsx';
+import { ContenuSalles } from './Salles.tsx';
 
-const ETATS: readonly { etat: EtatSouvenir; un: string; plusieurs: string }[] = [
-  { etat: 'net', un: 'net', plusieurs: 'nets' },
-  { etat: 'voile', un: 'voilé', plusieurs: 'voilés' },
-  { etat: 'presque-efface', un: 'presque effacé', plusieurs: 'presque effacés' },
-];
+const NOM = 'Rémanence';
+const LETTRES = Array.from(NOM, (lettre, rang) => ({ lettre, rang }));
 
-function Repartition({
-  souvenirs,
-  situation,
-}: {
-  souvenirs: readonly Souvenir[];
-  situation: (s: Souvenir) => Situation | null;
-}) {
-  const situations = souvenirs.map(situation);
-  if (situations.some((s) => s === null)) {
-    return <p className="salle-carte__etats salle-carte__etats--inconnu">État indisponible</p>;
-  }
+/** Le nom écrit à la lumière : une lampe passe, les lettres restent allumées derrière elle. */
+function NomLumiere() {
   return (
-    <ul className="salle-carte__etats">
-      {ETATS.map(({ etat, un, plusieurs }) => {
-        const n = situations.filter((s) => s?.etat === etat).length;
-        return (
-          <li key={etat} className={`salle-carte__compte salle-carte__compte--${etat}`}>
-            <span className="salle-carte__nombre">{n}</span> {n > 1 ? plusieurs : un}
-          </li>
-        );
-      })}
-    </ul>
+    <span className="nom-lumiere" aria-hidden="true">
+      {LETTRES.map(({ lettre, rang }) => (
+        <span key={rang} className="nom-lumiere__lettre" style={{ '--i': rang } as CSSProperties}>
+          {lettre}
+        </span>
+      ))}
+      <span className="nom-lumiere__lampe" />
+    </span>
   );
 }
 
-function CarteSalle({
-  salle,
-  situation,
-}: {
-  salle: Salle;
-  situation: (s: Souvenir) => Situation | null;
-}) {
-  const souvenirs = SOUVENIRS.filter((s) => s.salle === salle.id);
+/** Sans scène (pas de WebGL, ou galerie choisie) : le musée en pages, dès l'accueil. */
+function SeuilGalerie() {
+  const rendu = useRendu();
   return (
-    <li className="salle-carte">
-      {souvenirs.length > 0 && (
-        <div className="salle-carte__traits">
-          {souvenirs.map((s) => (
-            <Trait
-              key={s.id}
-              souvenir={s}
-              part={situation(s)?.nettete ?? null}
-              taille="petit"
-              decoratif
-            />
-          ))}
+    <>
+      <section className="seuil seuil--galerie" aria-labelledby="seuil-nom">
+        <div className="seuil__titre">
+          <Logo anime className="seuil__logo" />
+          <div className="seuil__mots">
+            <h1 id="seuil-nom" className="seuil__nom" aria-label={NOM}>
+              <NomLumiere />
+            </h1>
+            <p className="seuil__sous-titre">Le musée des réussites de l'Humanité, 2006–2046</p>
+            <p className="seuil__accueil">
+              Vous revenez de 2046. Vos souvenirs s'effacent. Aidez-nous à les garder.
+            </p>
+          </div>
         </div>
-      )}
-      <h3 className="salle-carte__nom">
-        <Link to={`/salles/${salle.id}`} className="lien-etendu">
-          {salle.nom}
-        </Link>
-      </h3>
-      <p className="salle-carte__presentation">{salle.presentation}</p>
-      {souvenirs.length > 0 ? (
-        <Repartition souvenirs={souvenirs} situation={situation} />
-      ) : (
-        <p className="salle-carte__vide">Cette salle attend encore ses souvenirs.</p>
-      )}
-    </li>
-  );
-}
-
-function SouvenirDesigne({ souvenir }: { souvenir: Souvenir }) {
-  const { situation } = useMemoire();
-  const s = situation(souvenir);
-  return (
-    <section className="designe" aria-labelledby="designe-titre">
-      <h2 id="designe-titre" className="surtitre">
-        Le souvenir le plus fragile
-      </h2>
-      <div className="designe__corps">
-        <Trait souvenir={souvenir} part={s?.nettete ?? null} taille="grand" />
-        <div className="designe__texte">
-          <p className="designe__titre">
-            <Link to={`/souvenirs/${souvenir.id}`}>{souvenir.titre}</Link>
-          </p>
-          <p className="releve">
-            <span>{souvenir.annee}</span>
-            <Mention souvenir={souvenir} />
-            <Etat etat={s?.etat ?? null} />
-          </p>
-          <BoutonRaviver souvenir={souvenir} libelle="Raviver ce souvenir pour tout le monde" />
-        </div>
+        {rendu.webgl && (
+          <div className="seuil__pied">
+            <button
+              type="button"
+              className="reglages__entrer"
+              onClick={() => rendu.choisir(rendu.conseille())}
+            >
+              <span className="reglages__lueur" aria-hidden="true" />
+              Entrer dans la scène
+            </button>
+          </div>
+        )}
+      </section>
+      <div className="seuil-suite">
+        <ContenuSalles titre />
       </div>
+    </>
+  );
+}
+
+/** La Scène : un écran, plein, qui ne défile pas. */
+function SeuilScene() {
+  const rendu = useRendu();
+  const { search } = useLocation();
+  const mesure = new URLSearchParams(search).get('mesure') === '1';
+  const haut = useRef<HTMLDivElement>(null);
+  const compteur = useRef<HTMLSpanElement>(null);
+  const [plonge, setPlonge] = useState(false);
+  // La phrase d'accueil s'efface au premier geste et ne revient pas.
+  const [accueilli, setAccueilli] = useState(false);
+
+  // La page ne défile pas tant que la Scène est là.
+  useEffect(() => {
+    document.documentElement.classList.add('mode-scene');
+    window.scrollTo(0, 0);
+    return () => document.documentElement.classList.remove('mode-scene');
+  }, []);
+
+  // Une seule zone annoncée pour les messages de la scène ; ils restent six secondes.
+  const [annonce, setAnnonce] = useState<{ texte: string; succes: boolean; n: number } | null>(
+    null,
+  );
+  const annoncer = useCallback((texte: string, succes: boolean) => {
+    setAnnonce((a) => ({ texte, succes, n: (a?.n ?? 0) + 1 }));
+    // Un message répond à un geste : la phrase d'accueil laisse la place.
+    setAccueilli(true);
+  }, []);
+  useEffect(() => {
+    if (!annonce) return;
+    const minuterie = window.setTimeout(() => setAnnonce(null), 6000);
+    return () => window.clearTimeout(minuterie);
+  }, [annonce]);
+
+  // Le dernier recours (un cran de niveau) attend que le visiteur ait quitté le souvenir.
+  const plongeCourant = useRef(plonge);
+  plongeCourant.current = plonge;
+  const mesureEnAttente = useRef<number | null>(null);
+  const { mesurer } = rendu;
+  const surMesure = useCallback(
+    (images: number) => {
+      if (plongeCourant.current) mesureEnAttente.current = images;
+      else mesurer(images);
+    },
+    [mesurer],
+  );
+  useEffect(() => {
+    if (plonge || mesureEnAttente.current === null) return;
+    const images = mesureEnAttente.current;
+    mesureEnAttente.current = null;
+    mesurer(images);
+  }, [plonge, mesurer]);
+
+  const interagir = useCallback(() => setAccueilli(true), []);
+
+  if (rendu.niveau === 'galerie') return null;
+
+  return (
+    <section
+      className={`seuil seuil--scene${plonge ? ' seuil--plonge' : ''}${accueilli ? ' seuil--accueilli' : ''}`}
+      aria-labelledby="seuil-nom"
+    >
+      <LienVue to="/salles" className="seuil__passer">
+        Visiter en pages
+      </LienVue>
+      <h1 id="seuil-nom" className="visuellement-cache">
+        Rémanence, la scène du musée
+      </h1>
+      <div ref={haut} className="seuil__haut">
+        <p className="seuil__accueil">
+          Vous revenez de 2046. Vos souvenirs s'effacent. Aidez-nous à les garder.
+        </p>
+      </div>
+
+      <VisiteSeuil
+        key={`${rendu.niveau}-${rendu.reduit}`}
+        niveau={rendu.niveau}
+        mouvementReduit={rendu.reduit}
+        haut={accueilli ? null : haut}
+        compteur={compteur}
+        onMesure={surMesure}
+        onPerte={rendu.perdre}
+        onPlonge={setPlonge}
+        onInteraction={interagir}
+        annoncer={annoncer}
+      />
+
+      {mesure && (
+        <p className="mesure">
+          <span>{nomNiveau(rendu.niveau)}</span>
+          {' · '}
+          <span ref={compteur} className="mesure__images" />
+        </p>
+      )}
+      <p
+        className={`annonce cadre${annonce ? ' annonce--visible' : ''}${annonce && !annonce.succes ? ' annonce--echec' : ''}`}
+        role="status"
+      >
+        {annonce?.texte}
+      </p>
     </section>
   );
 }
 
 export function Seuil() {
   useTitre(null);
-  const { memoire, indisponible, maintenant, situation } = useMemoire();
-
-  // Le souvenir désigné est choisi une fois : il ne doit pas changer sous le
-  // doigt du visiteur juste après qu'il l'a ravivé.
-  const [designe, setDesigne] = useState<Souvenir | null>(null);
-  useEffect(() => {
-    if (designe || !memoire) return;
-    const [premier] = plusMenaces(SOUVENIRS, memoire, maintenant(), 1);
-    if (premier) setDesigne(premier);
-  }, [designe, memoire, maintenant]);
-
-  return (
-    <>
-      <header className="seuil">
-        <h1 className="seuil__nom">Rémanence</h1>
-        <p className="seuil__sous-titre">Le musée des réussites de l'Humanité, 2006–2046</p>
-        <p className="seuil__accueil">
-          Vous revenez de 2046. Vos souvenirs s'effacent. Aidez-nous à les garder.
-        </p>
-      </header>
-
-      {designe ? (
-        <SouvenirDesigne souvenir={designe} />
-      ) : (
-        !memoire && (
-          <p className="seuil__attente" role="status">
-            {indisponible
-              ? "La mémoire commune ne répond pas pour l'instant. Les salles restent ouvertes."
-              : 'Le musée rassemble sa mémoire…'}
-          </p>
-        )
-      )}
-
-      <section className="salles" aria-labelledby="salles-titre">
-        <h2 id="salles-titre" className="surtitre">
-          Les six salles
-        </h2>
-        <ul className="salles__liste">
-          {SALLES.map((salle) => (
-            <CarteSalle key={salle.id} salle={salle} situation={situation} />
-          ))}
-        </ul>
-      </section>
-    </>
-  );
+  const { niveau } = useRendu();
+  return niveau === 'galerie' ? <SeuilGalerie /> : <SeuilScene />;
 }

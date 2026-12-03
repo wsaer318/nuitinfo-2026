@@ -10,6 +10,7 @@ import {
 } from 'react';
 import {
   type Memoire,
+  type Provenance,
   type ReponseRavivage,
   type Situation,
   type Souvenir,
@@ -74,8 +75,11 @@ export interface ContexteMemoire {
   maintenant: () => number;
   /** Où en est un souvenir, ou `null` si la mémoire est inconnue. */
   situation: (souvenir: Souvenir) => Situation | null;
-  /** Ravive un souvenir. `null` si le musée n'a pas répondu. */
-  raviver: (id: string) => Promise<ReponseRavivage | null>;
+  /**
+   * Ravive un souvenir. `null` si le musée n'a pas répondu. La provenance dit
+   * d'où vient le geste : les pages par défaut, `visite3d` depuis la scène.
+   */
+  raviver: (id: string, provenance?: Provenance) => Promise<ReponseRavivage | null>;
   /** Les souvenirs ravivés par ce visiteur, dans l'ordre. */
   ravives: readonly string[];
 }
@@ -127,7 +131,7 @@ export function FournisseurMemoire({ children }: { children: ReactNode }) {
   }, [lire]);
 
   const raviver = useCallback(
-    async (id: string): Promise<ReponseRavivage | null> => {
+    async (id: string, provenance: Provenance = 'pages'): Promise<ReponseRavivage | null> => {
       let reponse: Response;
       try {
         reponse = await fetch(`/api/souvenirs/${encodeURIComponent(id)}/raviver`, {
@@ -137,7 +141,7 @@ export function FournisseurMemoire({ children }: { children: ReactNode }) {
             'Content-Type': 'application/json',
             'X-Session': identifiantSession(),
           },
-          body: JSON.stringify({ provenance: 'pages' }),
+          body: JSON.stringify({ provenance }),
         });
       } catch {
         return null;

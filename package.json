@@ -25,17 +25,20 @@
     "outils": "node scripts/outils.ts"
   },
   "dependencies": {
+    "@fontsource-variable/fraunces": "5.3.0",
     "@hono/node-server": "2.1.11",
     "hono": "4.13.23",
     "react": "19.3.1",
     "react-dom": "19.3.1",
-    "react-router": "8.5.3"
+    "react-router": "8.5.3",
+    "three": "0.187.0"
   },
   "devDependencies": {
     "@biomejs/biome": "2.6.9",
     "@types/node": "24.19.4",
     "@types/react": "19.3.3",
     "@types/react-dom": "19.3.0",
+    "@types/three": "0.187.0",
     "@vitejs/plugin-react": "6.3.1",
     "concurrently": "10.1.0",
     "typescript": "7.0.2",

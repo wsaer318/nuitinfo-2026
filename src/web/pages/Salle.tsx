@@ -1,10 +1,11 @@
-import { Link, useParams } from 'react-router';
+import { useParams } from 'react-router';
 import { natureDe, SALLES, SOUVENIRS, type Souvenir } from '../../core/index.ts';
 import { Etat } from '../composants/Etat.tsx';
 import { Mention } from '../composants/Mention.tsx';
 import { Trait } from '../composants/Trait.tsx';
 import { useMemoire } from '../memoire.tsx';
 import { useTitre } from '../titre.ts';
+import { LienVue, useRevele } from '../transitions.tsx';
 import { Introuvable } from './Introuvable.tsx';
 
 function Piece({ souvenir }: { souvenir: Souvenir }) {
@@ -12,13 +13,13 @@ function Piece({ souvenir }: { souvenir: Souvenir }) {
   const s = situation(souvenir);
   return (
     <li className={`piece piece--${s?.etat ?? 'inconnu'}`}>
-      <Trait souvenir={souvenir} part={s?.nettete ?? null} />
+      <Trait souvenir={souvenir} part={s?.nettete ?? null} nomTransition={`trait-${souvenir.id}`} />
       <div className="piece__texte">
         <p className="piece__annee">{souvenir.annee}</p>
         <h3 className="piece__titre">
-          <Link to={`/souvenirs/${souvenir.id}`} className="lien-etendu">
+          <LienVue to={`/souvenirs/${souvenir.id}`} className="lien-etendu">
             {souvenir.titre}
-          </Link>
+          </LienVue>
         </h3>
         <p className="releve">
           <Mention souvenir={souvenir} />
@@ -57,6 +58,7 @@ export function PageSalle() {
   const { id } = useParams();
   const salle = SALLES.find((s) => s.id === id);
   useTitre(salle?.nom ?? 'Introuvable');
+  useRevele('.piece', salle?.id);
   if (!salle) return <Introuvable quoi="Cette salle" />;
 
   const souvenirs = SOUVENIRS.filter((s) => s.salle === salle.id).sort((a, b) => a.annee - b.annee);
@@ -66,9 +68,17 @@ export function PageSalle() {
   return (
     <article className="salle">
       <nav className="fil" aria-label="Fil d'Ariane">
-        <Link to="/">Le seuil</Link>
+        <ol className="fil__chemin">
+          <li>
+            <LienVue to="/salles">Les salles</LienVue>
+          </li>
+          <li aria-current="page">{salle.nom}</li>
+        </ol>
+        <LienVue to={`/?salle=${salle.id}`} className="fil__scene">
+          Voir dans la scène
+        </LienVue>
       </nav>
-      <header className="salle__entete">
+      <header className="salle__entete apparition">
         <h1>{salle.nom}</h1>
         <p className="salle__presentation">{salle.presentation}</p>
       </header>
