@@ -1,7 +1,8 @@
 import { expect, test } from 'vitest';
 import { creerMusee, journalEnMemoire, type Musee, SALLES } from '../../core/index.ts';
 import { creerApp } from '../../server/app.ts';
-import brancher, { INSTRUCTIONS, NOM_SERVEUR } from './server.ts';
+import { RAVIVAGE_INCONNU } from './outils.ts';
+import brancher, { INSTRUCTIONS, NOM_SERVEUR, RECHERCHE_VIDE, SOUVENIR_INCONNU } from './server.ts';
 
 function nouveauMusee(): Musee {
   return creerMusee(journalEnMemoire(), { ouvertLe: 0, horloge: () => 10 });
@@ -127,7 +128,8 @@ test('lire_souvenir renvoie la fiche, et une erreur claire pour un identifiant i
   expect(fiche.structuredContent?.souvenir).toMatchObject({ id: 'expresso-espace-2015' });
   const inconnu = await outil('lire_souvenir', { id: 'nulle-part' });
   expect(inconnu.isError).toBe(true);
-  expect(inconnu.content[0]?.text).toContain('nulle-part');
+  // Une phrase fixe : l'entrée reçue n'est pas recopiée.
+  expect(inconnu.content[0]?.text).toBe(SOUVENIR_INCONNU);
 });
 
 test('souvenirs_menaces respecte le nombre demandé et refuse un nombre hors bornes', async () => {
@@ -135,6 +137,32 @@ test('souvenirs_menaces respecte le nombre demandé et refuse un nombre hors bor
   expect(menaces.structuredContent?.souvenirs).toHaveLength(3);
   const tropGrand = await outil('souvenirs_menaces', { nombre: 50 });
   expect(tropGrand.isError).toBe(true);
+  expect(tropGrand.content[0]?.text).toBe('nombre doit être compris entre 1 et 10.');
+});
+
+test('les arguments invalides reçoivent une erreur en français', async () => {
+  const cas: [string, Record<string, unknown>, string][] = [
+    ['souvenirs_menaces', { nombre: '3' }, 'nombre doit être un nombre entier.'],
+    ['chercher_souvenirs', {}, 'Argument manquant : texte.'],
+    ['chercher_souvenirs', { texte: 'x'.repeat(81) }, 'texte doit compter de 1 à 80 caractères.'],
+    [
+      'lire_souvenir',
+      { id: 'Pas Un Id' },
+      'id ne contient que des minuscules sans accent, des chiffres et des tirets.',
+    ],
+    ['lister_salles', { en_trop: 1 }, 'Argument non prévu. Arguments permis : aucun.'],
+  ];
+  for (const [nom, args, message] of cas) {
+    const resultat = await outil(nom, args);
+    expect(resultat.isError, nom).toBe(true);
+    expect(resultat.content[0]?.text).toBe(message);
+  }
+});
+
+test('une recherche faite seulement d’espaces est refusée', async () => {
+  const resultat = await outil('chercher_souvenirs', { texte: '   ' });
+  expect(resultat.isError).toBe(true);
+  expect(resultat.content[0]?.text).toBe(RECHERCHE_VIDE);
 });
 
 test('aucun outil de lecture ne compte de visite', async () => {
@@ -192,6 +220,6 @@ test('raviver_souvenir sur un identifiant inconnu renvoie une erreur claire', as
   const inconnu = await outil('raviver_souvenir', { id: 'nulle-part', confirmer: true }, musee);
   expect(inconnu.isError).toBe(true);
   expect(inconnu.structuredContent).toMatchObject({ resultat: 'inconnu' });
-  expect(inconnu.content[0]?.text).toContain('nulle-part');
+  expect(inconnu.content[0]?.text).toBe(RAVIVAGE_INCONNU);
   expect(musee.visites()).toEqual([]);
 });
