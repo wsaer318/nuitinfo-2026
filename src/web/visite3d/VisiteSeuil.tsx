@@ -17,6 +17,19 @@ import { lancerOnde } from '../composants/onde.ts';
 import { useMemoire } from '../memoire.tsx';
 import { LienNoir } from '../transitions.tsx';
 import { espacerPoints } from './cadrage.ts';
+import {
+  ARRETEE,
+  avancer,
+  demarrer,
+  type EtatGuide,
+  etapesGuidee,
+  pause,
+  quitter,
+  reprendre,
+  restant,
+  suivant,
+  vue,
+} from './guide.ts';
 import { APPUI_INTERROMPU, type NiveauScene } from './niveau.ts';
 // Uniquement des types : three.js reste hors du lot initial.
 import type { RappelsScene, Scene } from './scene.ts';
@@ -50,6 +63,36 @@ const BASCULE = 2027;
 const LARGEUR_DEUX_CADRES = 1100;
 
 const INTERACTIFS = 'a, button, input, select, textarea, summary, [contenteditable="true"]';
+
+/** Le trajet de la visite guidée : salle après salle, de 2006 à 2046 dans chacune. */
+const ETAPES = etapesGuidee(SOUVENIRS, SALLES);
+
+/**
+ * La visite survit au remontage de la Scène : si l'appareil peine, la Scène descend d'un
+ * niveau et se recrée, souvent juste au moment où la visite quitte un souvenir.
+ */
+let guideGarde: { etat: EtatGuide; quittee: number | null } | null = null;
+
+/** Les commandes de la visite guidée : en haut à gauche, sous la barre ou la phrase d'accueil. */
+const STYLE_GUIDE = {
+  position: 'absolute',
+  top: 'calc(var(--haut-scene, 4rem) + 0.5rem)',
+  left: 'max(0.75rem, env(safe-area-inset-left))',
+  zIndex: 4,
+  display: 'flex',
+  flexDirection: 'column',
+  gap: '0.25rem',
+  maxWidth: 'calc(100% - 1.5rem)',
+  padding: '0.35rem',
+  borderRadius: '1.1rem',
+} as const;
+const STYLE_GUIDE_BOUTONS = { display: 'flex', flexWrap: 'wrap', gap: '0.35rem' } as const;
+const STYLE_GUIDE_TEXTE = {
+  margin: 0,
+  padding: '0.15rem 0.5rem 0',
+  fontSize: '0.9375rem',
+  color: 'var(--texte-2)',
+} as const;
 
 function parSalle(salle: string): Souvenir[] {
   return SOUVENIRS.filter((s) => s.salle === salle).sort((a, b) => a.annee - b.annee);
@@ -125,6 +168,10 @@ export function VisiteSeuil({
     souvenirOuvert?.salle ??
     (idSalle && SALLES.some((s) => s.id === idSalle) ? idSalle : SALLE_INITIALE);
   const depuisScene = Boolean((location.state as { scene?: boolean } | null)?.scene);
+  const depuisSceneCourant = useRef(depuisScene);
+  depuisSceneCourant.current = depuisScene;
+  const paramsCourants = useRef(params);
+  paramsCourants.current = params;
 
   const parts = useMemo(() => {
     const resultat: Record<string, number> = {};
@@ -178,9 +225,12 @@ export function VisiteSeuil({
       scene.current?.viser(id);
       if (id === ouvertCourant.current) return;
       if (window.innerWidth < LARGEUR_DEUX_CADRES) setListe(false);
+      // En remplaçant un souvenir ouvert, l'entrée garde son origine : « Retour » ne doit
+      // pas quitter la Scène quand ce souvenir venait d'un lien ou de la visite guidée.
+      const remplace = ouvertCourant.current !== null;
       navigate(adresse(params, 'souvenir', id), {
-        state: { scene: true },
-        replace: ouvertCourant.current !== null,
+        state: { scene: remplace ? depuisSceneCourant.current : true },
+        replace: remplace,
       });
     },
     [navigate, params, onInteraction],
@@ -210,6 +260,75 @@ export function VisiteSeuil({
     },
     [fermer, onInteraction],
   );
+
+  // ---------- La visite guidée ----------
+
+  const [guide, setGuide] = useState<EtatGuide>(() => {
+    // La nouvelle Scène se rend avant que l'ancienne ne se démonte : `quittee` vaut encore null.
+    const garde = guideGarde;
+    const recente = garde && (garde.quittee === null || performance.now() - garde.quittee < 1500);
+    return recente ? garde.etat : ARRETEE;
+  });
+  useEffect(() => {
+    guideGarde = { etat: guide, quittee: null };
+    return () => {
+      guideGarde = { etat: guide, quittee: performance.now() };
+    };
+  }, [guide]);
+  const guideActif = guide.statut === 'en_cours' || guide.statut === 'en_pause';
+  const guideActifCourant = useRef(guideActif);
+  guideActifCourant.current = guideActif;
+  /** Quand la phase courante a commencé à courir : la pause garde le temps déjà passé. */
+  const debutCourse = useRef(0);
+  /** Relancé à la reprise : la Scène revient à l'étape, même si le visiteur s'en est écarté. */
+  const [retour, setRetour] = useState(0);
+
+  // Le trajet avance tout seul, sauf en mouvement réduit : là, seul « Suivant » le fait avancer.
+  useEffect(() => {
+    if (guide.statut !== 'en_cours' || mouvementReduit) return;
+    const depuis = performance.now();
+    debutCourse.current = depuis;
+    const minuterie = window.setTimeout(
+      () => setGuide((g) => avancer(g, ETAPES, performance.now() - depuis)),
+      restant(guide, ETAPES),
+    );
+    return () => window.clearTimeout(minuterie);
+  }, [guide, mouvementReduit]);
+
+  /** Le bouton « Pause », et toute action du visiteur dans la Scène : la visite s'arrête où elle est. */
+  const interrompre = useCallback(() => {
+    if (!guideActifCourant.current) return;
+    setGuide((g) =>
+      g.statut === 'en_cours' && !mouvementReduit
+        ? pause(avancer(g, ETAPES, performance.now() - debutCourse.current))
+        : pause(g),
+    );
+  }, [mouvementReduit]);
+
+  const lancerGuide = () => {
+    onInteraction();
+    setListe(false);
+    scene.current?.recadrer();
+    setGuide(demarrer(ETAPES, mouvementReduit));
+    setRetour((n) => n + 1);
+  };
+
+  // La visite commande l'adresse ; l'adresse commande la Scène, comme pour un clic.
+  const vueGuide = vue(guide, ETAPES);
+  const cleVue = vueGuide ? `${vueGuide.salle}/${vueGuide.souvenir ?? ''}` : '';
+  useEffect(() => {
+    // `retour` relance la synchronisation à la reprise, même si la vue n'a pas changé.
+    if (!cleVue || retour < 0) return;
+    const [salleVoulue = '', souvenirVoulu = ''] = cleVue.split('/');
+    // Sans `state.scene` : « Retour à la salle » reste dans la Scène au lieu de reculer.
+    if (souvenirVoulu) {
+      if (souvenirVoulu !== ouvertCourant.current) {
+        navigate(adresse(paramsCourants.current, 'souvenir', souvenirVoulu), { replace: true });
+      }
+    } else if (ouvertCourant.current || salleVoulue !== salleCourante.current) {
+      navigate(adresse(paramsCourants.current, 'salle', salleVoulue), { replace: true });
+    }
+  }, [cleVue, retour, navigate]);
 
   /** Le cadre du cartel s'illumine, le compteur s'incrémente sous les yeux. */
   const celebrer = useCallback((id: string) => {
@@ -311,7 +430,10 @@ export function VisiteSeuil({
     onPlonge(ouvert !== null);
     if (!prete) return;
     scene.current?.viser(ouvert);
-    if (ouvert) requestAnimationFrame(() => cartel.current?.focus({ preventScroll: true }));
+    // Pendant la visite guidée, le focus reste sur ses commandes : pas de saut à chaque étape.
+    if (ouvert && !guideActifCourant.current) {
+      requestAnimationFrame(() => cartel.current?.focus({ preventScroll: true }));
+    }
   }, [ouvert, prete, onPlonge]);
 
   useEffect(() => {
@@ -332,6 +454,8 @@ export function VisiteSeuil({
       if (cadreRail) {
         document.documentElement.style.setProperty('--rail-h', `${Math.round(cadreRail.height)}px`);
       }
+      // Les commandes de la visite guidée se posent juste sous ce qui est en haut.
+      document.documentElement.style.setProperty('--haut-scene', `${Math.round(dessus)}px`);
       scene.current?.zone(dessus + 8, dessous - 10);
     };
     mesurer();
@@ -365,6 +489,7 @@ export function VisiteSeuil({
   useEffect(() => {
     const surTouche = (e: KeyboardEvent) => {
       if (e.key === 'Escape' && e.type === 'keydown') {
+        if (liste || ouvert) interrompre();
         if (liste) {
           e.preventDefault();
           setListe(false);
@@ -378,12 +503,14 @@ export function VisiteSeuil({
       if ((e.key === 'ArrowLeft' || e.key === 'ArrowRight') && e.type === 'keydown') {
         if (cible?.closest('input, select, textarea, .tiroir, .cartel-scene, .temps')) return;
         e.preventDefault();
+        interrompre();
         decaler(e.key === 'ArrowRight' ? 1 : -1);
         return;
       }
       if (e.key !== ' ' || !ouvert) return;
       if (cible?.closest(INTERACTIFS)) return;
       e.preventDefault();
+      interrompre();
       if (e.type === 'keydown' && !e.repeat) scene.current?.poser(true);
       if (e.type === 'keyup' && (scene.current?.poser(false) ?? -1) >= APPUI_INTERROMPU) {
         rappels.current?.poseInterrompue();
@@ -395,7 +522,7 @@ export function VisiteSeuil({
       window.removeEventListener('keydown', surTouche);
       window.removeEventListener('keyup', surTouche);
     };
-  }, [ouvert, liste, fermer, decaler]);
+  }, [ouvert, liste, fermer, decaler, interrompre]);
 
   // ---------- La ligne du temps : un point par souvenir, et un glissé pour voyager ----------
 
@@ -471,7 +598,11 @@ export function VisiteSeuil({
       <div
         className={`scene${prete ? ' scene--prete' : ''}${ouvert ? ' scene--plonge' : ''}`}
         aria-hidden="true"
-        onPointerDown={onInteraction}
+        onPointerDown={() => {
+          onInteraction();
+          interrompre();
+        }}
+        onWheel={interrompre}
       >
         <div ref={hote} className="scene__hote" />
         <div ref={bulle} className="scene__bulle cadre">
@@ -499,6 +630,8 @@ export function VisiteSeuil({
         ref={rail}
         className={`rail cadre${ouvert ? ' rail--discret' : ''}`}
         aria-label="Salles et temps de la scène"
+        onPointerDownCapture={interrompre}
+        onClickCapture={interrompre}
       >
         <div className="rail__haut">
           <button
@@ -636,7 +769,7 @@ export function VisiteSeuil({
         </div>
       </nav>
 
-      {fragile && !ouvert && !liste && (
+      {fragile && !ouvert && !liste && !guideActif && (
         <button type="button" className="pastille cadre" onClick={() => ouvrir(fragile.id)}>
           <span className="pastille__lueur" aria-hidden="true" />
           <span>
@@ -646,6 +779,74 @@ export function VisiteSeuil({
         </button>
       )}
 
+      {prete && (
+        <section className="cadre" style={STYLE_GUIDE} aria-label="Visite guidée">
+          {guide.statut === 'arretee' ? (
+            <button type="button" className="rail__bouton" onClick={lancerGuide}>
+              <span aria-hidden="true">▶</span> Visite guidée
+            </button>
+          ) : (
+            <>
+              <p style={STYLE_GUIDE_TEXTE} aria-live="polite">
+                {guide.statut === 'finie'
+                  ? 'Visite terminée, de 2006 à 2046.'
+                  : `Visite guidée · ${guide.rang + 1} sur ${ETAPES.length} · ${
+                      SALLES.find((s) => s.id === ETAPES[guide.rang]?.salle)?.nom ?? ''
+                    }${guide.statut === 'en_pause' && !mouvementReduit ? ' · en pause' : ''}`}
+              </p>
+              <div style={STYLE_GUIDE_BOUTONS}>
+                {guide.statut === 'finie' && (
+                  <button type="button" className="rail__bouton" onClick={lancerGuide}>
+                    <span aria-hidden="true">↺</span> Recommencer
+                  </button>
+                )}
+                {guide.statut !== 'finie' && !mouvementReduit && (
+                  <button
+                    type="button"
+                    className="rail__bouton"
+                    onClick={() => {
+                      if (guide.statut === 'en_cours') {
+                        interrompre();
+                        return;
+                      }
+                      setListe(false);
+                      setGuide(reprendre);
+                      setRetour((n) => n + 1);
+                    }}
+                  >
+                    {guide.statut === 'en_cours' ? (
+                      <>
+                        <span aria-hidden="true">❚❚</span> Pause
+                      </>
+                    ) : (
+                      <>
+                        <span aria-hidden="true">▶</span> Reprendre
+                      </>
+                    )}
+                  </button>
+                )}
+                {guide.statut !== 'finie' && (
+                  <button
+                    type="button"
+                    className="rail__bouton"
+                    onClick={() => {
+                      setGuide((g) => suivant(g, ETAPES, mouvementReduit));
+                      setRetour((n) => n + 1);
+                    }}
+                  >
+                    Suivant <span aria-hidden="true">›</span>
+                  </button>
+                )}
+                <button type="button" className="rail__bouton" onClick={() => setGuide(quitter())}>
+                  <span aria-hidden="true">×</span>{' '}
+                  {guide.statut === 'finie' ? 'Fermer' : 'Quitter'}
+                </button>
+              </div>
+            </>
+          )}
+        </section>
+      )}
+
       {liste && (
         <aside
           ref={tiroir}
@@ -653,6 +854,8 @@ export function VisiteSeuil({
           className="tiroir cadre"
           aria-label="Liste des souvenirs"
           onKeyDown={surToucheListe}
+          onPointerDownCapture={interrompre}
+          onClickCapture={interrompre}
         >
           <div className="tiroir__tete">
             <h2 className="tiroir__titre">Les souvenirs</h2>
@@ -712,6 +915,8 @@ export function VisiteSeuil({
           data-eclat={eclat || undefined}
           tabIndex={-1}
           aria-labelledby="cartel-scene-titre"
+          onPointerDownCapture={interrompre}
+          onClickCapture={interrompre}
         >
           {eclat > 0 && <span key={eclat} className="cartel-scene__eclat" aria-hidden="true" />}
           <button
