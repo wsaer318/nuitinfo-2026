@@ -42,6 +42,7 @@ function Page() {
   const [trouvees, setTrouvees] = useState<number[]>(lire);
   const [message, setMessage] = useState('');
   const avancement = progression(trouvees);
+  const [dejaTermineeAuChargement] = useState(avancement.finie);
 
   function libelleDuChoix(id: string, champChoisi: Champ): string {
     const souvenir = SOUVENIRS.find((element) => element.id === id);
@@ -142,7 +143,9 @@ function Page() {
       </form>
 
       <p className="bug-enquete__statut" role="status" aria-live="polite" aria-atomic="true">
-        {avancement.finie ? 'Vous avez tout retrouvé. La mémoire de 2046 vous remercie.' : message}
+        {avancement.finie && dejaTermineeAuChargement
+          ? 'Vous avez tout retrouvé. La mémoire de 2046 vous remercie.'
+          : message}
       </p>
 
       <section className="bug-enquete__trouves" aria-labelledby="titre-trouves">
