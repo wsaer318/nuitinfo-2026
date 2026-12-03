@@ -2732,6 +2732,81 @@ html:not(.polices-pretes) .seuil__titre .logo circle {
   font-family: var(--mono);
 }
 
+/* ---------- Les défis ---------- */
+
+.defis {
+  max-width: 60rem;
+  margin: var(--marge) auto;
+}
+
+.defis__intro {
+  max-width: 42rem;
+  color: var(--texte-2);
+}
+
+.defis__liste {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 24rem), 1fr));
+  gap: 1.25rem;
+  margin: 2rem 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.defi {
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+  padding: 1.5rem;
+}
+
+.defi > * {
+  margin: 0;
+}
+
+.defi__nom {
+  font-size: 1.5rem;
+}
+
+.defi__porteur {
+  font-size: 0.875rem;
+  color: var(--texte-2);
+}
+
+.defi__acces {
+  margin-top: auto;
+  padding-top: 0.6rem;
+  border-top: 1px solid var(--filet);
+}
+
+.defi__acces > * {
+  margin: 0.4rem 0 0;
+}
+
+.defi__lien {
+  display: inline-flex;
+  align-items: center;
+  min-height: 2.75rem;
+  font-weight: 600;
+}
+
+.defi__consigne,
+.defi__precision {
+  font-size: 0.875rem;
+  color: var(--texte-2);
+}
+
+/* La commande se copie d'un bloc : un triple clic la sélectionne entière. */
+.defi__commande {
+  padding: 0.6rem 0.8rem;
+  overflow-x: auto;
+  font-family: var(--mono);
+  font-size: 0.875rem;
+  border: 1px solid var(--filet);
+  border-radius: 0.4rem;
+  user-select: all;
+}
+
 /* ---------- La visite guidée en pages : un souvenir à la fois ---------- */
 
 .guidee__entete {
