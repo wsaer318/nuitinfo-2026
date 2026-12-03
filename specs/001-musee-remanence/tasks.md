@@ -101,7 +101,7 @@ son test. L'interface se vérifie dans le navigateur avec `quickstart.md`.
 
 ## Phase 7: User Story 5 - Exposition éphémère et registre (P5)
 
-- [ ] T038 [P] [US5] Écrire la page de l'exposition éphémère dans `src/web/pages/Ephemere.tsx` et sa route
+- [x] T038 [P] [US5] Écrire la page de l'exposition éphémère dans `src/web/pages/Ephemere.tsx` et sa route
 - [x] T039 [P] [US5] Écrire la page du registre (visites par souvenir, total égal au compteur) dans `src/web/pages/Registre.tsx` et sa route
 
 ## Phase 8: User Story 4 - Visite guidée (P4)

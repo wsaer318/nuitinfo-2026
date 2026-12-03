@@ -49,6 +49,9 @@ function Pied() {
             <LienVue to="/salles">Toutes les salles</LienVue>
           </li>
           <li>
+            <LienVue to="/ephemere">Exposition éphémère</LienVue>
+          </li>
+          <li>
             <LienVue to="/guidee">Visite guidée</LienVue>
           </li>
           {SALLES.map((salle) => (
