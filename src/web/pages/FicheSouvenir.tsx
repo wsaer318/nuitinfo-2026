@@ -138,6 +138,9 @@ export function FicheSouvenir() {
               )}
             </p>
           )}
+          <p className="memoire-souvenir__registre">
+            <LienVue to={`/registre?souvenir=${souvenir.id}`}>Voir les visites comptées</LienVue>
+          </p>
           <BoutonRaviver souvenir={souvenir} />
         </section>
       </div>

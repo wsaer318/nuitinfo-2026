@@ -50,6 +50,9 @@ function Pied() {
               <LienVue to={`/salles/${salle.id}`}>{salle.nom}</LienVue>
             </li>
           ))}
+          <li>
+            <LienVue to="/registre">Registre</LienVue>
+          </li>
         </ul>
       </nav>
       <p className="pied__mention">
