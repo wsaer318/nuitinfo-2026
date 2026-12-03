@@ -630,7 +630,7 @@ export const SOUVENIRS: readonly Souvenir[] = [
     lieu: 'Zones terrestres et marines',
     qui: 'Parties à la Convention sur la diversité biologique',
     cartel:
-      'Je me souviens du jour où presque la moitié de la planète s’est retrouvé sous protection. Sur la carte du village, la nouvelle zone protégée rejoignait celle d’à côté par un bras de rivière. Une habitante a enfin pu signaler les obstacles au passage des animaux sur les deux berges.',
+      'Je me souviens du jour où presque la moitié de la planète s’est retrouvée sous protection. Sur la carte du village, la nouvelle zone protégée rejoignait celle d’à côté par un bras de rivière. Une habitante a enfin pu signaler les obstacles au passage des animaux sur les deux berges.',
     ancre: releve(
       'Convention sur la diversité biologique, « Kunming-Montreal Global Biodiversity Framework Targets », cible 3',
       'https://www.cbd.int/gbf/targets',

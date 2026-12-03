@@ -52,26 +52,37 @@ function Page() {
     e.preventDefault();
     const incoherence = verifier(souvenirId, champ);
     const debut = libelleDuChoix(souvenirId, champ);
+    let texte = `${debut} : ce n'est pas ce détail-là.`;
 
     if (!incoherence) {
-      setMessage(`${debut} : ce n'est pas ce détail-là.`);
+      setMessage('');
+      requestAnimationFrame(() => setMessage(texte));
       return;
     }
 
     if (trouvees.includes(incoherence.numero)) {
-      setMessage(`${debut} : vous l'aviez déjà repéré.`);
+      texte = `${debut} : vous l'aviez déjà repéré.`;
+      setMessage('');
+      requestAnimationFrame(() => setMessage(texte));
       return;
     }
 
     const nouvelles = [...trouvees, incoherence.numero];
     setTrouvees(nouvelles);
     enregistrer(nouvelles);
-    setMessage(`${debut} : bien vu. ${incoherence.explication}`);
+    const nouvelleProgression = progression(nouvelles);
+    texte = nouvelleProgression.finie
+      ? `${debut} : bien vu. ${incoherence.explication} Vous avez tout retrouvé. La mémoire de 2046 vous remercie.`
+      : `${debut} : bien vu. ${incoherence.explication}`;
+    setMessage('');
+    requestAnimationFrame(() => setMessage(texte));
   }
 
   function donnerIndice() {
     const indice = prochainIndice(trouvees);
-    setMessage(indice ? `Indice : ${indice}` : 'Vous avez déjà retrouvé tous les détails.');
+    const texte = indice ? `Indice : ${indice}` : 'Vous avez déjà retrouvé tous les détails.';
+    setMessage('');
+    requestAnimationFrame(() => setMessage(texte));
   }
 
   const trouveesDansOrdre = INCOHERENCES.filter((incoherence) =>
@@ -91,7 +102,7 @@ function Page() {
       </header>
 
       <p className="bug-enquete__progression" aria-live="polite">
-        {avancement.trouvees} {avancement.trouvees === 1 ? 'détail trouvé' : 'détails trouvés'} sur{' '}
+        {avancement.trouvees} {avancement.trouvees <= 1 ? 'détail trouvé' : 'détails trouvés'} sur{' '}
         {avancement.total}
       </p>
 
