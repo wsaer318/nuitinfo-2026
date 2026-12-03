@@ -43,9 +43,23 @@ test('une salle inconnue ne donne pas d’écran', () => {
   expect(salle(musee, 'inconnue', base)).toBeNull();
 });
 
+/** Un lien ou une commande ne se coupe pas : seules ces lignes peuvent dépasser 80 colonnes. */
+function insecable(ligne: string): boolean {
+  const debut = sansCouleur(ligne).trimStart();
+  return debut.startsWith('http') || debut.startsWith('curl ');
+}
+
 test('les écrans des salles tiennent en 80 colonnes', () => {
   expect(lignesTrop(salles(musee, base))).toEqual([]);
   for (const s of musee.salles) expect(lignesTrop(salle(musee, s.id, base) ?? '')).toEqual([]);
+});
+
+test('avec une longue adresse, seules les commandes dépassent 80 colonnes', () => {
+  const longue = 'https://une-adresse-de-site-vraiment-tres-longue.example.org';
+  const ecrans = [salles(musee, longue), ...musee.salles.map((s) => salle(musee, s.id, longue))];
+  for (const ecran of ecrans) {
+    expect(lignesTrop(ecran ?? '').filter((l) => !insecable(l))).toEqual([]);
+  }
 });
 
 test("l'écran d'une archive porte son titre, sa source et son trait", () => {
@@ -60,12 +74,6 @@ test("l'écran d'un souvenir rapporté n'a pas d'archive", () => {
   expect(texte).toContain('Rapporté :');
   expect(texte).not.toContain('Archive :');
 });
-
-/** Un lien ou une commande ne se coupe pas : seules ces lignes peuvent dépasser 80 colonnes. */
-function insecable(ligne: string): boolean {
-  const debut = sansCouleur(ligne).trimStart();
-  return debut.startsWith('http') || debut.startsWith('curl ');
-}
 
 test("chaque ligne d'un souvenir tient en 80 colonnes, sauf un lien ou une commande", () => {
   for (const s of musee.souvenirs) {

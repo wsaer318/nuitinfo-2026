@@ -99,7 +99,9 @@ export function salles(musee: Musee, base: string): string {
     '',
     ...blocs,
     regle(),
-    `  Retour : curl -sL ${base}/`,
+    // Une commande ne se coupe pas : elle est seule sur sa ligne, sous sa phrase.
+    '  Retour :',
+    `    curl -sL ${base}/`,
     '',
   ]);
 }
@@ -134,8 +136,12 @@ export function salle(musee: Musee, id: string, base: string): string | null {
     ...lignes,
     '',
     regle(),
-    `  Ouvrir un souvenir : curl -sL ${base}/souvenirs/IDENTIFIANT`,
-    `  Retour : curl -sL ${base}/salles`,
+    // Une commande ne se coupe pas : chacune est seule sur sa ligne, sous sa phrase.
+    '  Ouvrir un souvenir :',
+    `    curl -sL ${base}/souvenirs/IDENTIFIANT`,
+    '',
+    '  Retour :',
+    `    curl -sL ${base}/salles`,
     '',
   ]);
 }
