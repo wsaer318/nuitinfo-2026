@@ -26,7 +26,7 @@ description: Détecte et corrige les structures de code qui surconsomment (proce
 ## La méthode
 
 1. **Cibler** : identifier le fichier ou le dossier demandé. Sans cible précise, analyser `src/`.
-2. **Mesurer avant** : lancer `node scripts/mesurer.mjs` et conserver intégralement la sortie.
+2. **Mesurer avant** : lancer `node specs/006-greenskill/greenskill-analyser/scripts/mesurer.mjs` depuis la racine du projet et conserver intégralement la sortie.
 3. **Détecter** : rechercher chaque motif décrit dans `references/motifs.md` dans la cible.
 4. **Classer** : noter chaque constat par coût estimé — fort, moyen ou faible — et par risque de correction.
 5. **Corriger** : traiter un motif à la fois. Relancer les tests après chaque correction. Revenir en arrière si un test échoue.
