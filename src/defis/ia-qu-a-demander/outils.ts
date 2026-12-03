@@ -84,13 +84,16 @@ export function listerSalles(musee: Musee): SalleResumee[] {
 
 /**
  * Cherche chaque mot de `texte` dans le titre, le cartel, le lieu, les
- * personnes et la description du trait. Tous les mots doivent s'y trouver.
+ * personnes et la description du trait. Tous les mots doivent s'y trouver ;
+ * un texte sans aucun mot ne trouve rien.
  */
 export function chercherSouvenirs(
   musee: Musee,
   demande: { texte: string; salle?: IdSalle; etat?: EtatSouvenir },
 ): SouvenirTrouve[] {
   const mots = normaliser(demande.texte).split(/\s+/).filter(Boolean);
+  // Sans aucun mot, tout correspondrait : une recherche vide ne trouve rien.
+  if (mots.length === 0) return [];
   return musee.souvenirs
     .filter((souvenir) => demande.salle === undefined || souvenir.salle === demande.salle)
     .filter((souvenir) => {

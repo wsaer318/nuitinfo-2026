@@ -89,3 +89,8 @@ test('souvenirs_menaces suit le classement du musée', () => {
   expect(menaces).toHaveLength(3);
   expect(m.visites()).toEqual([]);
 });
+
+test('chercher_souvenirs ne trouve rien pour un texte sans aucun mot', () => {
+  expect(chercherSouvenirs(musee(), { texte: '   ' })).toEqual([]);
+  expect(chercherSouvenirs(musee(), { texte: '\t \u00a0\n' })).toEqual([]);
+});
