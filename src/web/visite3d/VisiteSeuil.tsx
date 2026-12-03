@@ -27,6 +27,7 @@ import {
   quitter,
   reprendre,
   restant,
+  retenir,
   suivant,
   vue,
 } from './guide.ts';
@@ -68,10 +69,16 @@ const INTERACTIFS = 'a, button, input, select, textarea, summary, [contenteditab
 const ETAPES = etapesGuidee(SOUVENIRS, SALLES);
 
 /**
- * La visite survit au remontage de la Scène : si l'appareil peine, la Scène descend d'un
- * niveau et se recrée, souvent juste au moment où la visite quitte un souvenir.
+ * La visite survit au changement de niveau de rendu : si l'appareil peine, ou si le
+ * visiteur change de rendu dans les réglages, la Scène se recrée avec un autre niveau.
+ * Revenir sur la Scène au même niveau, lui, repart d'une visite arrêtée.
  */
-let guideGarde: { etat: EtatGuide; quittee: number | null } | null = null;
+let guideGarde: {
+  etat: EtatGuide;
+  niveau: NiveauScene;
+  reduit: boolean;
+  quittee: number | null;
+} | null = null;
 
 /** Les commandes de la visite guidée : en haut à gauche, sous la barre ou la phrase d'accueil. */
 const STYLE_GUIDE = {
@@ -266,15 +273,17 @@ export function VisiteSeuil({
   const [guide, setGuide] = useState<EtatGuide>(() => {
     // La nouvelle Scène se rend avant que l'ancienne ne se démonte : `quittee` vaut encore null.
     const garde = guideGarde;
-    const recente = garde && (garde.quittee === null || performance.now() - garde.quittee < 1500);
-    return recente ? garde.etat : ARRETEE;
+    if (!garde) return ARRETEE;
+    const autreRendu = garde.niveau !== niveau || garde.reduit !== mouvementReduit;
+    const recente = garde.quittee === null || performance.now() - garde.quittee < 1500;
+    return autreRendu && recente ? garde.etat : ARRETEE;
   });
   useEffect(() => {
-    guideGarde = { etat: guide, quittee: null };
+    guideGarde = { etat: guide, niveau, reduit: mouvementReduit, quittee: null };
     return () => {
-      guideGarde = { etat: guide, quittee: performance.now() };
+      guideGarde = { etat: guide, niveau, reduit: mouvementReduit, quittee: performance.now() };
     };
-  }, [guide]);
+  }, [guide, niveau, mouvementReduit]);
   const guideActif = guide.statut === 'en_cours' || guide.statut === 'en_pause';
   const guideActifCourant = useRef(guideActif);
   guideActifCourant.current = guideActif;
@@ -282,8 +291,13 @@ export function VisiteSeuil({
   const debutCourse = useRef(0);
   /** Relancé à la reprise : la Scène revient à l'étape, même si le visiteur s'en est écarté. */
   const [retour, setRetour] = useState(0);
+  const guideCourant = useRef(guide);
+  guideCourant.current = guide;
+  /** La pause vient de l'onglet caché, pas du visiteur : elle se lève toute seule au retour. */
+  const pauseAuto = useRef(false);
 
   // Le trajet avance tout seul, sauf en mouvement réduit : là, seul « Suivant » le fait avancer.
+  // `avancer` ne franchit qu'une phase : une minuterie retardée ne fait sauter aucun cartel.
   useEffect(() => {
     if (guide.statut !== 'en_cours' || mouvementReduit) return;
     const depuis = performance.now();
@@ -295,23 +309,88 @@ export function VisiteSeuil({
     return () => window.clearTimeout(minuterie);
   }, [guide, mouvementReduit]);
 
-  /** Le bouton « Pause », et toute action du visiteur dans la Scène : la visite s'arrête où elle est. */
-  const interrompre = useCallback(() => {
+  /** Met la visite en pause sur le souvenir en cours, et la caméra s'arrête où elle est. */
+  const pauser = useCallback(() => {
     if (!guideActifCourant.current) return;
+    scene.current?.figer(true);
     setGuide((g) =>
       g.statut === 'en_cours' && !mouvementReduit
-        ? pause(avancer(g, ETAPES, performance.now() - debutCourse.current))
+        ? pause(retenir(g, ETAPES, performance.now() - debutCourse.current))
         : pause(g),
     );
   }, [mouvementReduit]);
 
+  /** Le bouton « Pause », et toute action du visiteur dans la Scène. */
+  const interrompre = useCallback(() => {
+    pauseAuto.current = false;
+    pauser();
+  }, [pauser]);
+
+  // Onglet caché : la visite attend sur le souvenir en cours, et repart au retour.
+  useEffect(() => {
+    const surVisibilite = () => {
+      if (document.visibilityState === 'hidden') {
+        if (guideCourant.current.statut !== 'en_cours') return;
+        pauseAuto.current = true;
+        pauser();
+      } else if (pauseAuto.current) {
+        pauseAuto.current = false;
+        scene.current?.figer(false);
+        setGuide(reprendre);
+      }
+    };
+    document.addEventListener('visibilitychange', surVisibilite);
+    return () => document.removeEventListener('visibilitychange', surVisibilite);
+  }, [pauser]);
   const lancerGuide = () => {
     onInteraction();
     setListe(false);
+    scene.current?.figer(false);
     scene.current?.recadrer();
     setGuide(demarrer(ETAPES, mouvementReduit));
     setRetour((n) => n + 1);
   };
+
+  const reprendreGuide = () => {
+    pauseAuto.current = false;
+    setListe(false);
+    scene.current?.figer(false);
+    setGuide(reprendre);
+    setRetour((n) => n + 1);
+  };
+
+  const suivantGuide = () => {
+    scene.current?.figer(false);
+    setGuide((g) => suivant(g, ETAPES, mouvementReduit));
+    setRetour((n) => n + 1);
+  };
+
+  const quitterGuide = () => {
+    pauseAuto.current = false;
+    scene.current?.figer(false);
+    setGuide(quitter());
+  };
+
+  const etapeGuide = ETAPES[guide.rang];
+  let annonceGuide = '';
+  if (guide.statut === 'finie') annonceGuide = 'Visite terminée.';
+  else if (guideActif && etapeGuide) {
+    const nomSalle = SALLES.find((s) => s.id === etapeGuide.salle)?.nom ?? '';
+    annonceGuide = `Étape ${guide.rang + 1} sur ${ETAPES.length} : ${etapeGuide.titre}, ${etapeGuide.annee}. Salle ${nomSalle}.${
+      guide.statut === 'en_pause' && !mouvementReduit ? ' En pause.' : ''
+    }`;
+  }
+
+  // Quand le bouton qui avait le focus disparaît (lancement, fin, sortie), le focus passe à
+  // la première commande encore là, au lieu de retomber sur la page.
+  const panneauGuide = useRef<HTMLElement>(null);
+  const focusDansGuide = useRef(false);
+  useEffect(() => {
+    const panneau = panneauGuide.current;
+    if (!panneau || !focusDansGuide.current || !guide.statut) return;
+    if (panneau.contains(document.activeElement)) return;
+    panneau.querySelector('button')?.focus();
+  }, [guide.statut]);
 
   // La visite commande l'adresse ; l'adresse commande la Scène, comme pour un clic.
   const vueGuide = vue(guide, ETAPES);
@@ -780,14 +859,31 @@ export function VisiteSeuil({
       )}
 
       {prete && (
-        <section className="cadre" style={STYLE_GUIDE} aria-label="Visite guidée">
+        <section
+          ref={panneauGuide}
+          className="cadre"
+          style={STYLE_GUIDE}
+          aria-label="Visite guidée"
+          onFocus={() => {
+            focusDansGuide.current = true;
+          }}
+          onBlur={(e) => {
+            if (!e.currentTarget.contains(e.relatedTarget as Node | null)) {
+              focusDansGuide.current = false;
+            }
+          }}
+        >
+          {/* Toujours présente, pour que chaque étape soit annoncée : titre et année compris. */}
+          <p className="visuellement-cache" aria-live="polite">
+            {annonceGuide}
+          </p>
           {guide.statut === 'arretee' ? (
             <button type="button" className="rail__bouton" onClick={lancerGuide}>
               <span aria-hidden="true">▶</span> Visite guidée
             </button>
           ) : (
             <>
-              <p style={STYLE_GUIDE_TEXTE} aria-live="polite">
+              <p style={STYLE_GUIDE_TEXTE}>
                 {guide.statut === 'finie'
                   ? 'Visite terminée, de 2006 à 2046.'
                   : `Visite guidée · ${guide.rang + 1} sur ${ETAPES.length} · ${
@@ -804,15 +900,7 @@ export function VisiteSeuil({
                   <button
                     type="button"
                     className="rail__bouton"
-                    onClick={() => {
-                      if (guide.statut === 'en_cours') {
-                        interrompre();
-                        return;
-                      }
-                      setListe(false);
-                      setGuide(reprendre);
-                      setRetour((n) => n + 1);
-                    }}
+                    onClick={guide.statut === 'en_cours' ? interrompre : reprendreGuide}
                   >
                     {guide.statut === 'en_cours' ? (
                       <>
@@ -826,18 +914,11 @@ export function VisiteSeuil({
                   </button>
                 )}
                 {guide.statut !== 'finie' && (
-                  <button
-                    type="button"
-                    className="rail__bouton"
-                    onClick={() => {
-                      setGuide((g) => suivant(g, ETAPES, mouvementReduit));
-                      setRetour((n) => n + 1);
-                    }}
-                  >
+                  <button type="button" className="rail__bouton" onClick={suivantGuide}>
                     Suivant <span aria-hidden="true">›</span>
                   </button>
                 )}
-                <button type="button" className="rail__bouton" onClick={() => setGuide(quitter())}>
+                <button type="button" className="rail__bouton" onClick={quitterGuide}>
                   <span aria-hidden="true">×</span>{' '}
                   {guide.statut === 'finie' ? 'Fermer' : 'Quitter'}
                 </button>

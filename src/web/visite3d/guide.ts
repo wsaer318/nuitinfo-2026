@@ -1,14 +1,13 @@
 import type { Salle, Souvenir } from '../../core/index.ts';
 
 /**
- * La visite guidée : un trajet de 2006 à 2046, salle après salle. Rien de three.js
- * ni de React ici : ce module dit où en est la visite et ce qu'il faut montrer ; la
- * Scène et la page en pages s'y conforment.
+ * La visite guidée : un trajet de 2006 à 2046, dans l'ordre du temps, toutes salles
+ * confondues. Rien de three.js ni de React ici : ce module dit où en est la visite et
+ * ce qu'il faut montrer ; la Scène et la page en pages s'y conforment.
  *
  * Le musée est une rotonde : six galeries en étoile autour d'un hall, chacune de
- * 2006 (près du hall) à 2046 (au bout). Le trajet parcourt une galerie du début à
- * la fin, d'un souvenir au suivant, puis revient au hall et tourne vers la galerie
- * suivante. Trois phases :
+ * 2006 (près du hall) à 2046 (au bout). Quand le souvenir suivant est dans une autre
+ * galerie, le trajet revient au hall et la rotonde tourne vers elle. Trois phases :
  * - `hall` : la vue d'ensemble d'une salle, le temps que la rotonde tourne vers elle ;
  * - `approche` : un souvenir de près, le temps de lire son cartel ;
  * - `retour` : après le dernier souvenir, on recule avant que la visite s'arrête.
@@ -54,17 +53,21 @@ const LECTURE_PAR_SIGNE = 45;
 export const ARRETEE: EtatGuide = { statut: 'arretee', rang: 0, phase: 'hall', ecoule: 0 };
 
 /**
- * L'ordre du trajet : les salles dans l'ordre du musée, et dans chaque salle les
- * souvenirs de 2006 à 2046. Une salle vide est sautée.
+ * L'ordre du trajet : les souvenirs par année, toutes salles confondues, de 2006 à 2046.
+ * À année égale, la salle qui vient la première dans le musée, puis l'identifiant :
+ * l'ordre ne change pas d'une visite à l'autre. Un souvenir hors des salles est écarté.
  */
 export function etapesGuidee(souvenirs: readonly Souvenir[], salles: readonly Salle[]): Etape[] {
-  return salles.flatMap((salle) =>
-    souvenirs
-      .filter((s) => s.salle === salle.id)
-      // Le même ordre que la disposition des traits dans la galerie.
-      .sort((a, b) => a.annee - b.annee || a.id.localeCompare(b.id))
-      .map((s) => ({ id: s.id, salle: s.salle, annee: s.annee, titre: s.titre, cartel: s.cartel })),
-  );
+  const rangs = new Map(salles.map((salle, rang) => [salle.id, rang]));
+  return souvenirs
+    .filter((s) => rangs.has(s.salle))
+    .sort(
+      (a, b) =>
+        a.annee - b.annee ||
+        (rangs.get(a.salle) ?? 0) - (rangs.get(b.salle) ?? 0) ||
+        a.id.localeCompare(b.id),
+    )
+    .map((s) => ({ id: s.id, salle: s.salle, annee: s.annee, titre: s.titre, cartel: s.cartel }));
 }
 
 /** Le temps passé devant un souvenir. */
@@ -137,24 +140,27 @@ export function suivant(etat: EtatGuide, etapes: readonly Etape[], sansTransit =
   return { ...etat, rang, phase: premierePhase(etapes, rang, sansTransit), ecoule: 0 };
 }
 
-/** Le trajet avance de `ms` millisecondes, en enchaînant les phases s'il le faut. */
+/**
+ * Le trajet avance de `ms` millisecondes, sans jamais franchir plus d'une phase : après
+ * un long silence (onglet en arrière-plan, appareil en veille), on passe à la phase
+ * suivante, qui commence au début. Aucun cartel n'est sauté sans avoir été montré.
+ */
 export function avancer(etat: EtatGuide, etapes: readonly Etape[], ms: number): EtatGuide {
   if (etat.statut !== 'en_cours' || !(ms > 0)) return etat;
-  let courant = { ...etat, ecoule: etat.ecoule + ms };
-  for (let garde = 0; garde < 3 * etapes.length + 3; garde++) {
-    const duree = dureePhase(etapes, courant.rang, courant.phase);
-    if (courant.ecoule < duree) return courant;
-    const reste = courant.ecoule - duree;
-    if (courant.phase === 'hall') courant = { ...courant, phase: 'approche', ecoule: reste };
-    else if (courant.phase === 'retour') return { ...courant, statut: 'finie', ecoule: 0 };
-    else if (courant.rang + 1 >= etapes.length) {
-      courant = { ...courant, phase: 'retour', ecoule: reste };
-    } else {
-      const rang = courant.rang + 1;
-      courant = { ...courant, rang, phase: premierePhase(etapes, rang, false), ecoule: reste };
-    }
-  }
-  return courant;
+  const ecoule = etat.ecoule + ms;
+  if (ecoule < dureePhase(etapes, etat.rang, etat.phase)) return { ...etat, ecoule };
+  if (etat.phase === 'hall') return { ...etat, phase: 'approche', ecoule: 0 };
+  if (etat.phase === 'retour') return { ...etat, statut: 'finie', ecoule: 0 };
+  if (etat.rang + 1 >= etapes.length) return { ...etat, phase: 'retour', ecoule: 0 };
+  const rang = etat.rang + 1;
+  return { ...etat, rang, phase: premierePhase(etapes, rang, false), ecoule: 0 };
+}
+
+/** Le temps passé dans la phase, sans la terminer : une pause garde le souvenir en cours. */
+export function retenir(etat: EtatGuide, etapes: readonly Etape[], ms: number): EtatGuide {
+  if (etat.statut !== 'en_cours' || !(ms > 0)) return etat;
+  const duree = dureePhase(etapes, etat.rang, etat.phase);
+  return { ...etat, ecoule: Math.min(etat.ecoule + ms, Math.max(0, duree - 1)) };
 }
 
 /** Le temps qu'il reste avant la prochaine phase, en millisecondes. */

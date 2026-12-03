@@ -17,6 +17,7 @@ import {
   quitter,
   reprendre,
   restant,
+  retenir,
   suivant,
   vue,
 } from './guide.ts';
@@ -35,18 +36,23 @@ test('le trajet passe par tous les souvenirs, une fois chacun', () => {
   expect(new Set(ETAPES.map((e) => e.id)).size).toBe(SOUVENIRS.length);
 });
 
-test('salle après salle, dans l’ordre du musée, et de 2006 à 2046 dans chaque salle', () => {
-  const ordreSalles = [...new Set(ETAPES.map((e) => e.salle))];
-  expect(ordreSalles).toEqual(
-    SALLES.filter((s) => SOUVENIRS.some((x) => x.salle === s.id)).map((s) => s.id),
-  );
+test('par année, toutes salles confondues : jamais de retour dans le passé', () => {
   for (let i = 1; i < ETAPES.length; i++) {
-    const avant = ETAPES[i - 1];
-    const apres = ETAPES[i];
-    if (avant && apres && avant.salle === apres.salle) {
-      expect(apres.annee).toBeGreaterThanOrEqual(avant.annee);
-    }
+    expect(ETAPES[i]?.annee).toBeGreaterThanOrEqual(ETAPES[i - 1]?.annee ?? 0);
   }
+  expect(ETAPES[0]?.annee).toBe(Math.min(...SOUVENIRS.map((s) => s.annee)));
+  expect(ETAPES.at(-1)?.annee).toBe(Math.max(...SOUVENIRS.map((s) => s.annee)));
+});
+
+test('à année égale, la salle qui vient la première dans le musée', () => {
+  const [premiere, seconde] = SALLES;
+  if (!premiere || !seconde) return;
+  const deux = [
+    { ...(SOUVENIRS[0] as (typeof SOUVENIRS)[number]), id: 'z', salle: seconde.id, annee: 2020 },
+    { ...(SOUVENIRS[0] as (typeof SOUVENIRS)[number]), id: 'y', salle: premiere.id, annee: 2020 },
+    { ...(SOUVENIRS[0] as (typeof SOUVENIRS)[number]), id: 'x', salle: seconde.id, annee: 2010 },
+  ];
+  expect(etapesGuidee(deux, SALLES).map((e) => e.id)).toEqual(['x', 'y', 'z']);
 });
 
 test('la lecture dure plus longtemps pour un long cartel, entre deux bornes', () => {
@@ -88,14 +94,39 @@ test('le trajet va de 2006 à 2046 et s’arrête', () => {
 
 test('avancer enchaîne les phases : hall, approche, approche suivante, hall de la salle suivante', () => {
   const lecture = dureeLecture(PETIT[0] as Etape);
-  let etat = avancer(demarrer(PETIT), PETIT, DUREE_HALL + 10);
-  expect(etat).toMatchObject({ rang: 0, phase: 'approche', ecoule: 10 });
+  let etat = avancer(demarrer(PETIT), PETIT, DUREE_HALL - 10);
+  expect(etat).toMatchObject({ rang: 0, phase: 'hall', ecoule: DUREE_HALL - 10 });
+  etat = avancer(etat, PETIT, 10);
+  expect(etat).toMatchObject({ rang: 0, phase: 'approche', ecoule: 0 });
   etat = avancer(etat, PETIT, lecture);
-  expect(etat).toMatchObject({ rang: 1, phase: 'approche', ecoule: 10 });
+  expect(etat).toMatchObject({ rang: 1, phase: 'approche', ecoule: 0 });
   etat = avancer(etat, PETIT, lecture);
   expect(etat).toMatchObject({ rang: 2, phase: 'hall' });
-  etat = avancer(etat, PETIT, DUREE_HALL + lecture + DUREE_RETOUR);
+  etat = avancer(avancer(etat, PETIT, DUREE_HALL), PETIT, lecture);
+  expect(etat).toMatchObject({ rang: 2, phase: 'retour' });
+  etat = avancer(etat, PETIT, DUREE_RETOUR);
   expect(etat.statut).toBe('finie');
+});
+
+test('après un long silence (arrière-plan), une seule phase passe : aucun cartel sauté', () => {
+  const approche = { ...demarrer(PETIT), phase: 'approche' as const };
+  expect(avancer(approche, PETIT, 10 * 60_000)).toMatchObject({
+    rang: 1,
+    phase: 'approche',
+    ecoule: 0,
+  });
+});
+
+test('retenir garde le temps passé sans quitter le souvenir en cours', () => {
+  const approche = { ...demarrer(PETIT), phase: 'approche' as const };
+  const lecture = dureeLecture(PETIT[0] as Etape);
+  expect(retenir(approche, PETIT, 1000)).toMatchObject({ rang: 0, ecoule: 1000 });
+  expect(retenir(approche, PETIT, 10 * 60_000)).toMatchObject({
+    rang: 0,
+    phase: 'approche',
+    ecoule: lecture - 1,
+  });
+  expect(retenir(pause(approche), PETIT, 1000)).toEqual(pause(approche));
 });
 
 test('la vue : la salle en entier au hall et au retour, le souvenir à l’approche', () => {
