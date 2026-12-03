@@ -36,7 +36,7 @@ Ne valide jamais directement sur `main`. Ce qui reste sur `dev` à 08h01 n'est p
 | `src/web/` | Interface React |
 | `src/defis/<nom>/` | Tout le code d'un défi : `web.tsx`, `server.ts`, et ses fichiers |
 | `specs/<n>-<nom>/` | Spécification, plan, tâches et `rendu.md` (Spec Kit) |
-| `docs/` | `SUJET.md` et `DEFIS.md` |
+| `docs/` | `SUJET.md`, `UNIVERS.md` et `DEFIS.md` |
 | `data/` | Jeux de données du sujet |
 | `public/` | Ressources servies par le site, inscrites dans `public/SOURCES.md` |
 

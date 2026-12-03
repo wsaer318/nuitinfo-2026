@@ -4,15 +4,49 @@ Cinq défis au maximum, à choisir **avant 21h30** le jeudi 3 décembre.
 
 ## Défis retenus
 
-| Défi | Responsable | Spécification | État | Rendu déposé |
-|---|---|---|---|---|
-| | | | | |
-| | | | | |
-| | | | | |
-| | | | | |
-| | | | | |
+Décidé le 3 décembre à 18h10 : les rangs 1 à 5 du vivier. **À inscrire sur le site officiel avant
+21h30.**
 
-États possibles : à spécifier, en cours, à vérifier, terminé, abandonné.
+| Défi | Porteur | Nature | Spécification | État | Rendu déposé |
+|---|---|---|---|---|---|
+| curl-moi ça | Othila Academy | Changement transversal (réponse de `/`) | | à spécifier | |
+| IA qu'à demander | Cyberg | Module autonome (serveur) | | à spécifier | |
+| Data Detective | BGH Experts & Conseils | Module autonome ; le comptage des visites est dans le cœur | | à spécifier | |
+| Bug dans la matrice | CESI Saint-Nazaire | Changement transversal (contenu des souvenirs) | | à spécifier | |
+| GreenSkill | Salvia Développement | Livrable externe | | à spécifier | |
+
+États possibles : à spécifier, en cours, à vérifier, terminé, abandonné. La colonne Responsable
+s'ajoute quand l'équipe se répartit les défis.
+
+Premier remplaçant si l'un des cinq tombe avant 21h30 : Ctrl+Alt+Lab.
+
+## Vivier examiné
+
+Proposé le 3 décembre à 18h. L'ordre est celui de la recommandation : les premiers s'intègrent
+quelle que soit la forme finale du musée, parce qu'ils lisent le cœur ou qu'ils sont indépendants
+de l'affichage. « Équipes » : inscrits relevés à 17h10.
+
+| Rang | Défi | Porteur | Lot | Équipes | Dans Rémanence | Coût | Ce qu'il exige de particulier |
+|---|---|---|---|---|---|---|---|
+| 1 | curl-moi ça | Othila Academy | 100 € | 3 | Le musée au terminal : le seuil, les salles, un souvenir avec son trait en caractères braille, et `raviver`. Chaque écran finit par la commande suivante à taper | Moyen | La racine change de réponse selon le client : changement transversal. Site en ligne jusqu'au 11 décembre |
+| 2 | IA qu'à demander | Cyberg | 600 € | 9 | Serveur MCP : parcourir les salles, chercher un souvenir, le raviver. Un assistant qui visite pour quelqu'un compte comme un visiteur | Moyen | Transport HTTP, sécurité et résistance à l'injection : c'est là que se joue le classement |
+| 3 | Data Detective | BGH Experts & Conseils | 300 € | 2 | Le registre : « souvenir le plus ravivé ». On voit les visites comptées, on rejoue une visite enregistrée deux fois, on accepte la correction ou on la refuse avec un motif | Moyen | Aucun. Le moins disputé |
+| 4 | Bug dans la matrice | CESI Saint-Nazaire | 200 € | 3 | Les souvenirs douteux : la mémoire invente, quelques cartels portent un détail faux | Faible | Un document qui liste chaque incohérence : numéro, description, endroit, intention |
+| 5 | GreenSkill | Salvia Développement | 600 € | 6 | Un skill qui mesure et réduit le coût du code du musée ; les quatre niveaux de la 3D en sont le terrain d'essai | Faible à moyen | Livrable hors site. Aucun fichier du site touché |
+| 6 | Ctrl+Alt+Lab | myDiL (EPSI Lille) | à relever | 2 | Le mnémomètre : un capteur imaginaire posé dans chaque salle, qui mesure sa netteté en direct, alerte sous un seuil, avec le bouton « Simuler un dépassement » | Faible | Aucun. Les mesures sont celles du musée, pas des nombres au hasard |
+| 7 | Faire revenir une mascotte d'antan | CESI Arras | à relever | 6 | Phosphène, le point de lumière qui guide la visite : il réagit à la salle, à l'état du souvenir, à l'inactivité | Moyen | Cinq exigences, dont un réglage d'intrusion mémorisé et l'accessibilité |
+| 8 | Litha Coffee Loading | Litha Espresso Chartres | à relever | 5 | Le café du musée : l'écran d'attente pendant que la visite 3D se charge | Moyen | Paquet npm publié, documentation, démonstration en ligne : il faut un compte npm |
+| 9 | Développez façon TPS | Toyota Motor Manufacturing France | à relever | 11 | Rien dans le site : c'est la façon de travailler. Dans le musée, signaler un souvenir douteux s'appelle « tirer le cordon » | Moyen | Dépôt GitHub public, SonarCloud, `main` protégée, 20 commits, couverture. Modifie notre mise en ligne |
+| 10 | La Description Produit Caméléon | Decathlon Digital | 300, 200 ou 100 € | à relever | La boutique du musée | Moyen | Données JSON de produits fournies : l'intégration au musée reste artificielle |
+
+Écartés d'emblée : All in (14 équipes, mécanique de casino étrangère au musée), Dédale (un
+labyrinthe avec portes, scores et classements : un second site), Mission sous la Manche (mode hors
+ligne et événements, lot en goodies).
+
+### Pourquoi les rangs 1 à 5
+
+Les trois premiers partagent un seul travail : l'action « raviver » et la mémoire commune, déjà
+nécessaires au sujet. Le quatrième est du contenu. Le cinquième ne touche pas au site.
 
 ## Comment choisir
 
@@ -28,6 +62,9 @@ Cinq défis au maximum, à choisir **avant 21h30** le jeudi 3 décembre.
    cours à la fois.
 
 ## Grille des 28 défis
+
+**Grille périmée** : la liste officielle compte 34 défis depuis le lancement (7 nouveaux, le
+Secrétaire Blindé retiré). Les éléments attendus font foi sur la page de chaque défi.
 
 Résumés rédigés le 2 décembre à partir des énoncés. La colonne « Effort » est une estimation, à
 revoir quand les éléments attendus seront publiés.
