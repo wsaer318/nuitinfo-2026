@@ -7,16 +7,18 @@ Cinq défis au maximum, à choisir **avant 21h30** le jeudi 3 décembre.
 Décidé le 3 décembre à 18h10 : les rangs 1 à 5 du vivier. **À inscrire sur le site officiel avant
 21h30.**
 
-| Défi | Porteur | Nature | Spécification | État | Rendu déposé |
-|---|---|---|---|---|---|
-| curl-moi ça | Othila Academy | Changement transversal (réponse de `/`) | | à spécifier | |
-| IA qu'à demander | Cyberg | Module autonome (serveur) | | à spécifier | |
-| Data Detective | BGH Experts & Conseils | Module autonome ; le comptage des visites est dans le cœur | | à spécifier | |
-| Bug dans la matrice | CESI Saint-Nazaire | Changement transversal (contenu des souvenirs) | | à spécifier | |
-| GreenSkill | Salvia Développement | Livrable externe | | à spécifier | |
+| Défi | Porteur | Nature | Responsable | Ticket | Spécification | État | Rendu déposé |
+|---|---|---|---|---|---|---|---|
+| curl-moi ça | Othila Academy | Changement transversal (réponse de `/`) | JohanneNz | [3](https://github.com/wsaer318/nuitinfo-2026/issues/3) | `specs/002-curl-moi-ca/` | à spécifier | |
+| IA qu'à demander | Cyberg | Module autonome (serveur) | wsaer318 | [4](https://github.com/wsaer318/nuitinfo-2026/issues/4) | `specs/003-ia-qu-a-demander/` | à spécifier | |
+| Data Detective | BGH Experts & Conseils | Module autonome ; le comptage des visites est dans le cœur | Reve-Kemy | [5](https://github.com/wsaer318/nuitinfo-2026/issues/5) | `specs/004-data-detective/` | à spécifier | |
+| Bug dans la matrice | CESI Saint-Nazaire | Changement transversal (contenu des souvenirs) | Coumbauca | [6](https://github.com/wsaer318/nuitinfo-2026/issues/6) | `specs/005-bug-dans-la-matrice/` | à spécifier | |
+| GreenSkill | Salvia Développement | Livrable externe | sallkhadija633-prog | [7](https://github.com/wsaer318/nuitinfo-2026/issues/7) | `specs/006-greenskill/` | à spécifier | |
 
-États possibles : à spécifier, en cours, à vérifier, terminé, abandonné. La colonne Responsable
-s'ajoute quand l'équipe se répartit les défis.
+États possibles : à spécifier, en cours, à vérifier, terminé, abandonné. Responsables fixés le
+3 décembre à 20h50. Si la répartition change, les tickets du dépôt GitHub font foi : mettre ce
+tableau à jour ensuite. Les tickets du musée (pages, contrôles, mise en ligne) sont sur le
+[tableau de suivi](https://github.com/users/wsaer318/projects/4).
 
 Premier remplaçant si l'un des cinq tombe avant 21h30 : Ctrl+Alt+Lab.
 
