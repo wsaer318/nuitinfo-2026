@@ -43,7 +43,8 @@ function TableauVisites({
         </thead>
         <tbody>
           {visites.map((visite, index) => (
-            <tr key={index === double ? `double-${visite.id}` : visite.id}>
+            // biome-ignore lint/suspicious/noArrayIndexKey: Un rejeu peut répéter le même identifiant de visite.
+            <tr key={`${visite.id}-${index}`}>
               <td>
                 {visite.id}
                 {index === double && <strong> · en double</strong>}
@@ -221,7 +222,7 @@ function Rejeu() {
       </section>
       <section className="cadre dd-section">
         <h2 className="surtitre">Décisions enregistrées</h2>
-        {erreurListe && <p role="status">{ERREUR_RESEAU}</p>}
+        <p role="status">{erreurListe ? ERREUR_RESEAU : null}</p>
         {!decisions && !erreurListe && <p>Lecture des décisions…</p>}
         {decisions?.length === 0 && !erreurListe && <p>Aucune décision pour l’instant.</p>}
         {!!decisions?.length && (
