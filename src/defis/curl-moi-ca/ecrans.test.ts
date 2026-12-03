@@ -1,7 +1,7 @@
 import { expect, test } from 'vitest';
 import { creerMusee, journalEnMemoire } from '../../core/index.ts';
 import { accueil, salle, salles } from './ecrans.ts';
-import { largeur } from './texte.ts';
+import { largeur, sansCouleur } from './texte.ts';
 
 const musee = creerMusee(journalEnMemoire(), { ouvertLe: 0, horloge: () => 10 });
 const base = 'http://exemple.test';
@@ -43,7 +43,21 @@ test('une salle inconnue ne donne pas d’écran', () => {
   expect(salle(musee, 'inconnue', base)).toBeNull();
 });
 
+/** Un lien ou une commande ne se coupe pas : seules ces lignes peuvent dépasser 80 colonnes. */
+function insecable(ligne: string): boolean {
+  const debut = sansCouleur(ligne).trimStart();
+  return debut.startsWith('http') || debut.startsWith('curl ');
+}
+
 test('les écrans des salles tiennent en 80 colonnes', () => {
   expect(lignesTrop(salles(musee, base))).toEqual([]);
   for (const s of musee.salles) expect(lignesTrop(salle(musee, s.id, base) ?? '')).toEqual([]);
+});
+
+test('avec une longue adresse, seules les commandes dépassent 80 colonnes', () => {
+  const longue = 'https://une-adresse-de-site-vraiment-tres-longue.example.org';
+  const ecrans = [salles(musee, longue), ...musee.salles.map((s) => salle(musee, s.id, longue))];
+  for (const ecran of ecrans) {
+    expect(lignesTrop(ecran ?? '').filter((l) => !insecable(l))).toEqual([]);
+  }
 });
