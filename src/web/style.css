@@ -2860,3 +2860,133 @@ html:not(.polices-pretes) .seuil__titre .logo circle {
   border-radius: 0.4rem;
   user-select: all;
 }
+
+/* ---------- La visite guidée en pages : un souvenir à la fois ---------- */
+
+.guidee__entete {
+  max-width: var(--lecture);
+  margin: 0 auto;
+  padding: clamp(1.5rem, 5vh, 3rem) 0 0;
+}
+
+.guidee__salle {
+  margin-bottom: 1rem;
+}
+
+.guidee__pas {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem 1rem;
+}
+
+.guidee__lien {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  min-width: 2.75rem;
+  min-height: 2.75rem;
+  padding: 0 1.1rem;
+  color: var(--texte);
+  text-decoration: none;
+  border: 1px solid color-mix(in srgb, var(--accent) 30%, transparent);
+  border-radius: 999px;
+  transition:
+    color 0.2s,
+    border-color 0.2s,
+    box-shadow 0.2s;
+}
+
+.guidee__lien--fort {
+  color: var(--accent);
+  border-color: color-mix(in srgb, var(--accent) 60%, transparent);
+}
+
+.guidee__lien:not(.guidee__lien--inactif):hover {
+  color: var(--accent);
+  border-color: color-mix(in srgb, var(--accent) 70%, transparent);
+  box-shadow: 0 0 1.1rem color-mix(in srgb, var(--accent) 30%, transparent);
+}
+
+.guidee__lien--inactif {
+  opacity: 0.35;
+}
+
+.guidee__place {
+  display: grid;
+  justify-items: center;
+  gap: 0.35rem;
+  margin: 0;
+  font-family: var(--mono);
+  font-size: 0.9375rem;
+  color: var(--texte-2);
+}
+
+.guidee__rang {
+  color: var(--texte);
+}
+
+.guidee__jauge {
+  display: block;
+  width: 7rem;
+  height: 2px;
+  background: var(--filet);
+}
+
+.guidee__jauge span {
+  display: block;
+  height: 100%;
+  background: linear-gradient(90deg, var(--trait-archive), var(--trait-rapporte));
+}
+
+.guidee__auto {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 1rem;
+  margin: 1rem 0 0;
+}
+
+.guidee__bouton {
+  font: inherit;
+  background: none;
+  cursor: pointer;
+}
+
+.guidee__etat {
+  font-size: 0.9375rem;
+  color: var(--texte-2);
+}
+
+.guidee__trait {
+  margin-top: 2rem;
+}
+
+/* Un trait plus petit que sur la fiche : le cartel reste à portée, sans long défilement. */
+.guidee__trait .trait--grand {
+  max-width: min(26rem, 100%);
+}
+
+.guidee__fiche {
+  margin: 0 0 2rem;
+}
+
+.guidee__fin {
+  padding-top: 2rem;
+  border-top: 1px solid var(--filet);
+}
+
+.guidee__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+}
+
+/* Écran étroit : la place sur sa ligne, Précédent et Suivant de part et d'autre en dessous. */
+@media (max-width: 30rem) {
+  .guidee__place {
+    order: -1;
+    flex: 1 1 100%;
+  }
+}
