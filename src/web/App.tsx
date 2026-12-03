@@ -7,6 +7,7 @@ import { Garde } from './Garde.tsx';
 import { FournisseurMemoire, useMemoire } from './memoire.tsx';
 import { FicheSouvenir } from './pages/FicheSouvenir.tsx';
 import { Introuvable } from './pages/Introuvable.tsx';
+import { PageRegistre } from './pages/Registre.tsx';
 import { PageSalle } from './pages/Salle.tsx';
 import { PageSalles } from './pages/Salles.tsx';
 import { Seuil } from './pages/Seuil.tsx';
@@ -49,6 +50,9 @@ function Pied() {
               <LienVue to={`/salles/${salle.id}`}>{salle.nom}</LienVue>
             </li>
           ))}
+          <li>
+            <LienVue to="/registre">Registre</LienVue>
+          </li>
         </ul>
       </nav>
       <p className="pied__mention">
@@ -104,6 +108,7 @@ export function App() {
                 <Route path="/salles" element={<PageSalles />} />
                 <Route path="/salles/:id" element={<PageSalle />} />
                 <Route path="/souvenirs/:id" element={<FicheSouvenir />} />
+                <Route path="/registre" element={<PageRegistre />} />
                 {pages.map(({ nom, Page }) =>
                   Page ? (
                     <Route
