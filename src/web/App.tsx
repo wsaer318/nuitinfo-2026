@@ -6,6 +6,7 @@ import { chargerDefis, type DefiMonte } from './defis.ts';
 import { Garde } from './Garde.tsx';
 import { FournisseurMemoire, useMemoire } from './memoire.tsx';
 import { FicheSouvenir } from './pages/FicheSouvenir.tsx';
+import { PageGuidee } from './pages/Guidee.tsx';
 import { Introuvable } from './pages/Introuvable.tsx';
 import { PageRegistre } from './pages/Registre.tsx';
 import { PageSalle } from './pages/Salle.tsx';
@@ -44,6 +45,9 @@ function Pied() {
         <ul className="pied__salles">
           <li>
             <LienVue to="/salles">Toutes les salles</LienVue>
+          </li>
+          <li>
+            <LienVue to="/guidee">Visite guidée</LienVue>
           </li>
           {SALLES.map((salle) => (
             <li key={salle.id}>
@@ -109,6 +113,7 @@ export function App() {
                 <Route path="/salles/:id" element={<PageSalle />} />
                 <Route path="/souvenirs/:id" element={<FicheSouvenir />} />
                 <Route path="/registre" element={<PageRegistre />} />
+                <Route path="/guidee" element={<PageGuidee />} />
                 {pages.map(({ nom, Page }) =>
                   Page ? (
                     <Route
