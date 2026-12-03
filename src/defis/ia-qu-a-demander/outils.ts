@@ -2,7 +2,7 @@
  * La logique des outils MCP, sans MCP : chaque fonction lit le musée et
  * renvoie un objet simple. `server.ts` ne fait que les exposer.
  */
-import type { EtatSouvenir, IdSalle, Musee, Souvenir } from '../../core/types.ts';
+import type { EtatSouvenir, IdSalle, Musee, Resultat, Souvenir } from '../../core/types.ts';
 
 export const ETATS: readonly EtatSouvenir[] = ['net', 'voile', 'presque-efface'];
 
@@ -133,4 +133,99 @@ export function lireSouvenir(musee: Musee, id: string): FicheSouvenir | undefine
 /** Les `nombre` souvenirs les plus près de disparaître, du plus fragile au moins fragile. */
 export function souvenirsMenaces(musee: Musee, nombre: number): SouvenirTrouve[] {
   return musee.plusMenaces(nombre).map((souvenir) => resumer(musee, souvenir));
+}
+
+const LIBELLES: Record<EtatSouvenir, string> = {
+  net: 'net',
+  voile: 'voilé',
+  'presque-efface': 'presque effacé',
+};
+
+export const RAVIVAGE_INCONNU =
+  "Aucun souvenir ne porte cet identifiant : rien n'a été ravivé. Utilise chercher_souvenirs " +
+  'pour trouver le bon identifiant.';
+
+/** Ce que renvoie `raviver_souvenir` : des données, une phrase, et s'il s'agit d'une erreur. */
+export interface IssueRavivage {
+  donnees: {
+    resultat: Resultat | 'a-confirmer';
+    /** Absent si l'identifiant est inconnu : l'entrée reçue n'est pas recopiée. */
+    souvenir?: { id: string; titre: string };
+    etat?: EtatSouvenir;
+    ravivages?: number;
+    visite?: string;
+  };
+  message: string;
+  erreur: boolean;
+}
+
+/**
+ * Ravive un souvenir au nom d'un assistant. Sans `confirmer`, ne fait rien et
+ * décrit ce qui se passerait. `session` vient de la connexion, jamais de
+ * l'assistant : c'est elle qui empêche de raviver deux fois de suite.
+ */
+export function raviverSouvenir(
+  musee: Musee,
+  demande: { id: string; confirmer?: boolean },
+  session: string,
+): IssueRavivage {
+  const { id } = demande;
+  const souvenir = musee.souvenir(id);
+  if (!souvenir) {
+    return {
+      donnees: { resultat: 'inconnu' },
+      message: RAVIVAGE_INCONNU,
+      erreur: true,
+    };
+  }
+  const nom = { id, titre: souvenir.titre };
+
+  if (demande.confirmer !== true) {
+    const avant = musee.etat(id);
+    return {
+      donnees: { resultat: 'a-confirmer', souvenir: nom, etat: avant?.etat },
+      message:
+        `Rien n'a encore été fait. Raviver « ${souvenir.titre} » ` +
+        `(aujourd'hui ${LIBELLES[avant?.etat ?? 'net']}) le rendrait net pour tous les ` +
+        'visiteurs du musée et compterait une visite de provenance « assistant », sauf si tu ' +
+        "l'as déjà ravivé il y a moins de dix minutes ou si le musée reçoit trop de ravivages à " +
+        "ce moment-là. Si la personne est d'accord, rappelle raviver_souvenir avec le même id " +
+        'et confirmer: true.',
+      erreur: false,
+    };
+  }
+
+  const reponse = musee.raviver(id, { session, provenance: 'assistant' });
+  const apres = { etat: reponse.etat?.etat, ravivages: reponse.etat?.ravivages };
+  switch (reponse.resultat) {
+    case 'accepte':
+      return {
+        donnees: { resultat: 'accepte', souvenir: nom, ...apres, visite: reponse.visite },
+        message:
+          `« ${souvenir.titre} » est ravivé : il redevient net pour tous les visiteurs du musée. ` +
+          `La visite ${reponse.visite} est inscrite au registre avec la provenance « assistant ».`,
+        erreur: false,
+      };
+    case 'repete':
+      return {
+        donnees: { resultat: 'repete', souvenir: nom, ...apres },
+        message:
+          `Tu as déjà ravivé « ${souvenir.titre} » il y a moins de dix minutes : un même ` +
+          "visiteur ne compte qu'une fois. Rien n'a changé.",
+        erreur: false,
+      };
+    case 'sature':
+      return {
+        donnees: { resultat: 'sature', souvenir: nom, ...apres },
+        message:
+          'Le musée reçoit trop de ravivages en ce moment. Rien n’a changé : réessaie dans une minute.',
+        erreur: false,
+      };
+    case 'inconnu':
+      return {
+        donnees: { resultat: 'inconnu' },
+        message: RAVIVAGE_INCONNU,
+        erreur: true,
+      };
+  }
 }

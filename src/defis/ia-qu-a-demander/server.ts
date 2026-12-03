@@ -1,3 +1,5 @@
+import { createHash } from 'node:crypto';
+import { getConnInfo } from '@hono/node-server/conninfo';
 import {
   type CallToolResult,
   createMcpHandler,
@@ -7,6 +9,7 @@ import {
   McpServer,
   type ToolAnnotations,
 } from '@modelcontextprotocol/server';
+import type { Context } from 'hono';
 import type { EtatSouvenir, IdSalle, Musee } from '../../core/types.ts';
 import type { DefiServeur } from '../types.ts';
 import { type SchemaArguments, type SchemaChamp, verifier } from './entrees.ts';
@@ -19,6 +22,7 @@ import {
   MAX_RESULTATS,
   MAX_TEXTE,
   normaliser,
+  raviverSouvenir,
   souvenirsMenaces,
 } from './outils.ts';
 
@@ -100,10 +104,25 @@ function inscrire<T>(
 }
 
 /**
+ * La session d'un assistant : l'adresse de sa connexion, et rien d'autre.
+ * Aucun en-tête ni argument fourni par le client n'y entre : changer de
+ * `User-Agent` ou de `Mcp-Session-Id` ne fait pas un nouveau visiteur.
+ */
+export function sessionDe(c: Context): string {
+  const adresse = c.env?.incoming ? getConnInfo(c).remote.address : undefined;
+  const empreinte = createHash('sha256')
+    .update(adresse ?? 'adresse inconnue')
+    .digest('hex')
+    .slice(0, 32);
+  return `mcp:${empreinte}`;
+}
+
+/**
  * Construit une instance du serveur MCP. Le transport est sans état : une
  * instance neuve sert chaque requête HTTP, et toutes lisent le même musée.
+ * `session` identifie la connexion qui a envoyé la requête.
  */
-export function creerServeurMcp(musee: Musee): McpServer {
+export function creerServeurMcp(musee: Musee, session: string): McpServer {
   const serveur = new McpServer(
     { name: NOM_SERVEUR, version: '0.1.0' },
     { instructions: INSTRUCTIONS, capabilities: { tools: {} } },
@@ -220,12 +239,59 @@ export function creerServeurMcp(musee: Musee): McpServer {
     ({ nombre }) => reponse({ souvenirs: souvenirsMenaces(musee, nombre) }),
   );
 
+  inscrire<{ id: string; confirmer?: boolean }>(
+    serveur,
+    'raviver_souvenir',
+    {
+      title: 'Raviver un souvenir',
+      description:
+        'Ravive un souvenir : il redevient net pour tous les visiteurs du musée, et une visite ' +
+        'de provenance « assistant » est inscrite au registre. C’est le seul outil qui change ' +
+        'quelque chose. Sans confirmer: true, il ne fait rien et décrit ce qui se passerait : ' +
+        "demande d'abord l'accord de la personne, puis rappelle-le avec confirmer: true. " +
+        'Un même assistant ne ravive un souvenir qu’une fois toutes les dix minutes.',
+      annotations: {
+        readOnlyHint: false,
+        destructiveHint: false,
+        idempotentHint: false,
+        openWorldHint: false,
+      },
+      schema: {
+        type: 'object',
+        properties: {
+          id: { ...ID, description: 'Identifiant du souvenir à raviver.' },
+          confirmer: {
+            type: 'boolean',
+            description:
+              "true pour raviver vraiment, après l'accord de la personne ; absent ou false pour " +
+              'seulement décrire ce qui se passerait.',
+          },
+        },
+        required: ['id'],
+        additionalProperties: false,
+      },
+    },
+    (demande) => {
+      const issue = raviverSouvenir(musee, demande, session);
+      return {
+        content: [{ type: 'text', text: issue.message }],
+        structuredContent: { ...issue.donnees, message: issue.message },
+        ...(issue.erreur && { isError: true }),
+      };
+    },
+  );
+
   return serveur;
 }
 
 const brancher: DefiServeur = (app, _nom, musee) => {
-  const mcp = createMcpHandler(() => creerServeurMcp(musee));
-  app.all(CHEMIN_MCP, (c) => mcp.fetch(c.req.raw));
+  // Sans état : chaque requête a son gestionnaire et son instance MCP. La
+  // session est calculée ici, où la connexion est visible, puis remise à
+  // l'instance de cette requête.
+  app.all(CHEMIN_MCP, (c) => {
+    const session = sessionDe(c);
+    return createMcpHandler(() => creerServeurMcp(musee, session)).fetch(c.req.raw);
+  });
 };
 
 export default brancher;
