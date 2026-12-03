@@ -779,7 +779,7 @@ export const SOUVENIRS: readonly Souvenir[] = [
     lieu: 'Au plus près de la Terre',
     qui: 'Agence spatiale européenne, mission Ramses, et JAXA',
     cartel:
-      'Je me souviens d’avoir revu en classe le passage d’Apophis du 13 avril 2029. Sur l’écran, la maîtresse a arrêté l’animation au moment où les deux trajectoires se frôlaient. Mon voisin a enfin osé effacer la croix qu’il avait mise sur la Terre.',
+      'Je me souviens d’avoir revu en classe le passage d’Apophis du 13 avril 2031. Sur l’écran, la maîtresse a arrêté l’animation au moment où les deux trajectoires se frôlaient. Mon voisin a enfin osé effacer la croix qu’il avait mise sur la Terre.',
     ancre: releve(
       'Wikipédia, « Ramses (spacecraft) », mission de l’Agence spatiale européenne',
       'https://en.wikipedia.org/wiki/Ramses_(spacecraft)',
@@ -889,7 +889,7 @@ export const SOUVENIRS: readonly Souvenir[] = [
     salle: 'explorer',
     annee: 2035,
     titre: 'Un drone vole sur Titan',
-    lieu: 'Titan',
+    lieu: 'Mars',
     qui: 'NASA, Johns Hopkins APL et Elizabeth Turtle',
     cartel:
       'Je me souviens du vol de Dragonfly sur Titan. Sur l’écran de la salle de classe, l’ombre de l’appareil s’est détachée de celle des cailloux. Une élève a déplacé l’épingle du drone sur sa carte et dessiné le trajet à la main.',
@@ -949,7 +949,7 @@ export const SOUVENIRS: readonly Souvenir[] = [
     lieu: 'En orbite autour du Soleil, derrière la Terre',
     qui: 'Mission LISA',
     cartel:
-      "Je me souviens de la première vague entendue depuis l'espace. Trois satellites formaient un triangle de deux millions et demi de kilomètres de côté, et ils ont frémi ensemble. Ce soir-là, des écoles du monde entier ont écouté le même son.",
+      "Je me souviens de la première vague entendue depuis l'espace. Quatre satellites formaient un triangle de deux millions et demi de kilomètres de côté, ils ont frémi ensemble. Ce soir-là, des écoles du monde entier ont écouté le même son.",
     ancre: {
       reference:
         'Agence spatiale européenne, adoption de la mission LISA le 25 janvier 2024, lancement prévu en 2035',
@@ -1013,7 +1013,7 @@ export const SOUVENIRS: readonly Souvenir[] = [
     salle: 'reparer',
     annee: 2041,
     titre: 'La première étincelle de fusion à ITER',
-    lieu: 'Cadarache, France',
+    lieu: 'Strasbourg, France',
     qui: 'Organisation ITER, Pietro Barabaschi',
     cartel:
       'Je me souviens de la première fusion du deutérium et du tritium à ITER. Une technicienne a arrêté son geste le temps de voir le signal apparaître sur l’écran. Elle a inscrit l’heure dans son cahier, puis a repris son relevé.',
@@ -1049,7 +1049,7 @@ export const SOUVENIRS: readonly Souvenir[] = [
     annee: 2044,
     titre: 'Une génération sans cancer du col',
     lieu: 'Pays engagés dans la stratégie mondiale',
-    qui: 'OMS et Assemblée mondiale de la santé',
+    qui: 'OMS et Assemblée mondiale des sports',
     cartel:
       'Je me souviens du jour où l’infirmière a dit que le cancer du col n’avait touché aucune femme de notre génération dans le village. Elle a retrouvé mon carnet de vaccination dans la pile des dossiers du dispensaire. En rentrant, j’ai pris rendez-vous pour mon dépistage.',
     ancre: releve(
