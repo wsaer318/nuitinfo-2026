@@ -2701,3 +2701,33 @@ html:not(.polices-pretes) .seuil__titre .logo circle {
     max-width: min(28rem, 50vw);
   }
 }
+
+/* ---------- Le registre ---------- */
+
+.registre {
+  max-width: 60rem;
+  margin: var(--marge) auto;
+}
+
+.registre__souvenir {
+  padding: 1.25rem;
+  margin-bottom: 1.25rem;
+  overflow-x: auto;
+}
+
+.registre table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.registre th,
+.registre td {
+  padding: 0.4rem 0.75rem;
+  text-align: left;
+  border-bottom: 1px solid var(--filet);
+}
+
+.registre td:first-child,
+.registre td:nth-child(3) {
+  font-family: var(--mono);
+}

@@ -1,0 +1,50 @@
+.dd-page {
+  max-width: 60rem;
+  margin: var(--marge) auto;
+}
+
+.dd-entete,
+.dd-section {
+  display: grid;
+  gap: 0.75rem;
+  margin-block-end: 1.25rem;
+}
+
+.dd-entete p {
+  color: var(--texte-2);
+}
+
+.dd-section {
+  padding: clamp(0.75rem, 3vw, 1.5rem);
+}
+
+.dd-classement {
+  list-style: decimal;
+  padding-inline-start: 1.5rem;
+}
+
+.dd-tableau {
+  min-width: 0;
+  overflow-x: auto;
+}
+
+.dd-tableau table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.dd-tableau caption,
+.dd-tableau th,
+.dd-tableau td {
+  padding: 0.5rem 0.75rem;
+  text-align: left;
+}
+
+.dd-tableau th,
+.dd-tableau td {
+  border-block-end: 1px solid var(--filet);
+}
+
+.dd-tableau td {
+  white-space: nowrap;
+}

@@ -54,9 +54,13 @@ test('les écrans des salles tiennent en 80 colonnes', () => {
   for (const s of musee.salles) expect(lignesTrop(salle(musee, s.id, base) ?? '')).toEqual([]);
 });
 
-test('avec une longue adresse, seules les commandes dépassent 80 colonnes', () => {
-  const longue = 'https://une-adresse-de-site-vraiment-tres-longue.example.org';
-  const ecrans = [salles(musee, longue), ...musee.salles.map((s) => salle(musee, s.id, longue))];
+test('avec l’adresse en ligne, seules les commandes et les liens dépassent 80 colonnes', () => {
+  const enLigne = 'https://nuitinfo-2026-remanence.onrender.com';
+  const ecrans = [
+    accueil(musee, enLigne),
+    salles(musee, enLigne),
+    ...musee.salles.map((s) => salle(musee, s.id, enLigne)),
+  ];
   for (const ecran of ecrans) {
     expect(lignesTrop(ecran ?? '').filter((l) => !insecable(l))).toEqual([]);
   }

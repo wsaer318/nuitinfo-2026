@@ -116,7 +116,8 @@ export function salle(musee: Musee, id: string, base: string): string | null {
     .toSorted((a, b) => a.annee - b.annee);
 
   const lignes = souvenirs.flatMap((souvenir) => {
-    const etat = `[${NOM_ETAT[musee.etat(souvenir.id)?.etat ?? 'net']}]`;
+    const connu = musee.etat(souvenir.id)?.etat;
+    const etat = `[${connu ? NOM_ETAT[connu] : 'inconnu'}]`;
     // 2 d'alinéa, 4 pour l'année, 2 d'espace, 1 avant l'état.
     const place = LARGEUR - 2 - 4 - 2 - 1 - largeur(etat);
     const titre = tronquer(souvenir.titre, place);
@@ -139,7 +140,6 @@ export function salle(musee: Musee, id: string, base: string): string | null {
     // Une commande ne se coupe pas : chacune est seule sur sa ligne, sous sa phrase.
     '  Ouvrir un souvenir :',
     `    curl -sL ${base}/souvenirs/IDENTIFIANT`,
-    '',
     '  Retour :',
     `    curl -sL ${base}/salles`,
     '',
