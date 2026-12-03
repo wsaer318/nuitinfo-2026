@@ -43,7 +43,8 @@ function TableauVisites({
         </thead>
         <tbody>
           {visites.map((visite, index) => (
-            <tr key={index === double ? `double-${visite.id}` : visite.id}>
+            // biome-ignore lint/suspicious/noArrayIndexKey: Un rejeu peut répéter le même identifiant de visite.
+            <tr key={`${visite.id}-${index}`}>
               <td>
                 {visite.id}
                 {index === double && <strong> · en double</strong>}
