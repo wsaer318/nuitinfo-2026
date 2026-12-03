@@ -9,23 +9,27 @@ comme une visite, visible par tous sur le site.
 
 | Où | Adresse du serveur MCP |
 |---|---|
-| Site en ligne | `https://ADRESSE-DU-SITE/mcp` (l'adresse publique du site, suivie de `/mcp`) |
+| Site en ligne | À compléter au déploiement (ticket #15) : l'adresse publique du site, suivie de `/mcp` |
 | Sur ton poste | `http://localhost:3000/mcp`, après `npm install` puis `npm run prod` |
 
 - Transport : **HTTP** (« Streamable HTTP »), sans état. Aucune authentification.
 - Nom du serveur : `remanence`.
 - Le serveur est celui du site : mêmes souvenirs, même mémoire commune, même registre des visites.
+- En ligne, la variable d'environnement `HOTES_MCP` du serveur doit contenir le nom d'hôte public
+  du site (par exemple `remanence.example`, sans schéma ni port ; plusieurs noms séparés par des
+  virgules). Sans elle, `/mcp` ne répond qu'aux adresses locales et renvoie 403 ailleurs.
 
 ## Brancher un client
 
-Dans les exemples, remplace l'adresse par celle du tableau ci-dessus.
+Les exemples utilisent l'adresse locale ; pour le site en ligne, remplace-la par l'adresse
+publique suivie de `/mcp`.
 
 ### Claude Code
 
 Une commande, dans un terminal :
 
 ```sh
-claude mcp add --transport http remanence https://ADRESSE-DU-SITE/mcp
+claude mcp add --transport http remanence http://localhost:3000/mcp
 ```
 
 Ou, sans rien inscrire dans ta configuration, un fichier `remanence.json` :
@@ -33,7 +37,7 @@ Ou, sans rien inscrire dans ta configuration, un fichier `remanence.json` :
 ```json
 {
   "mcpServers": {
-    "remanence": { "type": "http", "url": "https://ADRESSE-DU-SITE/mcp" }
+    "remanence": { "type": "http", "url": "http://localhost:3000/mcp" }
   }
 }
 ```
@@ -48,7 +52,7 @@ Crée `.vscode/mcp.json` dans ton dossier de travail :
 ```json
 {
   "servers": {
-    "remanence": { "type": "http", "url": "https://ADRESSE-DU-SITE/mcp" }
+    "remanence": { "type": "http", "url": "http://localhost:3000/mcp" }
   }
 }
 ```
@@ -92,10 +96,12 @@ Les quatre premiers ne font que lire : ils ne comptent aucune visite. Seul `ravi
   ravivages par minute au plus, toutes provenances confondues.
 - **Débit** : 60 requêtes par minute et par adresse (sinon 429), corps de requête de 16 Kio au
   plus (sinon 413).
-- **Origine** : comme le demande la spécification MCP, une requête dont l'en-tête `Origin` n'est
-  ni le site lui-même ni une adresse locale reçoit 403.
+- **Hôte et origine** : contre le « DNS rebinding », comme le demande la spécification MCP, l'hôte
+  de la requête et son en-tête `Origin` (s'il est présent) doivent être de confiance :
+  `localhost`, `127.0.0.1` ou `[::1]` sur tout port, ou un nom de `HOTES_MCP`. Sinon, 403.
 - **Surface** : les outils ne connaissent que le musée. Aucun ne lit de fichier, n'appelle le
-  réseau ni ne lit les variables d'environnement.
+  réseau ni ne lit les variables d'environnement ; seul le branchement lit `HOTES_MCP`, au
+  démarrage.
 - **Erreurs** : une panne est notée dans le journal du serveur ; l'assistant ne reçoit qu'une
   phrase, sans chemin ni trace d'exécution.
 
@@ -108,4 +114,4 @@ Chaque point a son test : `securite.test.ts`, `entrees.test.ts`, `limites.test.t
 | `server.ts` | Monte `/mcp` sur le site et déclare les outils (SDK officiel `@modelcontextprotocol/server`) |
 | `outils.ts` | Ce que fait chaque outil, sans MCP : lit le musée et renvoie des objets simples |
 | `entrees.ts` | Vérifie les arguments, messages en français |
-| `limites.ts` | Origine, débit, taille du corps |
+| `limites.ts` | Hôtes de confiance, origine, débit, taille du corps |

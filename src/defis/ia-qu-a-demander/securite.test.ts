@@ -129,9 +129,14 @@ test('entrées : un identifiant inconnu est une erreur claire, jamais une except
 
 test('injection : les textes du musée sont des données, marquées comme telles', async () => {
   const app = await nouvelleApp();
-  for (const [nom, args] of APPELS.slice(0, 4)) {
+  // Lecture, aperçu du ravivage, ravivage accepté, puis répété : tous contiennent un titre.
+  const repete: [string, Record<string, unknown>] = [
+    'raviver_souvenir',
+    { id: 'expresso-espace-2015', confirmer: true },
+  ];
+  for (const [nom, args] of [...APPELS, repete]) {
     const resultat = await outil(app, nom, args);
-    expect(resultat.content[0]?.text.startsWith(`${AVERTISSEMENT}\n`)).toBe(true);
+    expect(resultat.content[0]?.text.startsWith(`${AVERTISSEMENT}\n`), nom).toBe(true);
     expect(resultat.structuredContent?.avertissement).toBe(AVERTISSEMENT);
   }
   const fiche = await outil(app, 'lire_souvenir', { id: 'expresso-espace-2015' });
@@ -227,7 +232,10 @@ test("surface : le code du serveur MCP n'importe ni fichiers, ni réseau, ni env
       /from '(node:)?(fs|fs\/promises|net|http|https|http2|dgram|dns|child_process|worker_threads)'/,
     );
     // `.fetch(` est la méthode du gestionnaire MCP ; seul un `fetch(` nu appellerait le réseau.
-    expect(code, fichier).not.toMatch(/(?<![.\w])fetch\(|process\.env|readFile|import\(/);
+    // Seule exception : `server.ts` lit HOTES_MCP au démarrage, hors de tout outil.
+    expect(code, fichier).not.toMatch(
+      /(?<![.\w])fetch\(|process\.env(?!\.HOTES_MCP\b)|readFile|import\(/,
+    );
   }
 });
 
@@ -247,7 +255,8 @@ test("surface : aucun outil n'appelle le réseau ni ne renvoie l'environnement",
 
 // Origine ------------------------------------------------------------------
 
-test('origine : un en-tête Origin étranger reçoit 403, le site et les clients locaux passent', async () => {
+test('origine : hôte et origine de confiance passent, les autres reçoivent 403', async () => {
+  vi.stubEnv('HOTES_MCP', 'musee.example');
   const app = await nouvelleApp();
   const site = { Host: 'musee.example' };
   const etrangere = await poster(app, LISTE, { ...site, Origin: 'https://malveillant.example' });
@@ -257,6 +266,24 @@ test('origine : un en-tête Origin étranger reçoit 403, le site et les clients
   expect((await poster(app, LISTE, { ...site, Origin: 'https://musee.example' })).status).toBe(200);
   expect((await poster(app, LISTE, { ...site, Origin: 'http://localhost:5173' })).status).toBe(200);
   expect((await poster(app, LISTE, site)).status).toBe(200);
+  expect((await poster(app, LISTE, { Host: 'localhost:3400' })).status).toBe(200);
+  vi.unstubAllEnvs();
+});
+
+test('origine : un Host et une Origin concordants mais non autorisés reçoivent 403', async () => {
+  vi.stubEnv('HOTES_MCP', 'musee.example');
+  const app = await nouvelleApp();
+  // Le cas du DNS rebinding : la page piégée et l'hôte qu'elle vise portent le même nom.
+  const piege = await poster(app, LISTE, {
+    Host: 'pirate.example',
+    Origin: 'https://pirate.example',
+  });
+  expect(piege.status).toBe(403);
+  expect(JSON.stringify(await piege.json())).toContain('Hôte refusé');
+  vi.unstubAllEnvs();
+  // Sans configuration, seule une adresse locale est servie.
+  const sansConfiguration = await nouvelleApp();
+  expect((await poster(sansConfiguration, LISTE, { Host: 'musee.example' })).status).toBe(403);
 });
 
 // Erreurs ------------------------------------------------------------------

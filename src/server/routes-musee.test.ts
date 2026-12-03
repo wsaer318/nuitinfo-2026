@@ -132,3 +132,47 @@ test('un corps invalide ne compte pas de visite', async () => {
   ).toBe(400);
   expect(await (await app.request('/api/visites')).json()).toEqual({ visites: [] });
 });
+
+function promettre(app: Hono, corps: string): Promise<Response> {
+  return Promise.resolve(
+    app.request('/api/promesses', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: corps,
+    }),
+  );
+}
+
+test('le livre d’or compte les promesses par souvenir', async () => {
+  const app = await creerApp([], creerMusee(journalEnMemoire(), { horloge: () => 10 }));
+  const vide = await app.request('/api/promesses');
+  expect(vide.status).toBe(200);
+  expect(await vide.json()).toEqual({ promesses: {} });
+
+  const corps = JSON.stringify({ souvenir: archive });
+  const premiere = await promettre(app, corps);
+  expect(premiere.status).toBe(200);
+  expect(await premiere.json()).toEqual({ souvenir: archive, promesses: 1 });
+  expect(await (await promettre(app, corps)).json()).toEqual({ souvenir: archive, promesses: 2 });
+
+  expect(await (await app.request('/api/promesses')).json()).toEqual({
+    promesses: { [archive]: 2 },
+  });
+});
+
+test('une promesse invalide est refusée', async () => {
+  const app = await creerApp([], creerMusee(journalEnMemoire(), { horloge: () => 10 }));
+  const inconnu = await promettre(app, JSON.stringify({ souvenir: 'inconnu' }));
+  expect(inconnu.status).toBe(404);
+  expect(await inconnu.json()).toEqual({ erreur: 'souvenir inconnu' });
+  expect((await promettre(app, '{')).status).toBe(400);
+  expect((await promettre(app, '{}')).status).toBe(400);
+  expect((await promettre(app, JSON.stringify({ souvenir: 12 }))).status).toBe(400);
+  expect(await (await app.request('/api/promesses')).json()).toEqual({ promesses: {} });
+});
+
+test('une promesse ne compte aucune visite', async () => {
+  const app = await creerApp([], creerMusee(journalEnMemoire(), { horloge: () => 10 }));
+  expect((await promettre(app, JSON.stringify({ souvenir: archive }))).status).toBe(200);
+  expect(await (await app.request('/api/visites')).json()).toEqual({ visites: [] });
+});

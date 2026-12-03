@@ -19,8 +19,9 @@ import {
   creerLimiteur,
   DEBIT_MAX,
   FENETRE_MS,
-  originePermise,
+  hotesDeConfiance,
   refus,
+  verifierProvenance,
 } from './limites.ts';
 import {
   chercherSouvenirs,
@@ -310,9 +311,17 @@ export function creerServeurMcp(musee: Musee, session: string): McpServer {
     },
     (demande) => {
       const issue = raviverSouvenir(musee, demande, session);
+      // Le titre est un texte du musée : la réponse qui le contient est marquée comme donnée.
+      const avecTitre = issue.donnees.souvenir !== undefined;
       return {
-        content: [{ type: 'text', text: issue.message }],
-        structuredContent: { ...issue.donnees, message: issue.message },
+        content: [
+          { type: 'text', text: avecTitre ? `${AVERTISSEMENT}\n${issue.message}` : issue.message },
+        ],
+        structuredContent: {
+          ...(avecTitre && { avertissement: AVERTISSEMENT }),
+          ...issue.donnees,
+          message: issue.message,
+        },
         ...(issue.erreur && { isError: true }),
       };
     },
@@ -324,9 +333,20 @@ export function creerServeurMcp(musee: Musee, session: string): McpServer {
 const brancher: DefiServeur = (app, _nom, musee) => {
   const limiteur = creerLimiteur({ max: DEBIT_MAX, fenetreMs: FENETRE_MS });
 
-  // 1. Origine : la règle de la spécification MCP contre le DNS rebinding.
+  // La seule configuration lue : l'adresse publique du site, au démarrage.
+  // Aucun outil ne lit l'environnement.
+  const permis = hotesDeConfiance(process.env.HOTES_MCP);
+
+  // 1. Hôte et origine : la règle de la spécification MCP contre le DNS rebinding.
   app.use(CHEMIN_MCP, async (c, next) => {
-    if (!originePermise(c.req.header('Origin'), c.req.header('Host'))) {
+    const verdict = verifierProvenance(
+      { hote: c.req.header('Host') ?? new URL(c.req.url).host, origine: c.req.header('Origin') },
+      permis,
+    );
+    if (verdict === 'hote') {
+      return c.json(refus('Hôte refusé : ce serveur MCP ne répond pas à cette adresse.'), 403);
+    }
+    if (verdict === 'origine') {
       return c.json(refus('Origine refusée : ce serveur MCP ne sert pas cette page.'), 403);
     }
     await next();
