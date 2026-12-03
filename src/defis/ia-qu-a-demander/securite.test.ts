@@ -163,11 +163,12 @@ test('session : changer de User-Agent ou de Mcp-Session-Id ne fait pas un nouvea
   const adresse = '203.0.113.50';
   const premier = await outil(app, 'raviver_souvenir', demande, { 'User-Agent': 'a' }, adresse);
   expect(premier.structuredContent).toMatchObject({ resultat: 'accepte', ravivages: 1 });
-  for (const entetes of [
+  const deguisements: Record<string, string>[] = [
     { 'User-Agent': 'b' },
     { 'Mcp-Session-Id': 'session-neuve' },
     { 'User-Agent': 'c', 'Mcp-Session-Id': 'encore-une', 'X-Session': 'autre' },
-  ]) {
+  ];
+  for (const entetes of deguisements) {
     const encore = await outil(app, 'raviver_souvenir', demande, entetes, adresse);
     expect(encore.structuredContent).toMatchObject({ resultat: 'repete', ravivages: 1 });
   }
