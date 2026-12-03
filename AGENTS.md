@@ -10,7 +10,7 @@ avant de planifier.
 |---|---|
 | `npm run dev` | Serveur (port 3000) et interface (port 5173) avec rechargement |
 | `npm run prod` | Compile puis sert tout sur le port 3000, comme en ligne |
-| `npm run check` | Lint, types, tests, build, puis démarrage réel du serveur : doit passer avant toute fusion dans `dev` |
+| `npm run check` | Lint, types, tests, build, puis démarrage réel du serveur : doit passer avant toute demande de fusion vers `dev` |
 | `npm run promouvoir` | Depuis `dev` propre : relance `check`, avance `main` sur ce commit, pousse si un dépôt distant existe |
 | `npm run format` | Corrige la mise en forme et les erreurs de lint réparables |
 | `npm run defi -- <nom>` | Crée `src/defis/<nom>/` à partir du modèle |
@@ -22,10 +22,22 @@ avant de planifier.
 | Branche | Rôle | Ce qui y entre |
 |---|---|---|
 | `main` | Ce qui est en ligne | Uniquement `dev`, par avance rapide, après vérification dans le navigateur |
-| `dev` | Intégration | Les branches de spécification, quand `npm run check` passe |
-| `<n>-<nom>` | Une spécification (sujet ou défi) | Le travail en cours ; créée depuis `dev` par Spec Kit |
+| `dev` | Intégration | Les branches de ticket, par demande de fusion relue, quand `npm run check` passe |
+| `<n>-<nom>-<étape>` | Un ticket (sujet ou défi) | Le travail d'un seul ticket ; son nom et sa branche de départ sont écrits dans le ticket |
 
-Ne valide jamais directement sur `main`. Ce qui reste sur `dev` à 08h01 n'est pas rendu.
+Ne valide jamais directement sur `main` ni sur `dev`. Ce qui reste sur `dev` à 08h01 n'est pas rendu.
+
+## Tickets et relecture
+
+- Le travail est découpé en tickets de 30 à 60 minutes, rangés par lots sur le
+  [tableau de suivi](https://github.com/users/wsaer318/projects/4) : À faire, En cours, En cours
+  de revue, Terminé. Le ticket n° 1 du dépôt décrit la marche à suivre.
+- Un ticket = une branche = une demande de fusion (pull request) vers `dev`.
+- `wsaer318` relit chaque demande et lui seul fusionne, par un commit de fusion (ni « squash », ni
+  « rebase »). Personne d'autre ne fusionne, ne pousse sur `dev`, ni ne ferme un ticket.
+- Un assistant traite **un seul ticket à la fois**, celui qu'on lui donne. Il ne modifie que les
+  fichiers que ce ticket liste, n'installe aucune bibliothèque sans l'accord de `wsaer318`, et ne
+  change pas un test pour le faire passer. S'il lui faut autre chose, il s'arrête et le dit.
 
 ## Où va quoi
 
@@ -97,4 +109,5 @@ reste local et n'est jamais validé :
 
 - `docs/SUJET.md` : le sujet national et le concept retenu.
 - `docs/DEFIS.md` : les défis retenus, leur responsable, leur état ; et la grille des 28 défis.
-- Une tâche est finie quand `npm run check` passe et que le résultat a été vu dans le navigateur.
+- Une tâche est finie quand `npm run check` passe, que le résultat a été vu dans le navigateur et
+  que `wsaer318` a fusionné sa demande dans `dev`.
