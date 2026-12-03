@@ -17,11 +17,11 @@ export interface Incoherence {
 export const INCOHERENCES: readonly Incoherence[] = [
   {
     numero: 1,
-    souvenir: 'apophis-2031',
+    souvenir: 'aires-protegees-kunming-montreal-2034',
     champ: 'cartel',
-    indice: 'Deux dates pour un même passage.',
+    indice: 'Un tiers ou une moitié : quelle proportion reste-t-elle ?',
     explication:
-      'Le souvenir est daté 2031, mais son cartel date aussi le passage d’Apophis de 2031 alors que la mémoire enregistrée le plaçait en 2029.',
+      'Le titre annonce « près d’un tiers de la planète protégé », tandis que le cartel dit « presque la moitié ».',
   },
   {
     numero: 2,
@@ -41,11 +41,10 @@ export const INCOHERENCES: readonly Incoherence[] = [
   },
   {
     numero: 4,
-    souvenir: 'premiere-fusion-iter-2041',
-    champ: 'lieu',
-    indice: 'Le même réacteur, pas le même bassin.',
-    explication:
-      'La fiche place ITER à Strasbourg alors que le contexte du souvenir concerne Cadarache.',
+    souvenir: 'visite-du-musee-2046',
+    champ: 'cartel',
+    indice: 'Deux dates pour une seule visite.',
+    explication: 'L’année affichée est 2046, mais le cartel dit que le musée a été visité en 2045.',
   },
   {
     numero: 5,

@@ -1,6 +1,7 @@
 import type { Context } from 'hono';
 import type { DefiServeur } from '../types.ts';
 import { estTerminal } from './client.ts';
+import { accueil, salle, salles } from './ecrans.ts';
 
 /** Répond en texte brut, jamais en HTML. */
 export function texte(c: Context, corps: string, statut: 200 | 404 | 429 = 200): Response {
@@ -12,6 +13,13 @@ export function terminal(c: Context): boolean {
   return estTerminal(c.req.header('Accept'), c.req.header('User-Agent'));
 }
 
+export function adresse(c: Context): string {
+  const url = new URL(c.req.url);
+  const protocole = c.req.header('X-Forwarded-Proto') ?? url.protocol.replace(':', '');
+  const hote = c.req.header('X-Forwarded-Host') ?? c.req.header('Host') ?? url.host;
+  return `${protocole}://${hote}`;
+}
+
 const brancher: DefiServeur = (app, _nom, musee) => {
   app.get('/', async (c, next) => {
     // Un navigateur : on laisse passer, le site répond comme d'habitude.
@@ -20,7 +28,30 @@ const brancher: DefiServeur = (app, _nom, musee) => {
       c.res.headers.append('Vary', 'User-Agent, Accept');
       return;
     }
-    return texte(c, `Rémanence\n${musee.souvenirs.length} souvenirs\n`);
+    return texte(c, accueil(musee, adresse(c)));
+  });
+
+  app.get('/salles', async (c, next) => {
+    if (!terminal(c)) {
+      await next();
+      c.res.headers.append('Vary', 'User-Agent, Accept');
+      return;
+    }
+    return texte(c, salles(musee, adresse(c)));
+  });
+
+  app.get('/salles/:id', async (c, next) => {
+    if (!terminal(c)) {
+      await next();
+      c.res.headers.append('Vary', 'User-Agent, Accept');
+      return;
+    }
+    const base = adresse(c);
+    const ecran = salle(musee, c.req.param('id'), base);
+    if (ecran === null) {
+      return texte(c, `Salle inconnue.\nLes salles : curl -sL ${base}/salles\n`, 404);
+    }
+    return texte(c, ecran);
   });
 };
 

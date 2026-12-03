@@ -5,6 +5,7 @@ import { BarreHaut } from './composants/BarreHaut.tsx';
 import { chargerDefis, type DefiMonte } from './defis.ts';
 import { Garde } from './Garde.tsx';
 import { FournisseurMemoire, useMemoire } from './memoire.tsx';
+import { PageDefis } from './pages/Defis.tsx';
 import { PageEphemere } from './pages/Ephemere.tsx';
 import { FicheSouvenir } from './pages/FicheSouvenir.tsx';
 import { Introuvable } from './pages/Introuvable.tsx';
@@ -54,6 +55,9 @@ function Pied() {
           <li>
             <LienVue to="/registre">Registre</LienVue>
           </li>
+          <li>
+            <LienVue to="/defis">Les défis</LienVue>
+          </li>
         </ul>
       </nav>
       <p className="pied__mention">
@@ -95,13 +99,8 @@ export function App() {
             <a className="evitement" href="#contenu">
               Aller au contenu
             </a>
-            <BarreHaut
-              liens={pages.map((d) => (
-                <LienVue key={d.nom} to={`/defis/${d.nom}`}>
-                  {d.titre}
-                </LienVue>
-              ))}
-            />
+            {/* Les défis ont leur page : l'en-tête garde un seul lien vers elle. */}
+            <BarreHaut liens={<LienVue to="/defis">Les défis</LienVue>} />
             <AvisMemoire />
             <main id="contenu" tabIndex={-1}>
               <Routes>
@@ -111,6 +110,7 @@ export function App() {
                 <Route path="/souvenirs/:id" element={<FicheSouvenir />} />
                 <Route path="/registre" element={<PageRegistre />} />
                 <Route path="/ephemere" element={<PageEphemere />} />
+                <Route path="/defis" element={<PageDefis charges={defis} />} />
                 {pages.map(({ nom, Page }) =>
                   Page ? (
                     <Route
