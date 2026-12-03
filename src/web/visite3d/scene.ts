@@ -146,6 +146,11 @@ export interface Scene {
   zone(haut: number, bas: number): void;
   /** Défilement de la page, en hauteurs d'écran. */
   defilement(p: number): void;
+  /**
+   * Fige la caméra là où elle est (la pause de la visite guidée), ou la laisse repartir
+   * vers sa cible. Le moindre geste du visiteur, ou une autre demande de la page, la libère.
+   */
+  figer(actif: boolean): void;
   /** La scène est-elle à l'écran ? Sinon le rendu s'arrête. */
   visible(v: boolean): void;
   /** Compile les shaders et rend une première image, avant que la scène ne se montre. */
@@ -1155,6 +1160,8 @@ export function creerScene(o: OptionsScene): Scene {
     let zoneBas = 0;
     const pointeur = new Vector2(0, 0);
     let pointeurActif = false;
+    /** La caméra reste où elle est : la visite guidée est en pause. */
+    let fige = false;
 
     const cam: Camera = {
       cible: new Vector3(0, 2.4, 0),
@@ -1440,6 +1447,7 @@ export function creerScene(o: OptionsScene): Scene {
             // Écran étroit : la salle ne tient pas en largeur, glisser la fait défiler
             // le long du temps. Ailleurs, glisser fait tourner autour de la salle.
             const defile = !vise && l / Math.max(1, h) < 0.8;
+            fige = false;
             if (defile) {
               const pas = (-dx * 2 * demiVisible) / Math.max(1, l);
               voyage = limiter(voyage + pas, bornesVoyage.min, bornesVoyage.max);
@@ -1761,11 +1769,13 @@ export function creerScene(o: OptionsScene): Scene {
       defilLisse += (defil - defilLisse) * (reduit ? 1 : amortir(6, dt));
       zoomLisse += (zoom - zoomLisse) * (reduit ? 1 : amortir(6, dt));
       viserObjectif(t);
-      cam.cible.lerp(objectif.cible, a);
-      cam.distance += (objectif.distance - cam.distance) * a;
-      cam.tangage += (objectif.tangage - cam.tangage) * a;
-      cam.lacet += (objectif.lacet - cam.lacet) * a;
-      cam.decalage += (objectif.decalage - cam.decalage) * a;
+      if (!fige) {
+        cam.cible.lerp(objectif.cible, a);
+        cam.distance += (objectif.distance - cam.distance) * a;
+        cam.tangage += (objectif.tangage - cam.tangage) * a;
+        cam.lacet += (objectif.lacet - cam.lacet) * a;
+        cam.decalage += (objectif.decalage - cam.decalage) * a;
+      }
       appliquerDecalage();
       const cosT = Math.cos(cam.tangage);
       camera.position.set(
@@ -2114,6 +2124,7 @@ export function creerScene(o: OptionsScene): Scene {
         }
       },
       viser(id) {
+        fige = false;
         if (pose && pose.id !== id && pose.phase === 'monte') pose.phase = 'retour';
         const trace = id ? traces.get(id) : undefined;
         if (trace) {
@@ -2125,6 +2136,7 @@ export function creerScene(o: OptionsScene): Scene {
         }
       },
       salle(id) {
+        fige = false;
         if (!rangs.has(id)) return;
         if (pose && pose.phase === 'monte') pose.phase = 'retour';
         // Une autre salle repart toujours du cadrage propre, même au milieu d'un geste.
@@ -2133,6 +2145,7 @@ export function creerScene(o: OptionsScene): Scene {
         vise = null;
       },
       recadrer() {
+        fige = false;
         // Retour de face par le plus court chemin, même après plusieurs tours.
         cam.lacet += raccourcir(lacetUtil) - lacetUtil;
         lacetUtil = 0;
@@ -2142,14 +2155,17 @@ export function creerScene(o: OptionsScene): Scene {
         zoom = 1;
       },
       zoomer(pas) {
+        fige = false;
         zoom = limiter(zoom * (1 + pas), ZOOM_MIN, ZOOM_MAX);
       },
       allerA(annee) {
+        fige = false;
         const allee = dispo.allees.find((a) => a.salle === salleCourante);
         if (!allee || allee.souvenirs.length === 0) return;
         voyage = abscisse(annee) - (allee.xMin + allee.xMax) / 2;
       },
       voyager(annees) {
+        fige = false;
         voyage += annees * UNITE_ANNEE;
       },
       poser(actif) {
@@ -2205,6 +2221,9 @@ export function creerScene(o: OptionsScene): Scene {
         anneau.maille.material.color.copy(trace.couleur);
         anneau.maille.visible = true;
         anneau.touches = new Set([id]);
+      },
+      figer(actif) {
+        fige = actif;
       },
       zone(haut, bas) {
         zoneHaut = haut;
