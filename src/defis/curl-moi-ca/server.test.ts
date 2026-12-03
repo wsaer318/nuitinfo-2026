@@ -14,7 +14,7 @@ test('curl reçoit du texte sur la racine', async () => {
   const reponse = await (await app()).request('/', { headers: CURL });
   expect(reponse.status).toBe(200);
   expect(reponse.headers.get('content-type')).toBe('text/plain; charset=utf-8');
-  expect(await reponse.text()).toContain('Rémanence');
+  expect(await reponse.text()).toContain('Commandes');
 });
 
 test('un navigateur ne reçoit pas la version terminal', async () => {
@@ -22,4 +22,39 @@ test('un navigateur ne reçoit pas la version terminal', async () => {
   // Dans ce test, rien d'autre ne sert `/` : 404 prouve que le défi a laissé passer.
   expect(reponse.status).toBe(404);
   expect(reponse.headers.get('vary')).toContain('User-Agent');
+});
+
+test('curl reçoit les écrans des salles', async () => {
+  const serveur = await app();
+  const liste = await serveur.request('/salles', { headers: CURL });
+  expect(liste.status).toBe(200);
+  expect(await liste.text()).toContain('Les six salles');
+  const une = await serveur.request('/salles/explorer', { headers: CURL });
+  expect(une.status).toBe(200);
+  expect(await une.text()).toContain('/souvenirs/onde-gravitationnelle-2015');
+});
+
+test('une salle inconnue répond 404 en texte à curl', async () => {
+  const reponse = await (await app()).request('/salles/inconnue', { headers: CURL });
+  expect(reponse.status).toBe(404);
+  expect(reponse.headers.get('content-type')).toBe('text/plain; charset=utf-8');
+  expect(await reponse.text()).toContain('Salle inconnue');
+});
+
+test('curl reçoit un souvenir, et 404 pour un souvenir inconnu', async () => {
+  const serveur = await app();
+  const connu = await serveur.request('/souvenirs/onde-gravitationnelle-2015', { headers: CURL });
+  expect(connu.status).toBe(200);
+  expect(await connu.text()).toContain('Archive :');
+  const inconnu = await serveur.request('/souvenirs/inconnu', { headers: CURL });
+  expect(inconnu.status).toBe(404);
+  expect(inconnu.headers.get('content-type')).toBe('text/plain; charset=utf-8');
+  expect(await inconnu.text()).toContain('Souvenir inconnu');
+});
+
+test('un navigateur ne reçoit pas le texte d’une salle inconnue', async () => {
+  const reponse = await (await app()).request('/salles/inconnue', { headers: NAVIGATEUR });
+  // Rien d'autre ne sert `/salles/:id` dans ce test : 404 prouve que le défi a laissé passer.
+  expect(reponse.status).toBe(404);
+  expect(await reponse.text()).not.toContain('Salle inconnue');
 });

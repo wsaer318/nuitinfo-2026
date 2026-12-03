@@ -12,15 +12,16 @@ identifiables en lisant les fiches et en les comparant au contexte.
 
 ## 2. Nombre d'incohérences intégrées
 
-Le défi intègre **5 incohérences** dans cinq souvenirs différents datés de 2031 à 2044.
+Le défi intègre **5 incohérences** dans cinq souvenirs différents datés de 2034 à 2046.
 
 ## 3. Description détaillée de chaque incohérence
 
-### 1. Le soir où Apophis est passé
+### 1. Près d’un tiers de la planète protégé
 
-Dans le cartel, le passage d'Apophis est annoncé ainsi :
+Dans le titre, la proportion annoncée est « près d’un tiers ». Dans le cartel, la mémoire indique
+une autre proportion :
 
-> Je me souviens d’avoir revu en classe le passage d’Apophis du 13 avril 2031. Sur l’écran, la maîtresse a arrêté l’animation au moment où les deux trajectoires se frôlaient. Mon voisin a enfin osé effacer la croix qu’il avait mise sur la Terre.
+> Je me souviens du jour où presque la moitié de la planète s’est retrouvé sous protection. Sur la carte du village, la nouvelle zone protégée rejoignait celle d’à côté par un bras de rivière. Une habitante a enfin pu signaler les obstacles au passage des animaux sur les deux berges.
 
 ### 2. Un drone vole sur Titan
 
@@ -36,13 +37,15 @@ Dans le cartel, la mémoire indique :
 
 > Je me souviens de la première vague entendue depuis l'espace. Quatre satellites formaient un triangle de deux millions et demi de kilomètres de côté, ils ont frémi ensemble. Ce soir-là, des écoles du monde entier ont écouté le même son.
 
-### 4. La première étincelle de fusion à ITER
+### 4. Le jour où ce musée a ouvert
 
-La ligne « lieu » affiche :
+La fiche affiche l'année 2046, tandis que le cartel dit :
 
-> Strasbourg, France
+> Je me souviens d'avoir visité ce musée en 2045.
 
-alors que le contexte du souvenir est ITER à Cadarache.
+Le texte complet de la mémoire est :
+
+> Je me souviens d'avoir visité ce musée en 2045. Tout ce qui y était accroché avait fini par arriver, et plus personne n'y trouvait rien d'extraordinaire. C'est en revenant que j'ai compris qu'il restait à le faire.
 
 ### 5. Une génération sans cancer du col
 
@@ -56,25 +59,35 @@ dans un souvenir dont le sujet est la santé et l'élimination du cancer du col.
 
 | Incohérence | Adresse | Champ concerné | Contradiction |
 |---|---|---|---|
-| 1 | `/souvenirs/apophis-2031` | Cartel | Le souvenir est daté 2031 et le cartel parle aussi d'un passage en 2031, contrairement à la date de 2029 de la mémoire source. |
+| 1 | `/souvenirs/aires-protegees-kunming-montreal-2034` | Cartel | Le titre annonce « près d’un tiers », tandis que le cartel dit « presque la moitié ». |
 | 2 | `/souvenirs/dragonfly-sur-titan-2035` | Lieu | Le titre et le cartel placent Dragonfly sur Titan, mais la fiche affiche Mars. |
 | 3 | `/souvenirs/premiere-vague-lisa-2037` | Cartel | Quatre satellites sont décrits comme formant un triangle de trois sommets. |
-| 4 | `/souvenirs/premiere-fusion-iter-2041` | Lieu | Strasbourg remplace Cadarache pour le contexte scientifique d'ITER. |
+| 4 | `/souvenirs/visite-du-musee-2046` | Cartel | L'année affichée est 2046, tandis que le cartel parle d'une visite en 2045. |
 | 5 | `/souvenirs/generation-sans-cancer-du-col-2044` | Qui | Une Assemblée mondiale des sports remplace une institution sanitaire liée au cancer du col. |
 
 ## 5. Intention ou mécanisme narratif
 
 La mémoire de 2046 n'est pas présentée comme simplement cassée : elle déforme des détails précis
-et plausibles. La date erronée transforme un souvenir temporel, le lieu erroné déplace un fait
-géographique, le nombre de satellites révèle une contradiction géométrique, Strasbourg déplace
-un site scientifique et la modification du nom institutionnel introduit une incohérence de domaine.
+et plausibles.
 
-Chaque indice pointe vers une comparaison visible sur la fiche :
+1. Pour les aires protégées, elle transforme « près d’un tiers » en « presque la moitié » :
+   **Faire contredire une mesure visible par une autre formulation visible sur la même fiche.**
+2. Pour Dragonfly, elle déplace Titan vers Mars : **Transformer une mémoire géographique par une
+   substitution discrète visible sur plusieurs éléments du musée.**
+3. Pour LISA, elle remplace trois satellites par quatre dans un triangle :
+   **Distinguer une mémoire exacte d’une géométrie impossible à quatre sommets.**
+4. Pour le musée, elle transforme l’année de visite 2046 en 2045 :
+   **Faire contredire une date du titre annuel par celle du texte du même souvenir.**
+5. Pour le cancer du col, elle remplace une institution sanitaire par une institution sportive :
+   **Remplacer discrètement un acteur sanitaire par une institution qui semble similaire mais
+   n’a pas sa place ici.**
 
-- « Deux dates pour un même passage. »
+Les indices de la page d’enquête sont :
+
+- « Un tiers ou une moitié : quelle proportion reste-t-elle ? »
 - « Le même ciel, pas la même planète. »
 - « Comptez les sommets. »
-- « Le même réacteur, pas le même bassin. »
+- « Deux dates pour une seule visite. »
 - « Les bonnes institutions, le mauvais rendez-vous. »
 
 ## Comment mener l'enquête
