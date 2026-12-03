@@ -222,7 +222,7 @@ function Rejeu() {
       </section>
       <section className="cadre dd-section">
         <h2 className="surtitre">Décisions enregistrées</h2>
-        {erreurListe && <p role="status">{ERREUR_RESEAU}</p>}
+        <p role="status">{erreurListe ? ERREUR_RESEAU : null}</p>
         {!decisions && !erreurListe && <p>Lecture des décisions…</p>}
         {decisions?.length === 0 && !erreurListe && <p>Aucune décision pour l’instant.</p>}
         {!!decisions?.length && (
