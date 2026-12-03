@@ -14,7 +14,7 @@ test('curl reçoit du texte sur la racine', async () => {
   const reponse = await (await app()).request('/', { headers: CURL });
   expect(reponse.status).toBe(200);
   expect(reponse.headers.get('content-type')).toBe('text/plain; charset=utf-8');
-  expect(await reponse.text()).toContain('Rémanence');
+  expect(await reponse.text()).toContain('Commandes');
 });
 
 test('un navigateur ne reçoit pas la version terminal', async () => {
