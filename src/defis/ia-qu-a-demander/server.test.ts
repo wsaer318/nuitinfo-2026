@@ -1,7 +1,14 @@
 import { expect, test } from 'vitest';
 import { creerMusee, journalEnMemoire, type Musee, SALLES } from '../../core/index.ts';
 import { creerApp } from '../../server/app.ts';
-import brancher, { AVERTISSEMENT, INSTRUCTIONS, NOM_SERVEUR } from './server.ts';
+import { RAVIVAGE_INCONNU } from './outils.ts';
+import brancher, {
+  AVERTISSEMENT,
+  INSTRUCTIONS,
+  NOM_SERVEUR,
+  RECHERCHE_VIDE,
+  SOUVENIR_INCONNU,
+} from './server.ts';
 
 function nouveauMusee(): Musee {
   return creerMusee(journalEnMemoire(), { ouvertLe: 0, horloge: () => 10 });
@@ -18,17 +25,25 @@ interface ReponseRpc {
   error?: { code: number; message: string };
 }
 
+/** Ce que voit le serveur d'une connexion : ses en-têtes et son adresse. */
+interface Connexion {
+  entetes?: Record<string, string>;
+  adresse?: string;
+}
+
 async function appeler(
   corps: unknown,
   musee = nouveauMusee(),
-  entetes: Record<string, string> = {},
+  { entetes = {}, adresse }: Connexion = {},
 ): Promise<Response> {
   const app = await creerApp([{ nom: 'ia-qu-a-demander', brancher }], musee);
-  return app.request('/mcp', {
-    method: 'POST',
-    headers: { ...ENTETES, ...entetes },
-    body: JSON.stringify(corps),
-  });
+  const env =
+    adresse === undefined ? undefined : { incoming: { socket: { remoteAddress: adresse } } };
+  return app.request(
+    '/mcp',
+    { method: 'POST', headers: { ...ENTETES, ...entetes }, body: JSON.stringify(corps) },
+    env,
+  );
 }
 
 /** Lit une réponse JSON-RPC, qu'elle arrive en JSON ou dans un flux SSE. */
@@ -52,12 +67,12 @@ async function outil(
   name: string,
   args: Record<string, unknown>,
   musee = nouveauMusee(),
-  entetes: Record<string, string> = {},
+  connexion: Connexion = {},
 ): Promise<ResultatOutil> {
   const reponse = await appeler(
     { jsonrpc: '2.0', id: 3, method: 'tools/call', params: { name, arguments: args } },
     musee,
-    entetes,
+    connexion,
   );
   expect(reponse.status).toBe(200);
   const { result, error } = await lire(reponse);
@@ -131,7 +146,8 @@ test('lire_souvenir renvoie la fiche, et une erreur claire pour un identifiant i
   expect(fiche.structuredContent?.souvenir).toMatchObject({ id: 'expresso-espace-2015' });
   const inconnu = await outil('lire_souvenir', { id: 'nulle-part' });
   expect(inconnu.isError).toBe(true);
-  expect(inconnu.content[0]?.text).toContain('nulle-part');
+  // Une phrase fixe : l'entrée reçue n'est pas recopiée.
+  expect(inconnu.content[0]?.text).toBe(SOUVENIR_INCONNU);
 });
 
 test('souvenirs_menaces respecte le nombre demandé et refuse un nombre hors bornes', async () => {
@@ -139,6 +155,32 @@ test('souvenirs_menaces respecte le nombre demandé et refuse un nombre hors bor
   expect(menaces.structuredContent?.souvenirs).toHaveLength(3);
   const tropGrand = await outil('souvenirs_menaces', { nombre: 50 });
   expect(tropGrand.isError).toBe(true);
+  expect(tropGrand.content[0]?.text).toBe('nombre doit être compris entre 1 et 10.');
+});
+
+test('les arguments invalides reçoivent une erreur en français', async () => {
+  const cas: [string, Record<string, unknown>, string][] = [
+    ['souvenirs_menaces', { nombre: '3' }, 'nombre doit être un nombre entier.'],
+    ['chercher_souvenirs', {}, 'Argument manquant : texte.'],
+    ['chercher_souvenirs', { texte: 'x'.repeat(81) }, 'texte doit compter de 1 à 80 caractères.'],
+    [
+      'lire_souvenir',
+      { id: 'Pas Un Id' },
+      'id ne contient que des minuscules sans accent, des chiffres et des tirets.',
+    ],
+    ['lister_salles', { en_trop: 1 }, 'Argument non prévu. Arguments permis : aucun.'],
+  ];
+  for (const [nom, args, message] of cas) {
+    const resultat = await outil(nom, args);
+    expect(resultat.isError, nom).toBe(true);
+    expect(resultat.content[0]?.text).toBe(message);
+  }
+});
+
+test('une recherche faite seulement d’espaces est refusée', async () => {
+  const resultat = await outil('chercher_souvenirs', { texte: '   ' });
+  expect(resultat.isError).toBe(true);
+  expect(resultat.content[0]?.text).toBe(RECHERCHE_VIDE);
 });
 
 test('aucun outil de lecture ne compte de visite', async () => {
@@ -172,14 +214,14 @@ test('raviver_souvenir confirmé compte une visite de provenance assistant', asy
 
 test('le même assistant deux fois de suite : repete, compteur inchangé', async () => {
   const musee = nouveauMusee();
-  const claude = { 'User-Agent': 'assistant-a' };
+  const claude = { adresse: '203.0.113.7' };
   await outil('raviver_souvenir', { id: ID, confirmer: true }, musee, claude);
   const encore = await outil('raviver_souvenir', { id: ID, confirmer: true }, musee, claude);
   expect(encore.structuredContent).toMatchObject({ resultat: 'repete', ravivages: 1 });
   expect(musee.etat(ID)?.ravivages).toBe(1);
-  // Un autre assistant, sur une autre connexion, compte de nouveau.
+  // Un autre assistant, depuis une autre adresse, compte de nouveau.
   const autre = await outil('raviver_souvenir', { id: ID, confirmer: true }, musee, {
-    'User-Agent': 'assistant-b',
+    adresse: '198.51.100.4',
   });
   expect(autre.structuredContent).toMatchObject({ resultat: 'accepte', ravivages: 2 });
 });
@@ -196,6 +238,6 @@ test('raviver_souvenir sur un identifiant inconnu renvoie une erreur claire', as
   const inconnu = await outil('raviver_souvenir', { id: 'nulle-part', confirmer: true }, musee);
   expect(inconnu.isError).toBe(true);
   expect(inconnu.structuredContent).toMatchObject({ resultat: 'inconnu' });
-  expect(inconnu.content[0]?.text).toContain('nulle-part');
+  expect(inconnu.content[0]?.text).toBe(RAVIVAGE_INCONNU);
   expect(musee.visites()).toEqual([]);
 });

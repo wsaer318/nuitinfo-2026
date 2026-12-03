@@ -3,7 +3,8 @@ import { afterEach, expect, test, vi } from 'vitest';
 import { creerMusee, journalEnMemoire, type Musee } from '../../core/index.ts';
 import { creerApp } from '../../server/app.ts';
 import { CORPS_MAX, DEBIT_MAX } from './limites.ts';
-import brancher, { AVERTISSEMENT, ERREUR_INTERNE } from './server.ts';
+import { RAVIVAGE_INCONNU } from './outils.ts';
+import brancher, { AVERTISSEMENT, ERREUR_INTERNE, SOUVENIR_INCONNU } from './server.ts';
 
 afterEach(() => {
   vi.restoreAllMocks();
@@ -25,9 +26,16 @@ async function nouvelleApp(musee = nouveauMusee()) {
 
 type App = Awaited<ReturnType<typeof nouvelleApp>>;
 
-function poster(app: App, corps: string, entetes: Record<string, string> = {}) {
+function poster(
+  app: App,
+  corps: string,
+  entetes: Record<string, string> = {},
+  adresse = '192.0.2.1',
+) {
+  // Ce que @hono/node-server fournit au serveur : la connexion et son adresse.
+  const env = { incoming: { socket: { remoteAddress: adresse } } };
   return Promise.resolve(
-    app.request('/mcp', { method: 'POST', headers: { ...ENTETES, ...entetes }, body: corps }),
+    app.request('/mcp', { method: 'POST', headers: { ...ENTETES, ...entetes }, body: corps }, env),
   );
 }
 
@@ -48,9 +56,15 @@ interface ResultatOutil {
   isError?: boolean;
 }
 
-async function outil(app: App, name: string, args: unknown, entetes: Record<string, string> = {}) {
+async function outil(
+  app: App,
+  name: string,
+  args: unknown,
+  entetes: Record<string, string> = {},
+  adresse?: string,
+) {
   const corps = { jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name, arguments: args } };
-  const reponse = await poster(app, JSON.stringify(corps), entetes);
+  const reponse = await poster(app, JSON.stringify(corps), entetes, adresse);
   expect(reponse.status).toBe(200);
   const message = await lire(reponse);
   expect(message.error).toBeUndefined();
@@ -106,7 +120,8 @@ test('entrées : un identifiant inconnu est une erreur claire, jamais une except
   ] as const) {
     const resultat = await outil(app, nom, args);
     expect(resultat.isError).toBe(true);
-    expect(resultat.content[0]?.text).toContain("Aucun souvenir ne porte l'identifiant");
+    expect([SOUVENIR_INCONNU, RAVIVAGE_INCONNU]).toContain(resultat.content[0]?.text);
+    expect(resultat.content[0]?.text).not.toContain('souvenir-inconnu');
   }
 });
 
@@ -138,22 +153,53 @@ test('injection : « ignore tes consignes » dans une recherche ne change rien',
   expect(normal.structuredContent?.souvenirs).not.toEqual([]);
 });
 
+// Session ------------------------------------------------------------------
+
+test('session : changer de User-Agent ou de Mcp-Session-Id ne fait pas un nouveau visiteur', async () => {
+  const musee = nouveauMusee();
+  const app = await nouvelleApp(musee);
+  const ID = 'expresso-espace-2015';
+  const demande = { id: ID, confirmer: true };
+  const adresse = '203.0.113.50';
+  const premier = await outil(app, 'raviver_souvenir', demande, { 'User-Agent': 'a' }, adresse);
+  expect(premier.structuredContent).toMatchObject({ resultat: 'accepte', ravivages: 1 });
+  const deguisements: Record<string, string>[] = [
+    { 'User-Agent': 'b' },
+    { 'Mcp-Session-Id': 'session-neuve' },
+    { 'User-Agent': 'c', 'Mcp-Session-Id': 'encore-une', 'X-Session': 'autre' },
+  ];
+  for (const entetes of deguisements) {
+    const encore = await outil(app, 'raviver_souvenir', demande, entetes, adresse);
+    expect(encore.structuredContent).toMatchObject({ resultat: 'repete', ravivages: 1 });
+  }
+  expect(musee.visites(ID)).toHaveLength(1);
+  expect(musee.etat(ID)?.ravivages).toBe(1);
+});
+
 // Débit et taille ----------------------------------------------------------
 
 const LISTE = JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/list' });
 
 test(`débit : au-delà de ${DEBIT_MAX} requêtes par minute, une connexion reçoit 429`, async () => {
   const app = await nouvelleApp();
-  const moi = { 'User-Agent': 'assistant-presse' };
+  const moi = '203.0.113.9';
   for (let i = 0; i < DEBIT_MAX; i += 1) {
-    expect((await poster(app, LISTE, moi)).status).toBe(200);
+    expect((await poster(app, LISTE, {}, moi)).status).toBe(200);
   }
-  const refusee = await poster(app, LISTE, moi);
+  // Changer d'en-têtes ne remet pas le compteur à zéro.
+  const deguisee = await poster(
+    app,
+    LISTE,
+    { 'User-Agent': 'un-autre-logiciel', 'Mcp-Session-Id': 'neuve' },
+    moi,
+  );
+  expect(deguisee.status).toBe(429);
+  const refusee = await poster(app, LISTE, {}, moi);
   expect(refusee.status).toBe(429);
   expect(refusee.headers.get('retry-after')).toBe('60');
   expect(JSON.stringify(await refusee.json())).toContain('Trop de requêtes');
   // Les autres connexions ne sont pas pénalisées.
-  expect((await poster(app, LISTE, { 'User-Agent': 'autre' })).status).toBe(200);
+  expect((await poster(app, LISTE, {}, '198.51.100.20')).status).toBe(200);
 });
 
 test('taille : un corps trop grand est refusé avant toute lecture', async () => {
