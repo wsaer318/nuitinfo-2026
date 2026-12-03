@@ -51,24 +51,16 @@ function creerMaillage(scene: THREE.Scene) {
 }
 ```
 
-**Après**
+**Après**, remplacer le retour de `creerMaillage`.
 ```ts
-import * as THREE from "three";
-
-function creerMaillage(scene: THREE.Scene) {
-  const geometrie = new THREE.BoxGeometry(1, 1, 1);
-  const materiau = new THREE.MeshBasicMaterial({ color: 0xffffff });
-  const maillage = new THREE.Mesh(geometrie, materiau);
-  scene.add(maillage);
-  return {
-    maillage,
-    detruire() {
-      scene.remove(maillage);
-      materiau.dispose();
-      geometrie.dispose();
-    },
-  };
-}
+return {
+  maillage,
+  detruire() {
+    scene.remove(maillage);
+    materiau.dispose();
+    geometrie.dispose();
+  },
+};
 ```
 
 **Comment mesurer le gain** : comparer les compteurs de textures, géométries et programmes avant et après plusieurs montages/démontages.
@@ -82,32 +74,28 @@ function creerMaillage(scene: THREE.Scene) {
 
 **Avant**
 ```ts
-import type { Camera, Scene, WebGLRenderer } from "three";
-type Controles = { addEventListener(type: "change", listener: () => void): void };
-function installer(renderer: WebGLRenderer, scene: Scene, camera: Camera, controles: Controles): void {
-  function dessiner(): void {
-    renderer.render(scene, camera);
-    requestAnimationFrame(dessiner);
+function installer(dessiner: () => void): () => void {
+  let image: number;
+  function boucle(): void {
+    dessiner();
+    image = requestAnimationFrame(boucle);
   }
-  controles.addEventListener("change", dessiner);
-  dessiner();
+  image = requestAnimationFrame(boucle);
+  return () => cancelAnimationFrame(image);
 }
 ```
 
 **Après**
 ```ts
-import type { Camera, Scene, WebGLRenderer } from "three";
-type Controles = { addEventListener(type: "change", listener: () => void): void };
-function installer(renderer: WebGLRenderer, scene: Scene, camera: Camera, controles: Controles): void {
-  let raf = 0;
-  function invalider(): void {
-    if (!raf) raf = requestAnimationFrame(() => {
-      raf = 0;
-      renderer.render(scene, camera);
-    });
-  }
-  controles.addEventListener("change", invalider);
-  invalider();
+function installer(dessiner: () => void, controles: {
+  addEventListener(type: "change", listener: () => void): void;
+  removeEventListener(type: "change", listener: () => void): void;
+}): () => void {
+  controles.addEventListener("change", dessiner);
+  dessiner();
+  return () => {
+    controles.removeEventListener("change", dessiner);
+  };
 }
 ```
 
@@ -153,7 +141,7 @@ function creerRendu(scene: Scene, largeur: number, hauteur: number) {
 **Ce que ça coûte** : bande passante, serveur sollicité en rafale et latence cumulée.
 **Comment le repérer** : `rg -n "\bfetch\(" src/`.
 **Quand ce n'est pas un problème** : les appels sont déclenchés par une action unique ou une pagination explicitement demandée.
-**Correction** : ne regrouper les éléments que si le serveur expose réellement une route de lot. Si seule une route par identifiant existe, dédupliquer les identifiants avant les GET, puis cloner les réponses pour conserver une entrée par identifiant d'origine.
+**Correction** : utiliser une route de lot si le serveur en expose une. L'exemple déduplique uniquement des GET dont la réponse est stable pendant l'opération et pour lesquels un seul résultat réussi par identifiant suffit. Garder les appels distincts si chaque lecture doit observer un état frais ou si l'échec de chaque tentative compte. La copie locale contient uniquement des réponses réussies. Un statut HTTP d'erreur reste dans les résultats et le prochain doublon retente le GET. Un rejet de `fetch` remonte à l'appelant sans être mémorisé.
 
 **Avant**
 ```ts
@@ -171,14 +159,13 @@ async function lire(ids: string[]): Promise<Response[]> {
 ```ts
 async function lire(ids: string[]): Promise<Response[]> {
   const parId = new Map<string, Response>();
-  for (const id of new Set(ids)) {
-    parId.set(id, await fetch(`/api/souvenirs/${encodeURIComponent(id)}`));
+  const reponses: Response[] = [];
+  for (const id of ids) {
+    const reponse = parId.get(id)?.clone() ?? (await fetch(`/api/souvenirs/${encodeURIComponent(id)}`));
+    if (reponse.ok && !parId.has(id)) parId.set(id, reponse);
+    reponses.push(reponse);
   }
-  return ids.map((id) => {
-    const reponse = parId.get(id);
-    if (!reponse) throw new Error(`Réponse absente pour ${id}`);
-    return reponse.clone();
-  });
+  return reponses;
 }
 ```
 
@@ -235,7 +222,9 @@ function construire(mots: string[]): string {
 **Après**
 ```ts
 function construire(mots: string[]): string {
-  return mots.map((mot) => `${mot} `).join("");
+  // Garder aussi l'espace qui suit le dernier mot.
+  const morceaux = Array.from(mots, (mot) => `${mot} `);
+  return morceaux.join("");
 }
 ```
 
@@ -246,7 +235,7 @@ function construire(mots: string[]): string {
 **Ce que ça coûte** : complexité linéaire répétée, notamment pour les listes longues.
 **Comment le repérer** : `rg -n '\.find\(' src/`, puis vérifier si l'appel est imbriqué dans une boucle qui parcourt la même collection.
 **Quand ce n'est pas un problème** : la liste reste très petite ou la recherche n'a lieu qu'une fois.
-**Correction** : construire une `Map` une fois et rechercher par clé.
+**Correction** : construire une `Map` une fois et rechercher par clé. Garder la première occurrence de chaque identifiant, comme `find`.
 
 **Avant**
 ```ts
@@ -266,7 +255,10 @@ function chercher(ids: string[], souvenirs: Souvenir[]): (Souvenir | undefined)[
 type Souvenir = { id: string };
 
 function chercher(ids: string[], souvenirs: Souvenir[]): (Souvenir | undefined)[] {
-  const souvenirsParId = new Map(souvenirs.map((item): [string, Souvenir] => [item.id, item]));
+  const souvenirsParId = new Map<string, Souvenir>();
+  for (const item of souvenirs) {
+    if (!souvenirsParId.has(item.id)) souvenirsParId.set(item.id, item);
+  }
   return ids.map((id) => souvenirsParId.get(id));
 }
 ```
@@ -292,12 +284,8 @@ export function Liste({ elements }: { elements: Entree[] }) {
 }
 ```
 
-**Après**
+**Après**, importer `useMemo` depuis `react` et garder le type `Entree`.
 ```tsx
-import { useMemo } from "react";
-
-type Entree = { id: string; nom: string; visible: boolean };
-
 export function Liste({ elements }: { elements: Entree[] }) {
   const ordonne = useMemo(
     () => elements.filter((element) => element.visible).sort((a, b) => a.nom.localeCompare(b.nom)),
@@ -319,6 +307,7 @@ export function Liste({ elements }: { elements: Entree[] }) {
 **Avant**
 ```ts
 function installer(redimensionner: () => void, actualiser: () => void): void {
+  // Chaque montage ajoute un écouteur et démarre une minuterie.
   window.addEventListener("resize", redimensionner);
   window.setInterval(actualiser, 1000);
 }
@@ -348,19 +337,25 @@ function installer(redimensionner: () => void, actualiser: () => void): () => vo
 **Avant**
 ```ts
 import * as trois from "three";
-const scene = new trois.Scene();
-const camera = new trois.PerspectiveCamera(60, largeur / hauteur, 0.1, 100);
-const renderer = new trois.WebGLRenderer({ antialias: true });
-renderer.render(scene, camera);
+
+function dessiner(largeur: number, hauteur: number): void {
+  const scene = new trois.Scene();
+  const camera = new trois.PerspectiveCamera(60, largeur / hauteur, 0.1, 100);
+  const renderer = new trois.WebGLRenderer({ antialias: true });
+  renderer.render(scene, camera);
+}
 ```
 
 **Après**
 ```ts
 import { PerspectiveCamera, Scene, WebGLRenderer } from "three";
-const scene = new Scene();
-const camera = new PerspectiveCamera(60, largeur / hauteur, 0.1, 100);
-const renderer = new WebGLRenderer({ antialias: true });
-renderer.render(scene, camera);
+
+function dessiner(largeur: number, hauteur: number): void {
+  const scene = new Scene();
+  const camera = new PerspectiveCamera(60, largeur / hauteur, 0.1, 100);
+  const renderer = new WebGLRenderer({ antialias: true });
+  renderer.render(scene, camera);
+}
 ```
 
 **Comment mesurer le gain** : comparer la taille brute et gzip du lot avant/après l'import ciblé.
