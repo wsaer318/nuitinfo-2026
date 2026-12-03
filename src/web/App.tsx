@@ -6,6 +6,7 @@ import { chargerDefis, type DefiMonte } from './defis.ts';
 import { Garde } from './Garde.tsx';
 import { FournisseurMemoire, useMemoire } from './memoire.tsx';
 import { PageDefis } from './pages/Defis.tsx';
+import { PageEphemere } from './pages/Ephemere.tsx';
 import { FicheSouvenir } from './pages/FicheSouvenir.tsx';
 import { Introuvable } from './pages/Introuvable.tsx';
 import { PageRegistre } from './pages/Registre.tsx';
@@ -108,6 +109,7 @@ export function App() {
                 <Route path="/salles/:id" element={<PageSalle />} />
                 <Route path="/souvenirs/:id" element={<FicheSouvenir />} />
                 <Route path="/registre" element={<PageRegistre />} />
+                <Route path="/ephemere" element={<PageEphemere />} />
                 <Route path="/defis" element={<PageDefis charges={defis} />} />
                 {pages.map(({ nom, Page }) =>
                   Page ? (
