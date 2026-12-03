@@ -21,4 +21,5 @@ test('un navigateur ne reçoit pas la version terminal', async () => {
   const reponse = await (await app()).request('/', { headers: NAVIGATEUR });
   // Dans ce test, rien d'autre ne sert `/` : 404 prouve que le défi a laissé passer.
   expect(reponse.status).toBe(404);
+  expect(reponse.headers.get('vary')).toContain('User-Agent');
 });

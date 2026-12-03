@@ -17,6 +17,7 @@ const brancher: DefiServeur = (app, _nom, musee) => {
     // Un navigateur : on laisse passer, le site répond comme d'habitude.
     if (!terminal(c)) {
       await next();
+      c.res.headers.append('Vary', 'User-Agent, Accept');
       return;
     }
     return texte(c, `Rémanence\n${musee.souvenirs.length} souvenirs\n`);
