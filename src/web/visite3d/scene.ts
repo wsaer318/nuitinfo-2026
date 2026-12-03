@@ -1800,7 +1800,10 @@ export function creerScene(o: OptionsScene): Scene {
         const lumiere = Math.min(1, 0.35 + p * 0.65);
         for (const { matiere, pleine } of galerie.matieres) matiere.opacity = pleine * lumiere;
         for (const { matiere, pleine, piliers } of galerie.arches) {
-          const d = Math.min(...piliers.map((p) => camera.position.distanceTo(p)));
+          let d = Number.POSITIVE_INFINITY;
+          for (const pilier of piliers) {
+            d = Math.min(d, camera.position.distanceTo(pilier));
+          }
           matiere.opacity = pleine * lumiere * limiter((d - 3) / 5, 0, 1);
         }
         galerie.batiment.visible = !uneSeule || salle === salleCourante;
@@ -1840,6 +1843,7 @@ export function creerScene(o: OptionsScene): Scene {
       publierPose();
 
       // Les traits.
+      const amortissementPresence = reduit ? 1 : amortir(3.5, dt);
       for (const trace of traces.values()) {
         const allee = presenceAllee.get(trace.salle) ?? 0;
         let voulue = allee;
@@ -1849,7 +1853,7 @@ export function creerScene(o: OptionsScene): Scene {
         // Un souvenir qui frôle la caméra s'efface : il boucherait la vue, énorme et flou.
         const proche = limiter((camera.position.distanceTo(trace.centre) - 2.5) / 3, 0, 1);
         if (trace.id !== vise) voulue *= proche;
-        trace.presence += (voulue - trace.presence) * (reduit ? 1 : amortir(3.5, dt));
+        trace.presence += (voulue - trace.presence) * amortissementPresence;
         const montre = trace.presence > 0.01;
         trace.groupe.visible = montre;
         trace.groupeHalo.visible = montre;
