@@ -1,4 +1,5 @@
-import type { EtatSouvenir, Musee, Souvenir } from '../../core/index.ts';
+import { type EtatSouvenir, type Musee, natureDe, type Souvenir } from '../../core/index.ts';
+import { traitEnTexte } from './braille.ts';
 import { centrer, couper, cyan, gras, LARGEUR, largeur, or, page, pale, regle } from './texte.ts';
 
 /** L'état écrit en toutes lettres : il n'est jamais porté par la couleur seule. */
@@ -135,6 +136,49 @@ export function salle(musee: Musee, id: string, base: string): string | null {
     regle(),
     `  Ouvrir un souvenir : curl -sL ${base}/souvenirs/IDENTIFIANT`,
     `  Retour : curl -sL ${base}/salles`,
+    '',
+  ]);
+}
+
+/** Alinéa des paragraphes ; ils sont coupés pour finir avant la 79e colonne. */
+const ALINEA = '  ';
+const MESURE = 76;
+
+function paragraphe(texte: string, habiller: (s: string) => string = (s) => s): string[] {
+  return couper(texte, MESURE).map((ligne) => ALINEA + habiller(ligne));
+}
+
+/** Un souvenir : son cartel, son trait en braille, son état et la commande pour le raviver. */
+export function souvenir(musee: Musee, id: string, base: string): string | null {
+  const s = musee.souvenir(id);
+  const etat = musee.etat(id);
+  if (!s || !etat) return null;
+
+  const couleur = natureDe(s) === 'archive' ? or : cyan;
+  const provenance = s.source
+    ? [...paragraphe(`Archive : ${s.source.reference}`), ALINEA + s.source.lien]
+    : paragraphe("Rapporté : un souvenir du futur, qui n'est pas encore arrivé.");
+
+  return page([
+    '',
+    ...paragraphe(s.titre, (ligne) => gras(couleur(ligne))),
+    ...paragraphe(`${s.annee} · ${s.lieu}`),
+    ...paragraphe(s.qui, pale),
+    '',
+    ...paragraphe(s.cartel),
+    '',
+    ...traitEnTexte(s.trait, etat.nettete).map((ligne) => ' '.repeat(20) + couleur(ligne)),
+    ...paragraphe(s.evoque, pale),
+    '',
+    `${ALINEA}État : ${NOM_ETAT[etat.etat]} · ravivé ${etat.ravivages} fois`,
+    ...provenance,
+    regle(),
+    // Une commande ne se coupe pas : chacune est seule sur sa ligne, sous sa phrase.
+    `${ALINEA}Raviver ce souvenir pour tout le monde :`,
+    `${ALINEA}  curl -sL -X POST ${base}/souvenirs/${s.id}/raviver`,
+    '',
+    `${ALINEA}Retour à la salle :`,
+    `${ALINEA}  curl -sL ${base}/salles/${s.salle}`,
     '',
   ]);
 }
