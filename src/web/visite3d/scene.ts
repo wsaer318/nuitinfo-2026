@@ -18,16 +18,20 @@
  */
 import {
   AdditiveBlending,
+  BoxGeometry,
   BufferAttribute,
   BufferGeometry,
   CanvasTexture,
   CatmullRomCurve3,
   Color,
+  DoubleSide,
+  EdgesGeometry,
   FogExp2,
   Group,
   Line,
   LinearFilter,
   LineBasicMaterial,
+  LineSegments,
   Mesh,
   MeshBasicMaterial,
   OrthographicCamera,
@@ -62,7 +66,19 @@ import {
   ZOOM_MAX,
   ZOOM_MIN,
 } from './cadrage.ts';
-import { abscisse, DEMI_LARGEUR, disposer, hacher, type Place } from './disposition.ts';
+import {
+  type Allee,
+  abscisse,
+  DEMI_CHEMIN,
+  DEMI_LARGEUR,
+  disposer,
+  FIN_GALERIE,
+  hacher,
+  MILIEU_GALERIE,
+  type Place,
+  RAYON_HALL,
+  versMonde,
+} from './disposition.ts';
 import { APPUI_INTERROMPU, type NiveauScene } from './niveau.ts';
 
 export interface ElementsScene {
@@ -223,6 +239,39 @@ function texteRonde(): CanvasTexture {
   return new CanvasTexture(toile);
 }
 
+const SERIF = '"Iowan Old Style", "Palatino Linotype", Palatino, Georgia, serif';
+const CHASSE_FIXE = 'ui-monospace, "Cascadia Code", Consolas, monospace';
+
+/** Un mot gravé au sol, dessiné à la volée. Rend la texture et le rapport largeur / hauteur. */
+function texteGrave(
+  texte: string,
+  police: string,
+  espacement = 0,
+): { texture: CanvasTexture; rapport: number } {
+  const hauteur = 96;
+  const toile = document.createElement('canvas');
+  const ctx = toile.getContext('2d');
+  const fonte = `500 ${Math.round(hauteur * 0.62)}px ${police}`;
+  let largeur = hauteur * texte.length * 0.6;
+  if (ctx) {
+    ctx.font = fonte;
+    largeur = ctx.measureText(texte).width + espacement * texte.length + hauteur * 0.4;
+  }
+  toile.width = Math.ceil(largeur);
+  toile.height = hauteur;
+  if (ctx) {
+    ctx.font = fonte;
+    ctx.fillStyle = '#ffffff';
+    ctx.textBaseline = 'middle';
+    ctx.textAlign = 'left';
+    if ('letterSpacing' in ctx) ctx.letterSpacing = `${espacement}px`;
+    ctx.fillText(texte, hauteur * 0.2, hauteur * 0.54);
+  }
+  const texture = new CanvasTexture(toile);
+  texture.anisotropy = 4;
+  return { texture, rapport: toile.width / toile.height };
+}
+
 const SOMMET_PLEIN_ECRAN = /* glsl */ `
   varying vec2 vUv;
   void main() {
@@ -272,6 +321,11 @@ interface Trace {
   reflet: Group | null;
   matiereReflet: MeshBasicMaterial | null;
   flaque: Mesh<PlaneGeometry, MeshBasicMaterial>;
+  /** Le socle de verre sombre, et le liseré de lumière qui borde son plateau. */
+  socle: Group;
+  lisere: LineBasicMaterial;
+  /** Orientation de la galerie du souvenir. */
+  angle: number;
   eclats: Points<BufferGeometry, PointsMaterial>;
   eclatsDirections: Float32Array;
   eclatsBase: Float32Array;
@@ -529,41 +583,237 @@ export function creerScene(o: OptionsScene): Scene {
       geoLigne.setAttribute('position', new BufferAttribute(positions, 3));
       geoLigne.setAttribute('color', new BufferAttribute(couleurs, 3));
     }
-    const lignes = new Map<string, Line<BufferGeometry, LineBasicMaterial>>();
+    // ---------- Le bâtiment : le hall et ses six galeries ----------
+
+    /** Ce qui s'allume avec une galerie : chaque matière et sa pleine opacité. */
+    interface Galerie {
+      allee: Allee;
+      batiment: Group;
+      matieres: { matiere: { opacity: number }; pleine: number }[];
+      /** Les arches s'effacent quand la caméra passe tout près : elles ne bouchent pas la vue. */
+      arches: { matiere: MeshBasicMaterial; pleine: number; piliers: Vector3[] }[];
+    }
+    const galeries = new Map<string, Galerie>();
+    const alleeDe = (salle: string): Allee | undefined =>
+      dispo.allees.find((a) => a.salle === salle);
+
+    const additif = (couleur: Color, opacite = 0) =>
+      garder(
+        new MeshBasicMaterial({
+          color: couleur.clone(),
+          transparent: true,
+          opacity: opacite,
+          blending: AdditiveBlending,
+          depthWrite: false,
+          side: DoubleSide,
+        }),
+      );
+
+    // Les années, gravées une fois, posées dans chaque galerie.
+    const annees = [2006, 2016, 2026, 2036, 2046].map((annee) => ({
+      annee,
+      ...texteGrave(String(annee), CHASSE_FIXE, 4),
+    }));
+    for (const a of annees) garder(a.texture);
+
+    // Une arche de lumière : deux piliers et un demi-cercle, dans le plan de la galerie.
+    function arche(demi: number, hauteur: number): CatmullRomCurve3 {
+      const pts: Vector3[] = [new Vector3(0, 0, demi), new Vector3(0, hauteur, demi)];
+      for (let i = 1; i < 24; i++) {
+        const a = (i / 24) * Math.PI;
+        pts.push(new Vector3(0, hauteur + Math.sin(a) * demi * 0.7, Math.cos(a) * demi));
+      }
+      pts.push(new Vector3(0, hauteur, -demi), new Vector3(0, 0, -demi));
+      return new CatmullRomCurve3(pts, false, 'centripetal');
+    }
+    const geoArcheEntree = garder(new TubeGeometry(arche(DEMI_CHEMIN + 0.15, 2.7), 80, 0.022, 4));
+    const geoArcheFin = garder(new TubeGeometry(arche(DEMI_CHEMIN - 0.2, 2.3), 80, 0.018, 4));
+    const geoChemin = garder(new PlaneGeometry(2 * DEMI_LARGEUR + 2.4, 2 * DEMI_CHEMIN));
+
     for (const allee of dispo.allees) {
-      const ligne = new Line(
-        geoLigne,
-        garder(
-          new LineBasicMaterial({
-            vertexColors: true,
-            transparent: true,
-            opacity: 0,
-            blending: AdditiveBlending,
-            depthWrite: false,
-          }),
+      const salle = o.salles.find((s) => s.id === allee.salle);
+      const batiment = new Group();
+      batiment.rotation.y = allee.angle;
+      scene.add(batiment);
+      const matieres: Galerie['matieres'] = [];
+      const suivre = <T extends { opacity: number }>(matiere: T, pleine: number): T => {
+        matieres.push({ matiere, pleine });
+        return matiere;
+      };
+
+      // Le chemin : une bande d'encre un peu plus claire que la nuit.
+      const chemin = new Mesh(
+        geoChemin,
+        suivre(
+          garder(
+            new MeshBasicMaterial({
+              color: 0x141b3d,
+              transparent: true,
+              opacity: 0,
+              depthWrite: false,
+            }),
+          ),
+          0.5,
         ),
       );
-      ligne.position.set(0, 0.015, allee.z);
-      ligne.renderOrder = 2;
-      scene.add(ligne);
-      lignes.set(allee.salle, ligne);
+      chemin.rotation.x = -Math.PI / 2;
+      chemin.position.set(MILIEU_GALERIE + 0.4, 0.004, 0);
+      chemin.renderOrder = 1;
+      batiment.add(chemin);
+
+      // La ligne du temps au milieu, et deux filets qui bordent le chemin.
+      for (const [v, pleine, etire] of [
+        [0, 1, 1],
+        [DEMI_CHEMIN, 0.45, 1.12],
+        [-DEMI_CHEMIN, 0.3, 1.12],
+      ] as const) {
+        const ligne = new Line(
+          geoLigne,
+          suivre(
+            garder(
+              new LineBasicMaterial({
+                vertexColors: true,
+                transparent: true,
+                opacity: 0,
+                blending: AdditiveBlending,
+                depthWrite: false,
+              }),
+            ),
+            pleine,
+          ),
+        );
+        ligne.position.set(MILIEU_GALERIE + 0.4, 0.015, v);
+        ligne.scale.x = etire;
+        ligne.renderOrder = 2;
+        batiment.add(ligne);
+      }
+
+      // Le nom de la salle, gravé au sol à l'entrée de la galerie, du côté du regard.
+      if (salle) {
+        const { texture, rapport } = texteGrave(salle.nom.toUpperCase(), SERIF, 10);
+        garder(texture);
+        const haut = 0.5;
+        const nom = new Mesh(
+          geoPlan,
+          suivre(
+            garder(
+              new MeshBasicMaterial({
+                map: texture,
+                color: BLANC.clone().multiplyScalar(0.9),
+                transparent: true,
+                opacity: 0,
+                blending: AdditiveBlending,
+                depthWrite: false,
+              }),
+            ),
+            0.85,
+          ),
+        );
+        nom.scale.set(haut * rapport, haut, 1);
+        nom.rotation.x = -Math.PI / 2;
+        nom.position.set(
+          MILIEU_GALERIE - DEMI_LARGEUR - 0.9 + (haut * rapport) / 2,
+          0.02,
+          DEMI_CHEMIN + 0.55,
+        );
+        nom.renderOrder = 3;
+        batiment.add(nom);
+      }
+
+      // Les années, au bord du chemin.
+      for (const { annee, texture, rapport } of annees) {
+        const u = abscisse(annee);
+        const haut = 0.3;
+        const couleur = annee < 2026 ? LUEUR : annee > 2026 ? AURORE : BLANC;
+        const marque = new Mesh(
+          geoPlan,
+          suivre(
+            garder(
+              new MeshBasicMaterial({
+                map: texture,
+                color: couleur.clone(),
+                transparent: true,
+                opacity: 0,
+                blending: AdditiveBlending,
+                depthWrite: false,
+              }),
+            ),
+            0.55,
+          ),
+        );
+        marque.scale.set(haut * rapport, haut, 1);
+        marque.rotation.x = -Math.PI / 2;
+        marque.position.set(MILIEU_GALERIE + u, 0.02, DEMI_CHEMIN - 0.32);
+        marque.renderOrder = 3;
+        batiment.add(marque);
+      }
+
+      // L'arche d'entrée, dorée, et celle du bout, cyan : on entre par le passé.
+      const arches: Galerie['arches'] = [];
+      for (const [geo, couleur, u, pleine] of [
+        [geoArcheEntree, LUEUR, -DEMI_LARGEUR - 1.0, 0.55],
+        [geoArcheFin, AURORE, DEMI_LARGEUR + 1.0, 0.4],
+      ] as const) {
+        const matiere = additif(couleur);
+        const maille = new Mesh(geo, matiere);
+        maille.position.x = MILIEU_GALERIE + u;
+        batiment.add(maille);
+        // Les deux piliers : c'est par eux que l'arche passe au plus près de la caméra.
+        const piliers = [DEMI_CHEMIN, -DEMI_CHEMIN].map((v) => {
+          const p = versMonde(allee.angle, u, v, 1.4);
+          return new Vector3(p.x, p.y, p.z);
+        });
+        arches.push({ matiere, pleine, piliers });
+      }
+
+      galeries.set(allee.salle, { allee, batiment, matieres, arches });
     }
+
+    // Le hall : des cercles gravés au sol, et au centre deux anneaux qui tournent
+    // lentement, l'or du passé et le cyan de l'avenir.
+    const hall = new Group();
+    scene.add(hall);
+    for (const [r, force] of [
+      [RAYON_HALL, 0.32],
+      [RAYON_HALL - 0.18, 0.12],
+      [1.5, 0.22],
+      [FIN_GALERIE + 1.6, 0.1],
+    ] as const) {
+      const cercle = new Mesh(garder(new RingGeometry(r - 0.025, r, 160)), additif(BLANC, force));
+      cercle.rotation.x = -Math.PI / 2;
+      cercle.position.y = 0.012;
+      cercle.renderOrder = 2;
+      hall.add(cercle);
+    }
+    const geoEmbleme = garder(new RingGeometry(1.25, 1.3, 96));
+    const emblemes = [LUEUR, AURORE].map((couleur, i) => {
+      const anneau = new Mesh(geoEmbleme, additif(couleur, 1));
+      anneau.position.y = 2.1;
+      anneau.rotation.y = i * (Math.PI / 2);
+      hall.add(anneau);
+      return anneau;
+    });
+    const socleHall = new Mesh(garder(new RingGeometry(0, 1.05, 64)), additif(BLANC, 0.06));
+    socleHall.rotation.x = -Math.PI / 2;
+    socleHall.position.y = 0.01;
+    hall.add(socleHall);
+
     const presenceAllee = new Map(dispo.allees.map((a) => [a.salle, 0]));
+
+    // ---------- Les socles ----------
+
+    const geoSocle = garder(new BoxGeometry(0.9, 0.5, 0.9));
+    const geoArete = garder(new EdgesGeometry(geoSocle));
+    const matiereSocle = garder(new MeshBasicMaterial({ color: 0x0a0f28 }));
 
     // ---------- Les traits ----------
 
     const geoDebut = garder(new SphereGeometry(0.05, 10, 6));
     const traces = new Map<string, Trace>();
     for (const s of o.souvenirs) {
-      const placeAllee = dispo.places.get(s.id);
-      if (!placeAllee || s.trait.length < 2) continue;
-      // Un peu de profondeur dans l'allée : les traits ne sont pas alignés au cordeau.
-      const place = {
-        x: placeAllee.x,
-        // Les allées du fond restent basses : elles ne montent pas jusqu'au texte.
-        y: 1.75 + (placeAllee.y - 1.3) * 0.2,
-        z: placeAllee.z + (hacher(`${s.id}/profondeur`) - 0.5) * 1.1,
-      };
+      const place = dispo.places.get(s.id);
+      if (!place || s.trait.length < 2) continue;
+      const angle = alleeDe(s.salle)?.angle ?? 0;
       const points = s.trait.map(([x, y, z]) => new Vector3(x, y, z));
       const courbe = new CatmullRomCurve3(points, false, 'centripetal');
       const segments = SEGMENTS[niveau];
@@ -659,6 +909,26 @@ export function creerScene(o: OptionsScene): Scene {
       flaque.name = 'flaque';
       scene.add(flaque);
 
+      // Le socle : un bloc de verre sombre, bordé d'un liseré de la couleur du souvenir.
+      const socle = new Group();
+      socle.position.set(place.x, 0.25, place.z);
+      socle.rotation.y = angle;
+      const bloc = new Mesh(geoSocle, matiereSocle);
+      bloc.renderOrder = 1;
+      socle.add(bloc);
+      const lisere = garder(
+        new LineBasicMaterial({
+          color: base.clone(),
+          transparent: true,
+          opacity: 0,
+          blending: AdditiveBlending,
+          depthWrite: false,
+        }),
+      );
+      socle.add(new LineSegments(geoArete, lisere));
+      socle.name = 'socle';
+      scene.add(socle);
+
       // Ce qui s'est détaché de la fin : quelques points qui dérivent.
       const geoEclats = garder(new BufferGeometry());
       geoEclats.setAttribute('position', new BufferAttribute(new Float32Array(N_ECLATS * 3), 3));
@@ -701,7 +971,7 @@ export function creerScene(o: OptionsScene): Scene {
 
       const partReelle = limiter(o.parts[s.id] ?? 0, 0, 1);
       // L'arrivée est une vague, de 2006 vers 2046.
-      const vague = (place.x + DEMI_LARGEUR) / (2 * DEMI_LARGEUR);
+      const vague = (place.u + DEMI_LARGEUR) / (2 * DEMI_LARGEUR);
       traces.set(s.id, {
         id: s.id,
         salle: s.salle,
@@ -718,6 +988,9 @@ export function creerScene(o: OptionsScene): Scene {
         reflet,
         matiereReflet,
         flaque,
+        socle,
+        lisere,
+        angle,
         eclats,
         eclatsDirections,
         eclatsBase: new Float32Array(N_ECLATS * 3),
@@ -748,14 +1021,17 @@ export function creerScene(o: OptionsScene): Scene {
 
     let poussiere: Points<BufferGeometry, PointsMaterial> | null = null;
     if (grand && !couper.has('poussiere')) {
-      const n = 420;
+      const n = 720;
       const positions = new Float32Array(n * 3);
       const couleurs = new Float32Array(n * 3);
       for (let i = 0; i < n; i++) {
         const alea = (k: number) => hacher(`poussiere/${i}/${k}`);
-        positions[i * 3] = (alea(1) - 0.5) * 24;
+        // Toute la rotonde, un peu plus dense près du hall.
+        const r = alea(1) ** 0.7 * (FIN_GALERIE + 2);
+        const a = alea(3) * Math.PI * 2;
+        positions[i * 3] = Math.cos(a) * r;
         positions[i * 3 + 1] = 0.1 + alea(2) * 6;
-        positions[i * 3 + 2] = (alea(3) - 0.5) * 18 - 1;
+        positions[i * 3 + 2] = Math.sin(a) * r;
         const force = 0.2 + alea(4) * 0.45;
         couleurs[i * 3] = BLANC.r * force;
         couleurs[i * 3 + 1] = BLANC.g * force;
@@ -928,13 +1204,21 @@ export function creerScene(o: OptionsScene): Scene {
       const biais = -0.3;
       if (!Number.isFinite(lacetUtil)) lacetUtil = 0;
       tangageUtil = limiter(tangageUtil, TANGAGE_MIN, TANGAGE_MAX);
-      objectif.lacet = biais + lacetUtil + balance;
       // Vue de côté, la caméra s'élève : les traits s'étagent au lieu de s'empiler.
       const hausse = plongee(lacetUtil);
+      /**
+       * Le regard se règle dans le repère de la galerie, puis tourne avec elle autour
+       * du hall, par le plus court chemin : changer de salle fait tourner la rotonde.
+       */
+      const regarder = (angle: number, local: number): number => {
+        const tour = 2 * Math.PI;
+        return angle + tour * Math.round((cam.lacet - local - angle) / tour) + local;
+      };
 
       if (vise) {
         const trace = traces.get(vise);
         if (trace) {
+          objectif.lacet = regarder(trace.angle, biais + lacetUtil);
           const d = portrait ? 8.5 : 7.4;
           objectif.distance = d;
           objectif.tangage = limiter(0.12 + tangageUtil + hausse * 0.5, 0.03, 1.1);
@@ -960,18 +1244,21 @@ export function creerScene(o: OptionsScene): Scene {
       const hauteurZone = bas - haut;
       objectif.decalage = (haut + bas) / 2 - h / 2;
       const tanZ = tanH * (hauteurZone / h);
-      // Grand spectacle et fluide, sur un écran assez large : tout le musée tient à
-      // l'écran, ses six salles l'une derrière l'autre. Sinon, une salle à la fois.
+      objectif.lacet = regarder(allee.angle, biais + lacetUtil + balance);
+      // Grand spectacle et fluide, sur un écran assez large : toute la rotonde tient à
+      // l'écran, la galerie choisie face au regard. Sinon, une galerie à la fois.
       const entier = !diorama && !portrait;
       const vide = entier || allee.souvenirs.length === 0;
       const xMin = vide ? -DEMI_LARGEUR : allee.xMin;
       const xMax = vide ? DEMI_LARGEUR : allee.xMax;
       // Sur un écran étroit, on voit une part de la salle, de face, et l'on fait défiler le reste.
-      const demiLargeur = portrait
-        ? Math.min(2.6, Math.max(2.2, (xMax - xMin) / 2 + 1.5))
-        : Math.max(3.2, (xMax - xMin) / 2 + 1.5);
-      const demiHauteur = entier ? 3.4 : 1.9;
-      const raccourci = Math.cos(biais) * 1.08;
+      const demiLargeur = entier
+        ? FIN_GALERIE * 0.95
+        : portrait
+          ? Math.min(2.6, Math.max(2.2, (xMax - xMin) / 2 + 1.5))
+          : Math.max(3.2, (xMax - xMin) / 2 + 1.5);
+      const demiHauteur = entier ? FIN_GALERIE * 0.42 : 1.9;
+      const raccourci = entier ? 1 : Math.cos(biais) * 1.08;
       const d = Math.max((demiLargeur * raccourci) / (tanH * aspect), demiHauteur / tanZ) + 1.2;
       // Toutes les bornes viennent de cadrage.ts, testées à part.
       const avant = borner(
@@ -980,30 +1267,23 @@ export function creerScene(o: OptionsScene): Scene {
       );
       zoom = avant.zoom;
       objectif.distance = distanceSure(
-        limiter(d, 4.5, 34) * (1 + defilLisse * 0.8) * zoomLisse * recul(lacetUtil),
+        limiter(d, 4.5, 60) * (1 + defilLisse * 0.8) * zoomLisse * recul(lacetUtil),
       );
       demiVisible = (objectif.distance * tanH * aspect) / Math.cos(biais) / recul(lacetUtil);
       bornesVoyage = vide ? { min: 0, max: 0 } : course(xMin, xMax, demiVisible);
       voyage = limiter(avant.voyage, bornesVoyage.min, bornesVoyage.max);
       objectif.tangage = limiter(
-        (portrait ? 0.4 : entier ? 0.46 : 0.26) + tangageUtil + hausse + defilLisse * 0.12,
+        (portrait ? 0.4 : entier ? 0.74 : 0.26) + tangageUtil + hausse + defilLisse * 0.12,
         0.03,
-        1.1,
+        1.25,
       );
-      const milieu = (xMin + xMax) / 2;
       if (entier) {
-        // Le centre du musée, un peu tiré vers la salle choisie.
-        const premiere = dispo.allees[0] ?? allee;
-        const derniere = dispo.allees[dispo.allees.length - 1] ?? allee;
-        const zCentre = (premiere.z + derniere.z) / 2;
-        const yCentre = (premiere.y + derniere.y) / 2;
-        objectif.cible.set(
-          milieu + voyage,
-          1.75 + (yCentre * 0.7 + allee.y * 0.3 - 1.3) * 0.6,
-          zCentre * 0.7 + allee.z * 0.3,
-        );
+        // Le hall au centre, un peu tiré vers la galerie choisie.
+        const c = versMonde(allee.angle, -MILIEU_GALERIE * 0.86, 0, 0.6);
+        objectif.cible.set(c.x, c.y, c.z);
       } else {
-        objectif.cible.set(milieu + voyage, 1.75 + (allee.y - 1.3) * 0.2, allee.z);
+        const c = versMonde(allee.angle, (xMin + xMax) / 2 + voyage);
+        objectif.cible.set(c.x, c.y, c.z);
       }
     }
 
@@ -1069,7 +1349,7 @@ export function creerScene(o: OptionsScene): Scene {
       if (trace && !reduit) {
         for (const autre of traces.values()) {
           if (autre.id === id || autre.salle !== trace.salle) continue;
-          const d = Math.abs(autre.place.x - trace.place.x);
+          const d = Math.abs(autre.place.u - trace.place.u);
           if (d < 4) autre.frisson = Math.max(autre.frisson, 0.35 * (1 - d / 4));
         }
       }
@@ -1499,20 +1779,26 @@ export function creerScene(o: OptionsScene): Scene {
       eclat += (eclatCible - eclat) * amortir(1.5, dt);
       flash *= Math.exp(-dt * 3);
 
-      // Les allées : celle du premier plan en pleine lumière, les autres en demi-lumière.
-      const rangCourant = rangs.get(salleCourante) ?? 0;
-      for (const [salle, ligne] of lignes) {
-        const rang = rangs.get(salle) ?? 0;
-        const derriere = rang - rangCourant;
-        // Tout le musée reste à l'écran : les autres salles en demi-lumière, celles
-        // de devant un peu plus effacées pour ne pas masquer la salle choisie.
-        let voulue = derriere === 0 ? 1 : derriere > 0 ? 0.42 : 0.28;
-        if ((diorama || l / Math.max(1, h) < 0.8) && rang !== rangCourant) voulue = 0;
+      // Les galeries : celle du premier plan en pleine lumière, les autres en demi-lumière.
+      const uneSeule = diorama || l / Math.max(1, h) < 0.8;
+      for (const [salle, galerie] of galeries) {
+        let voulue = salle === salleCourante ? 1 : uneSeule ? 0 : 0.5;
         if (vise) voulue *= 0.3;
         const p = (presenceAllee.get(salle) ?? 0) + (voulue - (presenceAllee.get(salle) ?? 0)) * a;
         presenceAllee.set(salle, p);
-        ligne.material.opacity = Math.min(1, p * p * 1.1 + 0.25 * p);
-        ligne.visible = p > 0.01;
+        // Le bâtiment reste visible même éteint : c'est l'architecture, pas un souvenir.
+        const lumiere = Math.min(1, 0.35 + p * 0.65);
+        for (const { matiere, pleine } of galerie.matieres) matiere.opacity = pleine * lumiere;
+        for (const { matiere, pleine, piliers } of galerie.arches) {
+          const d = Math.min(...piliers.map((p) => camera.position.distanceTo(p)));
+          matiere.opacity = pleine * lumiere * limiter((d - 3) / 5, 0, 1);
+        }
+        galerie.batiment.visible = !uneSeule || salle === salleCourante;
+      }
+      if (!reduit) {
+        const [or, cyan] = emblemes;
+        if (or) or.rotation.y = t * 0.25;
+        if (cyan) cyan.rotation.y = t * 0.25 + Math.PI / 2;
       }
 
       // Un trait qui s'éteint (changement de salle) ne garde pas le survol.
@@ -1550,12 +1836,20 @@ export function creerScene(o: OptionsScene): Scene {
         if (vise) {
           voulue = trace.id === vise ? 1 : trace.salle === salleCourante ? 0.018 : allee * 0.5;
         }
+        // Un souvenir qui frôle la caméra s'efface : il boucherait la vue, énorme et flou.
+        const proche = limiter((camera.position.distanceTo(trace.centre) - 2.5) / 3, 0, 1);
+        if (trace.id !== vise) voulue *= proche;
         trace.presence += (voulue - trace.presence) * (reduit ? 1 : amortir(3.5, dt));
         const montre = trace.presence > 0.01;
         trace.groupe.visible = montre;
         trace.groupeHalo.visible = montre;
         trace.flaque.visible = montre;
         if (trace.reflet) trace.reflet.visible = montre;
+        // Le socle reste en place même quand le souvenir s'éteint : la vitrine attend.
+        const galerieVisible = galeries.get(trace.salle)?.batiment.visible ?? true;
+        trace.socle.visible = galerieVisible && (proche > 0.05 || trace.id === vise);
+        trace.lisere.opacity =
+          (0.12 + 0.5 * trace.presence * (0.3 + 0.7 * trace.partReelle)) * (1 + trace.survol);
         if (!montre) continue;
 
         const enPose = pose?.id === trace.id ? pose : null;
@@ -1625,8 +1919,8 @@ export function creerScene(o: OptionsScene): Scene {
           }
         }
         trace.groupe.position.set(trace.place.x + jx, trace.place.y + jy, trace.place.z);
-        // Chaque trait fait face au regard, même quand l'allée fuit en biais.
-        const face = faceAuRegard(cam.lacet) + trace.tourne;
+        // Chaque trait fait face au regard, même quand la galerie fuit en biais.
+        const face = trace.angle + faceAuRegard(cam.lacet - trace.angle) + trace.tourne;
         trace.groupe.rotation.y = face;
         trace.groupeHalo.position.copy(trace.groupe.position);
         trace.groupeHalo.rotation.y = face;

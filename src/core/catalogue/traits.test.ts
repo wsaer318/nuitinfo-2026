@@ -37,6 +37,27 @@ test("le contour échantillonne la longueur d'arc et saute les doublons", () => 
   expect(() => contour([])).toThrow(RangeError);
 });
 
+function auPlusPres(points: readonly Point[], cible: Point): number {
+  return Math.min(
+    ...points.map((p) => Math.hypot(p[0] - cible[0], p[1] - cible[1], p[2] - cible[2])),
+  );
+}
+
+test('le contour arrondit ses angles, sauf sur un point doublé', () => {
+  const angle: Point = [1, -1, 0];
+  const arrondi = contour([[-1, -1, 0], angle, [1, 1, 0]]);
+  expect(auPlusPres(arrondi, angle)).toBeGreaterThan(0.03);
+  const vif = contour([[-1, -1, 0], angle, angle, [1, 1, 0]]);
+  expect(auPlusPres(vif, angle)).toBeLessThan(0.02);
+});
+
+test('un contour fermé revient à son départ, arrondi lui aussi', () => {
+  const coin: Point = [-1, -1, 0];
+  const carre = contour([coin, [1, -1, 0], [1, 1, 0], [-1, 1, 0], coin]);
+  expect(carre.at(-1)).toEqual(carre[0]);
+  expect(auPlusPres(carre, coin)).toBeGreaterThan(0.03);
+});
+
 test("l'onde décrit six tours en 3D, s'amplifie puis s'éteint", () => {
   const points = onde();
   const rayons = points.map(([, y, z]) => Math.hypot(y, z));
