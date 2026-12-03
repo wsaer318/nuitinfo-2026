@@ -2,7 +2,7 @@
 
 ## Le résultat contrôlé
 
-La page `/defis/data-detective` classe les souvenirs du musée par nombre de ravivages. Elle met en avant le souvenir le plus ravivé et donne accès à sa fiche, où figure le même compteur.
+La page `/defis/data-detective` classe jusqu’à cinq souvenirs, les plus ravivés parmi ceux qui ont été ravivés au moins une fois. Elle met en avant le souvenir le plus ravivé et donne accès à sa fiche, où figure le même compteur.
 
 ## La preuve
 
@@ -18,7 +18,13 @@ Si le musée est vide, la page signale que le rejeu utilise des visites d’exem
 
 ## La décision et sa trace
 
-Le visiteur peut accepter la correction ou laisser le cas à vérifier. Il choisit un motif dans la liste : doublon avéré, journal à relire ou faux positif. La section « Décisions enregistrées » restitue la date, l’heure, le souvenir, les totaux comparés, le choix et le motif. La décision la plus récente apparaît en premier, y compris après un rechargement de la page.
+Le visiteur peut accepter la correction ou laisser le cas à vérifier. Il choisit l’un des motifs affichés :
+
+- « La même visite est bien enregistrée deux fois. »
+- « Je veux relire le journal avant de corriger. »
+- « Ce sont deux visites différentes. »
+
+La section « Décisions enregistrées » restitue la date, l’heure, le souvenir, les totaux comparés, le choix et le motif. La décision la plus récente apparaît en premier, y compris après un rechargement de la page.
 
 ## Comment le voir
 
@@ -29,4 +35,4 @@ Le visiteur peut accepter la correction ou laisser le cas à vérifier. Il chois
 
 ## Limite connue
 
-Les décisions sont conservées en mémoire sur le serveur et disparaissent au redémarrage.
+Les décisions sont communes à tous les visiteurs. Le serveur conserve en mémoire les 200 dernières décisions et les 50 derniers cas rejoués. Un cas est oublié après 50 rejeux supplémentaires. Un redémarrage efface les cas et les décisions.
