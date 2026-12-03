@@ -52,9 +52,11 @@ import {
   borner,
   course,
   distanceSure,
+  faceAuRegard,
   glisser,
-  LACET_MAX,
-  rappeler,
+  plongee,
+  raccourcir,
+  recul,
   TANGAGE_MAX,
   TANGAGE_MIN,
   ZOOM_MAX,
@@ -924,16 +926,18 @@ export function creerScene(o: OptionsScene): Scene {
       const balance = reduit || diorama || vise ? 0 : 0.12 * Math.sin((t * 2 * Math.PI) / 70);
       // L'allée fuit à peine en biais : de la profondeur, mais les traits restent de face.
       const biais = -0.3;
-      lacetUtil = limiter(lacetUtil, -LACET_MAX, LACET_MAX);
+      if (!Number.isFinite(lacetUtil)) lacetUtil = 0;
       tangageUtil = limiter(tangageUtil, TANGAGE_MIN, TANGAGE_MAX);
       objectif.lacet = biais + lacetUtil + balance;
+      // Vue de côté, la caméra s'élève : les traits s'étagent au lieu de s'empiler.
+      const hausse = plongee(lacetUtil);
 
       if (vise) {
         const trace = traces.get(vise);
         if (trace) {
           const d = portrait ? 8.5 : 7.4;
           objectif.distance = d;
-          objectif.tangage = limiter(0.12 + tangageUtil, 0.03, 1.1);
+          objectif.tangage = limiter(0.12 + tangageUtil + hausse * 0.5, 0.03, 1.1);
           objectif.cible.copy(trace.centre);
           objectif.decalage = 0;
           // Le trait se range d'un côté ; son cartel occupe l'autre.
@@ -956,14 +960,17 @@ export function creerScene(o: OptionsScene): Scene {
       const hauteurZone = bas - haut;
       objectif.decalage = (haut + bas) / 2 - h / 2;
       const tanZ = tanH * (hauteurZone / h);
-      const vide = allee.souvenirs.length === 0;
+      // Grand spectacle et fluide, sur un écran assez large : tout le musée tient à
+      // l'écran, ses six salles l'une derrière l'autre. Sinon, une salle à la fois.
+      const entier = !diorama && !portrait;
+      const vide = entier || allee.souvenirs.length === 0;
       const xMin = vide ? -DEMI_LARGEUR : allee.xMin;
       const xMax = vide ? DEMI_LARGEUR : allee.xMax;
       // Sur un écran étroit, on voit une part de la salle, de face, et l'on fait défiler le reste.
       const demiLargeur = portrait
         ? Math.min(2.6, Math.max(2.2, (xMax - xMin) / 2 + 1.5))
         : Math.max(3.2, (xMax - xMin) / 2 + 1.5);
-      const demiHauteur = 1.9;
+      const demiHauteur = entier ? 3.4 : 1.9;
       const raccourci = Math.cos(biais) * 1.08;
       const d = Math.max((demiLargeur * raccourci) / (tanH * aspect), demiHauteur / tanZ) + 1.2;
       // Toutes les bornes viennent de cadrage.ts, testées à part.
@@ -972,17 +979,32 @@ export function creerScene(o: OptionsScene): Scene {
         { xMin, xMax, demiVisible },
       );
       zoom = avant.zoom;
-      objectif.distance = distanceSure(limiter(d, 4.5, 34) * (1 + defilLisse * 0.8) * zoomLisse);
-      demiVisible = (objectif.distance * tanH * aspect) / Math.cos(biais);
+      objectif.distance = distanceSure(
+        limiter(d, 4.5, 34) * (1 + defilLisse * 0.8) * zoomLisse * recul(lacetUtil),
+      );
+      demiVisible = (objectif.distance * tanH * aspect) / Math.cos(biais) / recul(lacetUtil);
       bornesVoyage = vide ? { min: 0, max: 0 } : course(xMin, xMax, demiVisible);
       voyage = limiter(avant.voyage, bornesVoyage.min, bornesVoyage.max);
       objectif.tangage = limiter(
-        (portrait ? 0.4 : 0.26) + tangageUtil + defilLisse * 0.12,
+        (portrait ? 0.4 : entier ? 0.46 : 0.26) + tangageUtil + hausse + defilLisse * 0.12,
         0.03,
         1.1,
       );
       const milieu = (xMin + xMax) / 2;
-      objectif.cible.set(milieu + voyage, 1.75 + (allee.y - 1.3) * 0.2, allee.z);
+      if (entier) {
+        // Le centre du musée, un peu tiré vers la salle choisie.
+        const premiere = dispo.allees[0] ?? allee;
+        const derniere = dispo.allees[dispo.allees.length - 1] ?? allee;
+        const zCentre = (premiere.z + derniere.z) / 2;
+        const yCentre = (premiere.y + derniere.y) / 2;
+        objectif.cible.set(
+          milieu + voyage,
+          1.75 + (yCentre * 0.7 + allee.y * 0.3 - 1.3) * 0.6,
+          zCentre * 0.7 + allee.z * 0.3,
+        );
+      } else {
+        objectif.cible.set(milieu + voyage, 1.75 + (allee.y - 1.3) * 0.2, allee.z);
+      }
     }
 
     function appliquerDecalage(): void {
@@ -1135,17 +1157,19 @@ export function creerScene(o: OptionsScene): Scene {
             const maintenant = performance.now();
             const dx = e.clientX - appui.dernierX;
             const dy = e.clientY - appui.dernierY;
-            // Glisser tire la salle comme une bande : elle suit le doigt, le long du temps.
-            if (!vise) {
+            // Écran étroit : la salle ne tient pas en largeur, glisser la fait défiler
+            // le long du temps. Ailleurs, glisser fait tourner autour de la salle.
+            const defile = !vise && l / Math.max(1, h) < 0.8;
+            if (defile) {
               const pas = (-dx * 2 * demiVisible) / Math.max(1, l);
               voyage = limiter(voyage + pas, bornesVoyage.min, bornesVoyage.max);
               // L'inertie : la vitesse du geste se prolonge au relâcher.
               const dtGeste = Math.max(8, maintenant - appui.dernierT) / 1000;
               vitesseVoyage = vitesseVoyage * 0.6 + (pas / dtGeste) * 0.4;
             }
-            // La rotation n'est qu'une parallaxe légère, qui revient de face au relâcher.
-            lacetUtil = limiter(lacetUtil - dx * 0.0012, -LACET_MAX, LACET_MAX);
-            tangageUtil = limiter(tangageUtil + dy * 0.0008, TANGAGE_MIN, TANGAGE_MAX);
+            // La rotation est libre, sur 360°, et reste où on la laisse.
+            if (!defile) lacetUtil -= dx * 0.006;
+            tangageUtil = limiter(tangageUtil + dy * 0.004, TANGAGE_MIN, TANGAGE_MAX);
             appui.dernierT = maintenant;
           }
           appui.dernierX = e.clientX;
@@ -1451,9 +1475,6 @@ export function creerScene(o: OptionsScene): Scene {
         if (vitesseVoyage !== 0 && !reduit) {
           ({ voyage, vitesse: vitesseVoyage } = glisser(voyage, vitesseVoyage, dt, bornesVoyage));
         }
-        // Le retour élastique vers la vue de face.
-        lacetUtil = reduit ? 0 : rappeler(lacetUtil, dt);
-        tangageUtil = reduit ? 0 : rappeler(tangageUtil, dt);
       }
 
       // La caméra.
@@ -1478,14 +1499,15 @@ export function creerScene(o: OptionsScene): Scene {
       eclat += (eclatCible - eclat) * amortir(1.5, dt);
       flash *= Math.exp(-dt * 3);
 
-      // Les allées : celle du premier plan en pleine lumière ; au loin, seules les deux
-      // suivantes restent en veilleuse, pour que la salle courante se détache.
+      // Les allées : celle du premier plan en pleine lumière, les autres en demi-lumière.
       const rangCourant = rangs.get(salleCourante) ?? 0;
       for (const [salle, ligne] of lignes) {
         const rang = rangs.get(salle) ?? 0;
         const derriere = rang - rangCourant;
-        let voulue = derriere === 0 ? 1 : derriere === 1 ? 0.014 : derriere === 2 ? 0.005 : 0;
-        if (diorama && rang !== rangCourant) voulue = 0;
+        // Tout le musée reste à l'écran : les autres salles en demi-lumière, celles
+        // de devant un peu plus effacées pour ne pas masquer la salle choisie.
+        let voulue = derriere === 0 ? 1 : derriere > 0 ? 0.42 : 0.28;
+        if ((diorama || l / Math.max(1, h) < 0.8) && rang !== rangCourant) voulue = 0;
         if (vise) voulue *= 0.3;
         const p = (presenceAllee.get(salle) ?? 0) + (voulue - (presenceAllee.get(salle) ?? 0)) * a;
         presenceAllee.set(salle, p);
@@ -1604,7 +1626,7 @@ export function creerScene(o: OptionsScene): Scene {
         }
         trace.groupe.position.set(trace.place.x + jx, trace.place.y + jy, trace.place.z);
         // Chaque trait fait face au regard, même quand l'allée fuit en biais.
-        const face = cam.lacet * 0.85 + trace.tourne;
+        const face = faceAuRegard(cam.lacet) + trace.tourne;
         trace.groupe.rotation.y = face;
         trace.groupeHalo.position.copy(trace.groupe.position);
         trace.groupeHalo.rotation.y = face;
@@ -1817,6 +1839,8 @@ export function creerScene(o: OptionsScene): Scene {
         vise = null;
       },
       recadrer() {
+        // Retour de face par le plus court chemin, même après plusieurs tours.
+        cam.lacet += raccourcir(lacetUtil) - lacetUtil;
         lacetUtil = 0;
         tangageUtil = 0;
         vitesseVoyage = 0;

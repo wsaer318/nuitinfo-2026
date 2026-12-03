@@ -151,11 +151,15 @@ function Aide() {
         <dd>Les flèches et le nom de la salle, en bas.</dd>
       </div>
       <div>
-        <dt>Voyager dans le temps</dt>
+        <dt>Tourner autour de la salle</dt>
         <dd>
-          Glisser sur la scène fait défiler la salle ; ou les points de la ligne 2006–2046, ou
-          glisser le long de la ligne.
+          Glisser sur la scène, dans tous les sens ; « Vue d'ensemble » ramène de face. Sur un écran
+          étroit, glisser fait défiler la salle.
         </dd>
+      </div>
+      <div>
+        <dt>Voyager dans le temps</dt>
+        <dd>Les points de la ligne 2006–2046, ou glisser le long de la ligne.</dd>
       </div>
       <div>
         <dt>Approcher un souvenir</dt>

@@ -7,9 +7,13 @@ import {
   DISTANCE_MIN,
   distanceSure,
   espacerPoints,
+  faceAuRegard,
   glisser,
-  LACET_MAX,
-  rappeler,
+  PLONGEE_DE_COTE,
+  plongee,
+  RECUL_DE_COTE,
+  raccourcir,
+  recul,
   TANGAGE_MAX,
   TANGAGE_MIN,
   ZOOM_MAX,
@@ -20,11 +24,16 @@ import { DEMI_LARGEUR, disposer } from './disposition.ts';
 const { allees } = disposer(SOUVENIRS, SALLES);
 
 describe('borner', () => {
-  it('ne laisse jamais la vue tourner au point de voir la salle par la tranche', () => {
-    for (const lacet of [-50, -1.4, -0.31, 0, 0.31, 1.4, 50, Number.NaN]) {
+  it('laisse tourner librement autour de la salle, et écarte un angle absurde', () => {
+    for (const lacet of [-50, -1.4, 0, 1.4, Math.PI, 50]) {
       const g = borner({ ...CADRAGE_PROPRE, lacet }, { xMin: -5, xMax: 5, demiVisible: 6 });
-      expect(Math.abs(g.lacet)).toBeLessThanOrEqual(LACET_MAX);
+      expect(g.lacet).toBe(lacet);
     }
+    const g = borner(
+      { ...CADRAGE_PROPRE, lacet: Number.NaN },
+      { xMin: -5, xMax: 5, demiVisible: 6 },
+    );
+    expect(g.lacet).toBe(0);
   });
 
   it('garde le tangage et le zoom dans leurs plages, même devant des valeurs absurdes', () => {
@@ -74,11 +83,32 @@ describe('distanceSure', () => {
   });
 });
 
-describe('rappeler', () => {
-  it('ramène la parallaxe de face en moins d’une seconde', () => {
-    let lacet = LACET_MAX;
-    for (let t = 0; t < 1; t += 1 / 60) lacet = rappeler(lacet, 1 / 60);
-    expect(Math.abs(lacet)).toBeLessThan(LACET_MAX * 0.01);
+describe('tourner autour de la salle', () => {
+  it('revient de face par le chemin le plus court, même après plusieurs tours', () => {
+    expect(raccourcir(0)).toBe(0);
+    expect(raccourcir(Math.PI * 4)).toBeCloseTo(0, 9);
+    expect(raccourcir(Math.PI * 2 + 0.5)).toBeCloseTo(0.5, 9);
+    expect(raccourcir(-Math.PI * 6 - 0.5)).toBeCloseTo(-0.5, 9);
+    expect(raccourcir(Number.NaN)).toBe(0);
+    for (const a of [-40, -3.2, 3.2, 40])
+      expect(Math.abs(raccourcir(a))).toBeLessThanOrEqual(Math.PI);
+  });
+
+  it('élève la caméra sur le côté, pas de face ni de dos', () => {
+    expect(plongee(0)).toBe(0);
+    expect(plongee(Math.PI)).toBeCloseTo(0, 9);
+    expect(plongee(Math.PI / 2)).toBeCloseTo(PLONGEE_DE_COTE, 9);
+    expect(plongee(-Math.PI / 2)).toBeCloseTo(PLONGEE_DE_COTE, 9);
+    expect(recul(0)).toBe(1);
+    expect(recul(Math.PI / 2)).toBeCloseTo(1 + RECUL_DE_COTE, 9);
+    expect(recul(Number.NaN)).toBe(1);
+  });
+
+  it('tourne chaque trait vers le regard, sans jamais le montrer en miroir', () => {
+    for (let lacet = -7; lacet <= 7; lacet += 0.1) {
+      expect(Math.abs(faceAuRegard(lacet) - lacet)).toBeLessThanOrEqual(0.15 + 1e-9);
+    }
+    expect(faceAuRegard(Math.PI)).toBeCloseTo(Math.PI, 9);
   });
 });
 
