@@ -8,7 +8,7 @@ test.each([
   ['hélice', helice()],
   ['spirale', spirale()],
   ['orbite', orbite()],
-  ['plume', plume('M -0.9 -0.5 C -0.4 0.9 0.4 0.9 0.9 -0.5 O 0 -0.5 0.9 0 -180')],
+  ['plume', plume('M -0.9 -0.5 C -0.4 0.9 0.4 0.9 0.9 -0.5 O 0 -0.5 0.45 0 -180')],
   [
     'contour',
     contour([
@@ -126,4 +126,27 @@ test("le signal s'accélère et grandit, puis s'éteint à plat", () => {
   expect(passages.length).toBeGreaterThanOrEqual(7);
   const ecarts = passages.slice(1).map((x, i) => x - (passages[i] ?? 0));
   expect(ecarts.at(-1)).toBeLessThan((ecarts[0] ?? 0) / 2);
+});
+
+test('la plume refuse les chemins mal formés', () => {
+  expect(() => plume('M 0 0 L 0.4 V 0.9')).toThrow(RangeError);
+  expect(() => plume('M 0 0 L 0.4')).toThrow(RangeError);
+  expect(() => plume('M 0 0 O 0 0 0.5 0 1e309')).toThrow(RangeError);
+  expect(() => plume('M 0 0 O 0 0 0.5 0 5000')).toThrow(RangeError);
+  expect(() => plume('M 0 0 L 1.5 0')).toThrow(RangeError);
+  expect(() => plume('M 0 0 L 1 0', Number.NaN)).toThrow(RangeError);
+  expect(() => signal(Number.NaN)).toThrow(RangeError);
+});
+
+test('une fermeture sur le départ ne casse pas la plume', () => {
+  const trait = plume('M 0 0 L 1 0 L 0 0 Z');
+  expect(trait).toHaveLength(NB_POINTS);
+  expect(trait[0]?.slice(0, 2)).toEqual([0, 0]);
+});
+
+test('trop d’angles vifs : 128 points quand même, du départ à l’arrivée', () => {
+  const zigzag = Array.from({ length: 130 }, (_, i) => `L ${(i + 1) / 131} ${i % 2}`).join(' ');
+  const trait = plume(`M 0 0 ${zigzag}`);
+  expect(trait).toHaveLength(NB_POINTS);
+  expect(trait[0]?.slice(0, 2)).toEqual([0, 0]);
 });

@@ -639,8 +639,7 @@ export const SOUVENIRS: readonly Souvenir[] = [
       'M -0.425 0.736 L 0 0 C 0.05 0.35 0.3 0.55 0.52 0.5 C 0.5 0.25 0.3 0.05 0 0 ' +
         'L 0.85 0 O 0 0 0.85 0 360',
     ),
-    evoque:
-      'Un cercle partagé en trois : une part, marquée d’une feuille, celle de la planète désormais protégée.',
+    evoque: 'Un cercle dont un tiers porte une feuille : la part de la planète désormais protégée.',
   },
   {
     id: 'dragonfly-sur-titan-2035',

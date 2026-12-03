@@ -71,6 +71,9 @@ export function onde(amplitude = 0.72): Point[] {
  * fréquence et l'amplitude montent, puis s'éteignent d'un coup.
  */
 export function signal(amplitude = 0.8): Point[] {
+  if (!Number.isFinite(amplitude) || amplitude <= 0 || amplitude > 1) {
+    throw new RangeError("L'amplitude du signal est comprise entre 0 et 1.");
+  }
   const pic = 0.8;
   const depart = 3;
   const montee = 11;
@@ -123,10 +126,24 @@ const ANGLE_VIF = 0.35;
 
 type Point2 = [number, number];
 
-/** Lit les nombres d'une commande de chemin. */
-function lireNombres(texte: string): number[] {
-  const nombres = texte.match(/-?(?:\d+\.?\d*|\.\d+)(?:e-?\d+)?/gi) ?? [];
-  return nombres.map(Number);
+/** Nombre de valeurs attendues après chaque commande. */
+const ARITE: Readonly<Record<string, number>> = { M: 2, L: 2, Q: 4, C: 6, O: 5, Z: 0 };
+/** Un arc ne fait pas plus de deux tours : au-delà, c'est une erreur de saisie. */
+const ARC_MAX = 720;
+
+/** Lit les nombres d'une commande de chemin : décimaux simples et finis, en nombre exact. */
+function lireNombres(lettre: string, texte: string): number[] {
+  const jetons = texte.split(/[\s,]+/).filter(Boolean);
+  if (jetons.length !== ARITE[lettre]) {
+    throw new RangeError(`La commande ${lettre} attend ${ARITE[lettre]} nombres.`);
+  }
+  return jetons.map((jeton) => {
+    const valeur = Number(jeton);
+    if (!/^-?(?:\d+\.?\d*|\.\d+)$/.test(jeton) || !Number.isFinite(valeur)) {
+      throw new RangeError(`Nombre illisible dans le chemin : ${jeton}`);
+    }
+    return valeur;
+  });
 }
 
 /**
@@ -134,13 +151,17 @@ function lireNombres(texte: string): number[] {
  * lève jamais : un trait de lumière est continu, donc un seul `M`, au début.
  */
 function aplatir(chemin: string): Point2[][] {
-  const commandes = chemin.match(/[MLCQOZ][^MLCQOZ]*/gi) ?? [];
+  const commandes = chemin.trim().match(/[A-Za-z][^A-Za-z]*/g) ?? [];
+  if (commandes.join('').length !== chemin.trim().length) {
+    throw new RangeError('Un chemin commence par M.');
+  }
   const morceaux: Point2[][] = [];
   let courant: Point2 | null = null;
   let depart: Point2 | null = null;
   for (const commande of commandes) {
-    const lettre = commande[0]?.toUpperCase();
-    const n = lireNombres(commande.slice(1));
+    const lettre = commande[0]?.toUpperCase() ?? '';
+    if (!(lettre in ARITE)) throw new RangeError(`Commande de chemin inconnue : ${lettre}`);
+    const n = lireNombres(lettre, commande.slice(1));
     const v = (i: number) => n[i] ?? 0;
     if (lettre === 'M') {
       if (courant) throw new RangeError('Un trait ne lève pas le crayon : un seul M, au début.');
@@ -182,6 +203,7 @@ function aplatir(chemin: string): Point2[][] {
       // (sens trigonométrique si l'arrivée est plus grande). Le crayon rejoint
       // d'abord le début de l'arc en ligne droite, s'il n'y est pas déjà.
       const [cx, cy, r, a0, a1] = [v(0), v(1), v(2), v(3), v(4)];
+      if (Math.abs(a1 - a0) > ARC_MAX) throw new RangeError('Un arc fait deux tours au plus.');
       const angle = (degres: number) => (degres * Math.PI) / 180;
       const pas = Math.max(8, Math.ceil((Math.abs(a1 - a0) / 360) * PAS_SEGMENT * 2));
       const entree: Point2 = [cx + r * Math.cos(angle(a0)), cy + r * Math.sin(angle(a0))];
@@ -223,7 +245,11 @@ function repartir(polyligne: readonly Point2[], vifs: ReadonlySet<number>): Poin
   }
   const total = cumul.at(-1) ?? 0;
   if (total === 0) return Array.from({ length: NB_POINTS }, () => polyligne[0] as Point2);
-  const bornes = [0, ...[...vifs].sort((x, y) => x - y), polyligne.length - 1];
+  const dernier = polyligne.length - 1;
+  // Sans place pour un point par tronçon, on renonce aux angles vifs.
+  const interieurs = [...vifs].filter((i) => i > 0 && i < dernier).sort((x, y) => x - y);
+  const gardes = interieurs.length < NB_POINTS - 1 ? interieurs : [];
+  const bornes = [0, ...gardes, dernier];
   const longueurs = bornes.slice(1).map((b, k) => (cumul[b] ?? 0) - (cumul[bornes[k] ?? 0] ?? 0));
   // Chaque tronçon reçoit des points en proportion de sa longueur, un au moins.
   const parts = longueurs.map((l) => Math.max(1, Math.round((l / total) * (NB_POINTS - 1))));
@@ -279,28 +305,35 @@ function repartir(polyligne: readonly Point2[], vifs: ReadonlySet<number>): Poin
  * y courberait les lignes droites.
  */
 export function plume(chemin: string, relief = 0.15): Point[] {
+  if (!Number.isFinite(relief) || Math.abs(relief) > 1) {
+    throw new RangeError('Le relief est un nombre entre -1 et 1.');
+  }
   const morceaux = aplatir(chemin);
   const polyligne: Point2[] = [];
   const vifs = new Set<number>();
   for (const morceau of morceaux) {
     const debut = polyligne.length;
     const precedent = polyligne.at(-1);
-    const suite = precedent ? morceau.slice(1) : morceau;
+    const suite = (precedent ? morceau.slice(1) : morceau).filter((p, i, liste) => {
+      const avant = i === 0 ? precedent : liste[i - 1];
+      return !avant || avant[0] !== p[0] || avant[1] !== p[1];
+    });
     // Angle entre l'arrivée du morceau précédent et le départ de celui-ci.
     if (precedent && debut >= 2 && suite.length) {
       const entree = direction(polyligne[debut - 2] as Point2, precedent);
       const sortie = direction(precedent, suite[0] as Point2);
       if (ecart(entree, sortie) > ANGLE_VIF) vifs.add(debut - 1);
     }
-    for (const point of suite) {
-      const dernier = polyligne.at(-1);
-      if (dernier && dernier[0] === point[0] && dernier[1] === point[1]) continue;
-      polyligne.push(point);
+    polyligne.push(...suite);
+  }
+  for (const [x, y] of polyligne) {
+    if (Math.abs(x) > 1 + 1e-9 || Math.abs(y) > 1 + 1e-9) {
+      throw new RangeError('Un trait tient dans le carré de -1 à 1.');
     }
   }
-  return repartir(polyligne, vifs).map(([x, y]): Point => {
-    const z = relief * (0.5 - x * x);
-    return [arrondir(limiter(x)), arrondir(limiter(y)), arrondir(limiter(z))];
+  return repartir(polyligne, vifs).map(([brut, y]): Point => {
+    const x = limiter(brut);
+    return [arrondir(x), arrondir(limiter(y)), arrondir(relief * (0.5 - x * x))];
   });
 }
 
