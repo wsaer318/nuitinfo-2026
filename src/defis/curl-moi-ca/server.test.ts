@@ -74,6 +74,18 @@ test('raviver depuis le terminal compte une visite que le web voit', async () =>
   expect(await ravivages()).toBe(1);
 });
 
+test('curl reçoit l’exposition éphémère, le navigateur passe son chemin', async () => {
+  const serveur = await app();
+  const texte = await serveur.request('/ephemere', { headers: CURL });
+  expect(texte.status).toBe(200);
+  expect(texte.headers.get('content-type')).toBe('text/plain; charset=utf-8');
+  expect(await texte.text()).toContain("L'exposition éphémère");
+  const page = await serveur.request('/ephemere', { headers: NAVIGATEUR });
+  // Rien d'autre ne sert `/ephemere` dans ce test : 404 prouve que le défi a laissé passer.
+  expect(page.status).toBe(404);
+  expect(await page.text()).not.toContain('éphémère');
+});
+
 test('raviver un souvenir inconnu répond 404', async () => {
   const reponse = await (await app()).request('/souvenirs/inconnu/raviver', {
     method: 'POST',
