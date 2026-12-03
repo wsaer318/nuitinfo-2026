@@ -183,6 +183,12 @@ function Aide() {
           ferme.
         </dd>
       </div>
+      <div>
+        <dt>Les défis de l'équipe</dt>
+        <dd>
+          La page « Les défis », dans la barre du haut ou dans le plan du musée, en bas des Pages.
+        </dd>
+      </div>
     </dl>
   );
 }

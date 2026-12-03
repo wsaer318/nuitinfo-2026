@@ -6,6 +6,7 @@ import {
   listerSalles,
   MAX_RESULTATS,
   normaliser,
+  RAVIVAGE_INCONNU,
   raviverSouvenir,
   souvenirsMenaces,
 } from './outils.ts';
@@ -101,7 +102,10 @@ test('raviver sans confirmer ne fait rien et dit ce qui se passerait', () => {
     souvenir: { id: ID, titre: 'Le premier expresso dans l’espace' },
     etat: 'voile',
   });
-  expect(issue.message).toContain('net pour tous les visiteurs');
+  // Au conditionnel : le musée peut encore répondre « repete » ou « sature ».
+  expect(issue.message).toContain('le rendrait net pour tous les visiteurs');
+  expect(issue.message).toContain('compterait une visite');
+  expect(issue.message).toContain('sauf si');
   expect(issue.message).toContain("aujourd'hui voilé");
   expect(issue.erreur).toBe(false);
   expect(m.visites()).toEqual([]);
@@ -134,6 +138,7 @@ test('chaque résultat du musée a sa phrase', () => {
   ]);
   expect(repete.donnees.ravivages).toBe(1);
   expect(inconnu.erreur).toBe(true);
+  expect(inconnu.message).toBe(RAVIVAGE_INCONNU);
   // Trente ravivages acceptés dans la minute saturent le musée.
   for (let i = 0; i < 29; i += 1) raviverSouvenir(m, { id: ID, confirmer: true }, `autre-${i}`);
   const sature = raviverSouvenir(m, { id: ID, confirmer: true }, 'derniere');
@@ -141,4 +146,9 @@ test('chaque résultat du musée a sa phrase', () => {
   for (const issue of [accepte, repete, inconnu, sature]) messages.add(issue.message);
   expect(messages.size).toBe(4);
   expect(m.visites()).toHaveLength(30);
+});
+
+test('chercher_souvenirs ne trouve rien pour un texte sans aucun mot', () => {
+  expect(chercherSouvenirs(musee(), { texte: '   ' })).toEqual([]);
+  expect(chercherSouvenirs(musee(), { texte: '\t \u00a0\n' })).toEqual([]);
 });

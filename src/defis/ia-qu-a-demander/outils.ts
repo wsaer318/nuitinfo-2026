@@ -84,13 +84,16 @@ export function listerSalles(musee: Musee): SalleResumee[] {
 
 /**
  * Cherche chaque mot de `texte` dans le titre, le cartel, le lieu, les
- * personnes et la description du trait. Tous les mots doivent s'y trouver.
+ * personnes et la description du trait. Tous les mots doivent s'y trouver ;
+ * un texte sans aucun mot ne trouve rien.
  */
 export function chercherSouvenirs(
   musee: Musee,
   demande: { texte: string; salle?: IdSalle; etat?: EtatSouvenir },
 ): SouvenirTrouve[] {
   const mots = normaliser(demande.texte).split(/\s+/).filter(Boolean);
+  // Sans aucun mot, tout correspondrait : une recherche vide ne trouve rien.
+  if (mots.length === 0) return [];
   return musee.souvenirs
     .filter((souvenir) => demande.salle === undefined || souvenir.salle === demande.salle)
     .filter((souvenir) => {
@@ -138,11 +141,16 @@ const LIBELLES: Record<EtatSouvenir, string> = {
   'presque-efface': 'presque effacé',
 };
 
+export const RAVIVAGE_INCONNU =
+  "Aucun souvenir ne porte cet identifiant : rien n'a été ravivé. Utilise chercher_souvenirs " +
+  'pour trouver le bon identifiant.';
+
 /** Ce que renvoie `raviver_souvenir` : des données, une phrase, et s'il s'agit d'une erreur. */
 export interface IssueRavivage {
   donnees: {
     resultat: Resultat | 'a-confirmer';
-    souvenir: { id: string; titre?: string };
+    /** Absent si l'identifiant est inconnu : l'entrée reçue n'est pas recopiée. */
+    souvenir?: { id: string; titre: string };
     etat?: EtatSouvenir;
     ravivages?: number;
     visite?: string;
@@ -165,8 +173,8 @@ export function raviverSouvenir(
   const souvenir = musee.souvenir(id);
   if (!souvenir) {
     return {
-      donnees: { resultat: 'inconnu', souvenir: { id } },
-      message: `Aucun souvenir ne porte l'identifiant « ${id} » : rien n'a été ravivé. Utilise chercher_souvenirs pour trouver le bon identifiant.`,
+      donnees: { resultat: 'inconnu' },
+      message: RAVIVAGE_INCONNU,
       erreur: true,
     };
   }
@@ -178,9 +186,11 @@ export function raviverSouvenir(
       donnees: { resultat: 'a-confirmer', souvenir: nom, etat: avant?.etat },
       message:
         `Rien n'a encore été fait. Raviver « ${souvenir.titre} » ` +
-        `(aujourd'hui ${LIBELLES[avant?.etat ?? 'net']}) le rendra net pour tous les visiteurs ` +
-        'du musée et comptera une visite de provenance « assistant ». Si la personne est ' +
-        "d'accord, rappelle raviver_souvenir avec le même id et confirmer: true.",
+        `(aujourd'hui ${LIBELLES[avant?.etat ?? 'net']}) le rendrait net pour tous les ` +
+        'visiteurs du musée et compterait une visite de provenance « assistant », sauf si tu ' +
+        "l'as déjà ravivé il y a moins de dix minutes ou si le musée reçoit trop de ravivages à " +
+        "ce moment-là. Si la personne est d'accord, rappelle raviver_souvenir avec le même id " +
+        'et confirmer: true.',
       erreur: false,
     };
   }
@@ -213,8 +223,8 @@ export function raviverSouvenir(
       };
     case 'inconnu':
       return {
-        donnees: { resultat: 'inconnu', souvenir: { id } },
-        message: `Aucun souvenir ne porte l'identifiant « ${id} » : rien n'a été ravivé.`,
+        donnees: { resultat: 'inconnu' },
+        message: RAVIVAGE_INCONNU,
         erreur: true,
       };
   }
