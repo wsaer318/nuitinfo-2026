@@ -1,5 +1,14 @@
 # Mesure GreenSkill
 
+**Provenance** — commit non noté ; à rejouer.
+
+Pour produire un nouveau relevé depuis la racine du dépôt, partir du commit à analyser et noter le résultat de `git rev-parse HEAD`. Compiler cette version puis lancer le script sur les fichiers obtenus.
+
+```sh
+npm run build
+node specs/006-greenskill/greenskill-analyser/scripts/mesurer.mjs
+```
+
 ## Poids des fichiers compilés
 
 | Fichier | Octets | Gzip |

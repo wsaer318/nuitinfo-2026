@@ -26,7 +26,13 @@ description: Détecte et corrige les structures de code qui surconsomment (proce
 ## La méthode
 
 1. **Cibler** : identifier le fichier ou le dossier demandé. Sans cible précise, analyser `src/`.
-2. **Mesurer avant** : lancer `node specs/006-greenskill/greenskill-analyser/scripts/mesurer.mjs` depuis la racine du projet et conserver intégralement la sortie.
+2. **Mesurer avant** : rester à la racine du projet analysé et appeler le script par son chemin dans le dossier du skill. Conserver intégralement la sortie.
+
+   - Dans ce dépôt, `node specs/006-greenskill/greenskill-analyser/scripts/mesurer.mjs`.
+   - Pour une installation locale au projet, `node .claude/skills/greenskill-analyser/scripts/mesurer.mjs`.
+   - Pour une installation globale, `node ~/.claude/skills/greenskill-analyser/scripts/mesurer.mjs` dans un shell qui développe `~`, ou `node "$HOME/.claude/skills/greenskill-analyser/scripts/mesurer.mjs"` sous PowerShell.
+
+   Le premier argument est un dossier source, `src` par défaut. Pour analyser un fichier, passer son dossier parent, par exemple `src/web/visite3d` pour `src/web/visite3d/scene.ts`. Compléter par un relevé des seuls motifs et lignes du fichier à l'aide de `references/motifs.md`, car le script donne le total du dossier et n'affiche que les trois fichiers les plus concernés par motif. Le poids compilé couvre le second dossier d'entrée, `dist/web/assets` par défaut.
 3. **Détecter** : rechercher chaque motif décrit dans `references/motifs.md` dans la cible.
 4. **Classer** : noter chaque constat par coût estimé — fort, moyen ou faible — et par risque de correction.
 5. **Corriger** : traiter un motif à la fois. Relancer les tests après chaque correction. Revenir en arrière si un test échoue.
