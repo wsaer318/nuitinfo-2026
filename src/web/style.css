@@ -2770,6 +2770,22 @@ html:not(.polices-pretes) .seuil__titre .logo circle {
   min-height: 1.6em;
 }
 
+/* ---------- Zoom 200 % et petit écran ---------- */
+
+.barre,
+.pied__salles,
+.fil,
+.ephemere__liste {
+  flex-wrap: wrap;
+  min-width: 0;
+}
+
+:where(.barre a, .pied a, .fil a, .ephemere a, .commutateur__choix) {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+}
+
 /* ---------- Les défis ---------- */
 
 .defis {
