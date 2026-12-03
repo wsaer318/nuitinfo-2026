@@ -1,10 +1,15 @@
 import { expect, test } from 'vitest';
 import { creerMusee, journalEnMemoire } from '../../core/index.ts';
-import { accueil } from './ecrans.ts';
+import { accueil, salle, salles } from './ecrans.ts';
 import { largeur } from './texte.ts';
 
 const musee = creerMusee(journalEnMemoire(), { ouvertLe: 0, horloge: () => 10 });
-const ecran = accueil(musee, 'http://exemple.test');
+const base = 'http://exemple.test';
+const ecran = accueil(musee, base);
+
+function lignesTrop(texte: string): string[] {
+  return texte.split('\n').filter((ligne) => largeur(ligne) > 80);
+}
 
 test("l'accueil porte le nom et la commande des salles", () => {
   expect(ecran).toContain('RÉMANENCE');
@@ -22,4 +27,23 @@ test("chaque ligne de l'accueil tient en 80 colonnes", () => {
 
 test("l'accueil finit par un saut de ligne", () => {
   expect(ecran.endsWith('\n')).toBe(true);
+});
+
+test('les six salles sont listées avec leur commande', () => {
+  const texte = salles(musee, base);
+  for (const s of musee.salles) expect(texte).toContain(s.nom);
+  expect(texte).toContain('curl -sL http://exemple.test/salles/soigner');
+});
+
+test('une salle liste ses souvenirs avec leur chemin', () => {
+  expect(salle(musee, 'explorer', base)).toContain('/souvenirs/onde-gravitationnelle-2015');
+});
+
+test('une salle inconnue ne donne pas d’écran', () => {
+  expect(salle(musee, 'inconnue', base)).toBeNull();
+});
+
+test('les écrans des salles tiennent en 80 colonnes', () => {
+  expect(lignesTrop(salles(musee, base))).toEqual([]);
+  for (const s of musee.salles) expect(lignesTrop(salle(musee, s.id, base) ?? '')).toEqual([]);
 });
