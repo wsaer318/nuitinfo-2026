@@ -45,4 +45,20 @@ export function brancherRoutesMusee(app: Hono, musee: Musee): void {
     if (reponse.resultat === 'sature') return c.json({ resultat: 'sature' }, 429);
     return c.json(reponse);
   });
+
+  app.get('/api/promesses', (c) => c.json({ promesses: musee.promesses() }));
+
+  app.post('/api/promesses', async (c) => {
+    let corps: unknown;
+    try {
+      corps = await c.req.json();
+    } catch {
+      return c.json({ erreur: 'Corps JSON invalide' }, 400);
+    }
+    const souvenir =
+      corps && typeof corps === 'object' && 'souvenir' in corps ? corps.souvenir : undefined;
+    if (typeof souvenir !== 'string') return c.json({ erreur: 'Souvenir manquant' }, 400);
+    if (!musee.promettre(souvenir)) return c.json({ erreur: 'souvenir inconnu' }, 404);
+    return c.json({ souvenir, promesses: musee.promesses()[souvenir] ?? 0 });
+  });
 }
