@@ -8,6 +8,7 @@ import { FournisseurMemoire, useMemoire } from './memoire.tsx';
 import { PageDefis } from './pages/Defis.tsx';
 import { PageEphemere } from './pages/Ephemere.tsx';
 import { FicheSouvenir } from './pages/FicheSouvenir.tsx';
+import { PageGuidee } from './pages/Guidee.tsx';
 import { Introuvable } from './pages/Introuvable.tsx';
 import { PageRegistre } from './pages/Registre.tsx';
 import { PageSalle } from './pages/Salle.tsx';
@@ -49,6 +50,9 @@ function Pied() {
           </li>
           <li>
             <LienVue to="/ephemere">Exposition éphémère</LienVue>
+          </li>
+          <li>
+            <LienVue to="/guidee">Visite guidée</LienVue>
           </li>
           {SALLES.map((salle) => (
             <li key={salle.id}>
@@ -112,6 +116,7 @@ export function App() {
                 <Route path="/salles/:id" element={<PageSalle />} />
                 <Route path="/souvenirs/:id" element={<FicheSouvenir />} />
                 <Route path="/registre" element={<PageRegistre />} />
+                <Route path="/guidee" element={<PageGuidee />} />
                 <Route path="/ephemere" element={<PageEphemere />} />
                 <Route path="/defis" element={<PageDefis charges={defis} />} />
                 {pages.map(({ nom, Page }) =>
