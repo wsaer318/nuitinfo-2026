@@ -220,13 +220,19 @@ export function ravivage(musee: Musee, id: string, resultat: Resultat, base: str
     corps.push(`${ALINEA}${MESSAGES[resultat === 'accepte' ? 'inconnu' : resultat]}`);
   }
 
+  // L'identifiant reçu dans l'adresse n'est jamais recopié dans une commande :
+  // un lien piégé pourrait sinon faire coller une commande dangereuse. La commande
+  // proposée vient toujours du catalogue.
+  const suite = s
+    ? [`${ALINEA}Le revoir :`, `${ALINEA}  curl -sL ${base}/souvenirs/${s.id}`]
+    : [`${ALINEA}Voir les salles :`, `${ALINEA}  curl -sL ${base}/salles`];
+
   return page([
     '',
     ...corps,
     regle(),
     // Une commande ne se coupe pas : elle est seule sur sa ligne, sous sa phrase.
-    `${ALINEA}Le revoir :`,
-    `${ALINEA}  curl -sL ${base}/souvenirs/${id}`,
+    ...suite,
     '',
   ]);
 }
