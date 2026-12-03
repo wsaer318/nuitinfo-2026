@@ -1,7 +1,7 @@
 import type { Context } from 'hono';
 import type { DefiServeur } from '../types.ts';
 import { estTerminal } from './client.ts';
-import { accueil, salle, salles, souvenir } from './ecrans.ts';
+import { accueil, ravivage, salle, salles, souvenir } from './ecrans.ts';
 
 /** Répond en texte brut, jamais en HTML. */
 export function texte(c: Context, corps: string, statut: 200 | 404 | 429 = 200): Response {
@@ -66,6 +66,18 @@ const brancher: DefiServeur = (app, _nom, musee) => {
       return texte(c, `Souvenir inconnu.\nLes salles : curl -sL ${base}/salles\n`, 404);
     }
     return texte(c, ecran);
+  });
+
+  app.post('/souvenirs/:id/raviver', async (c, next) => {
+    if (!terminal(c)) {
+      await next();
+      return;
+    }
+    const id = c.req.param('id');
+    const session = `terminal:${c.req.header('X-Forwarded-For') ?? c.req.header('User-Agent') ?? 'inconnu'}`;
+    const reponse = musee.raviver(id, { session, provenance: 'terminal' });
+    const statut = reponse.resultat === 'inconnu' ? 404 : reponse.resultat === 'sature' ? 429 : 200;
+    return texte(c, ravivage(musee, id, reponse.resultat, adresse(c)), statut);
   });
 };
 

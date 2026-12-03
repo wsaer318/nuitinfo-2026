@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest';
 import { creerMusee, journalEnMemoire } from '../../core/index.ts';
-import { accueil, salle, salles, souvenir } from './ecrans.ts';
+import { accueil, ravivage, salle, salles, souvenir } from './ecrans.ts';
 import { largeur, sansCouleur } from './texte.ts';
 
 const musee = creerMusee(journalEnMemoire(), { ouvertLe: 0, horloge: () => 10 });
@@ -88,4 +88,20 @@ test("chaque ligne d'un souvenir tient en 80 colonnes, sauf un lien ou une comma
 
 test('un souvenir inconnu ne donne pas d’écran', () => {
   expect(souvenir(musee, 'inconnu', base)).toBeNull();
+});
+
+test('chaque réponse de ravivage dit ce qui s’est passé et tient en 80 colonnes', () => {
+  const id = 'onde-gravitationnelle-2015';
+  const attendus = {
+    accepte: 'de nouveau net pour tous',
+    repete: 'déjà net',
+    sature: 'reprend son souffle',
+    inconnu: 'Souvenir inconnu',
+  } as const;
+  for (const [resultat, phrase] of Object.entries(attendus)) {
+    const texte = ravivage(musee, id, resultat as keyof typeof attendus, base);
+    expect(texte).toContain(phrase);
+    expect(texte).toContain(`curl -sL http://exemple.test/souvenirs/${id}`);
+    expect(lignesTrop(texte).filter((l) => !insecable(l))).toEqual([]);
+  }
 });
