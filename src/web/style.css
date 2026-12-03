@@ -2940,6 +2940,25 @@ html:not(.polices-pretes) .seuil__titre .logo circle {
   background: linear-gradient(90deg, var(--trait-archive), var(--trait-rapporte));
 }
 
+.guidee__auto {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 1rem;
+  margin: 1rem 0 0;
+}
+
+.guidee__bouton {
+  font: inherit;
+  background: none;
+  cursor: pointer;
+}
+
+.guidee__etat {
+  font-size: 0.9375rem;
+  color: var(--texte-2);
+}
+
 .guidee__trait {
   margin-top: 2rem;
 }

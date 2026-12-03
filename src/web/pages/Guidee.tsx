@@ -1,4 +1,4 @@
-import { useEffect } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router';
 import { natureDe, SALLES, SOUVENIRS } from '../../core/index.ts';
 import { Etat } from '../composants/Etat.tsx';
@@ -7,13 +7,20 @@ import { Trait } from '../composants/Trait.tsx';
 import { useMemoire } from '../memoire.tsx';
 import { useTitre } from '../titre.ts';
 import { LienNoir, LienVue } from '../transitions.tsx';
-import { etapesGuidee } from '../visite3d/guide.ts';
+import { dureeLecture, etapesGuidee } from '../visite3d/guide.ts';
+import { useRendu } from '../visite3d/useNiveau.ts';
 
 /**
- * La visite guidée, sans 3D : le même trajet que dans la Scène (`guide.ts`), salle
- * après salle et de 2006 à 2046 dans chacune, un souvenir à la fois. L'étape est
- * dans l'adresse (`/guidee?etape=7`) : on recharge, on partage, on revient en arrière.
+ * La visite guidée, sans 3D : le même trajet que dans la Scène (`guide.ts`), de 2006
+ * à 2046 dans l'ordre du temps, toutes salles confondues, un souvenir à la fois. L'étape
+ * est dans l'adresse (`/guidee?etape=7`) : on recharge, on partage, on revient en arrière.
+ *
+ * L'avance automatique laisse à chaque cartel le même temps de lecture que dans la Scène.
+ * Elle ne part que si on la demande, et n'existe pas en mouvement réduit : là, on avance
+ * soi-même.
  */
+
+type Lecture = 'arretee' | 'en_cours' | 'en_pause';
 
 const ETAPES = etapesGuidee(SOUVENIRS, SALLES);
 
@@ -40,6 +47,85 @@ export function PageGuidee() {
   const premier = rang === 1;
   const dernier = rang === total;
   useTitre(souvenir ? `Visite guidée, ${rang} sur ${total} : ${souvenir.titre}` : 'Visite guidée');
+  const { reduit } = useRendu();
+
+  // ---------- L'avance automatique ----------
+
+  const [lecture, setLecture] = useState<Lecture>('arretee');
+  /** Le temps déjà lu sur l'étape `rangLu` : une pause le garde, une autre étape l'efface. */
+  const lu = useRef({ rangLu: 0, ecoule: 0, depuis: 0 });
+  const dureeEtape = etape ? dureeLecture(etape) : 0;
+
+  useEffect(() => {
+    if (lecture !== 'en_cours' || reduit || dureeEtape === 0) return;
+    if (lu.current.rangLu !== rang) lu.current = { rangLu: rang, ecoule: 0, depuis: 0 };
+    lu.current.depuis = performance.now();
+    const minuterie = window.setTimeout(
+      () => {
+        lu.current = { rangLu: 0, ecoule: 0, depuis: 0 };
+        // Une étape à la fois : une minuterie en retard ne saute aucun cartel.
+        if (rang < ETAPES.length) navigate(adresse(rang + 1));
+        else setLecture('arretee');
+      },
+      Math.max(0, dureeEtape - lu.current.ecoule),
+    );
+    return () => window.clearTimeout(minuterie);
+  }, [lecture, reduit, rang, dureeEtape, navigate]);
+
+  /** La pause garde le souvenir en cours et le temps déjà lu. */
+  const pauser = useCallback(() => {
+    const l = lu.current;
+    if (l.rangLu === rang && l.depuis > 0) {
+      l.ecoule = Math.min(dureeEtape - 1, l.ecoule + performance.now() - l.depuis);
+      l.depuis = 0;
+    }
+    setLecture((x) => (x === 'en_cours' ? 'en_pause' : x));
+  }, [rang, dureeEtape]);
+
+  // Onglet caché : la lecture attend sur le souvenir en cours, et repart au retour.
+  const pauseAuto = useRef(false);
+  const lectureCourante = useRef(lecture);
+  lectureCourante.current = lecture;
+  useEffect(() => {
+    const surVisibilite = () => {
+      if (document.visibilityState === 'hidden') {
+        if (lectureCourante.current !== 'en_cours') return;
+        pauseAuto.current = true;
+        pauser();
+      } else if (pauseAuto.current) {
+        pauseAuto.current = false;
+        setLecture((x) => (x === 'en_pause' ? 'en_cours' : x));
+      }
+    };
+    document.addEventListener('visibilitychange', surVisibilite);
+    return () => document.removeEventListener('visibilitychange', surVisibilite);
+  }, [pauser]);
+
+  const basculerLecture = () => {
+    pauseAuto.current = false;
+    if (lecture === 'en_cours') {
+      pauser();
+      return;
+    }
+    if (lecture === 'arretee' && rang === total) {
+      lu.current = { rangLu: 0, ecoule: 0, depuis: 0 };
+      navigate(adresse(1));
+    }
+    setLecture('en_cours');
+  };
+
+  // ---------- Le focus ----------
+
+  // Le lien qui avait le focus peut disparaître (« Précédent » à la première étape) : le
+  // focus passe à la première commande encore là, au lieu de retomber sur la page.
+  const pas = useRef<HTMLElement>(null);
+  const focusDansPas = useRef(false);
+  useEffect(() => {
+    const nav = pas.current;
+    if (!nav || !focusDansPas.current || rang < 1) return;
+    if (nav.contains(document.activeElement)) return;
+    nav.querySelector<HTMLElement>('a[href], button')?.focus();
+  }, [rang]);
 
   // Une adresse hors des bornes est corrigée sur place, sans ajouter d'entrée à l'historique.
   const demande = params.get('etape');
@@ -56,6 +142,7 @@ export function PageGuidee() {
       if (cible?.closest('input, select, textarea, [contenteditable="true"]')) return;
       const voulu = rang + (e.key === 'ArrowRight' ? 1 : -1);
       if (voulu < 1 || voulu > ETAPES.length) return;
+      // Le visiteur choisit son pas : la lecture en cours repart du début de l'étape.
       e.preventDefault();
       navigate(adresse(voulu));
     };
@@ -101,7 +188,19 @@ export function PageGuidee() {
           {nouvelleSalle ? 'On entre dans la salle ' : 'Salle '}
           {salle ? <LienVue to={`/salles/${salle.id}`}>{salle.nom}</LienVue> : null}
         </p>
-        <nav className="guidee__pas" aria-label="Étapes de la visite">
+        <nav
+          ref={pas}
+          className="guidee__pas"
+          aria-label="Étapes de la visite"
+          onFocus={() => {
+            focusDansPas.current = true;
+          }}
+          onBlur={(e) => {
+            if (!e.currentTarget.contains(e.relatedTarget as Node | null)) {
+              focusDansPas.current = false;
+            }
+          }}
+        >
           {premier ? (
             <span className="guidee__lien guidee__lien--inactif" aria-hidden="true">
               ‹ Précédent
@@ -120,8 +219,8 @@ export function PageGuidee() {
             </span>
           </p>
           {dernier ? (
-            <LienVue to="/sortie" className="guidee__lien guidee__lien--fort">
-              Sortir du musée <span aria-hidden="true">›</span>
+            <LienVue to="/salles" className="guidee__lien guidee__lien--fort">
+              Retour aux salles <span aria-hidden="true">›</span>
             </LienVue>
           ) : (
             <LienVue to={adresse(rang + 1)} className="guidee__lien guidee__lien--fort" rel="next">
@@ -129,6 +228,36 @@ export function PageGuidee() {
             </LienVue>
           )}
         </nav>
+        {!reduit && (
+          <p className="guidee__auto">
+            <button type="button" className="guidee__lien guidee__bouton" onClick={basculerLecture}>
+              {lecture === 'en_cours' ? (
+                <>
+                  <span aria-hidden="true">❚❚</span> Pause
+                </>
+              ) : lecture === 'en_pause' ? (
+                <>
+                  <span aria-hidden="true">▶</span> Reprendre
+                </>
+              ) : dernier ? (
+                <>
+                  <span aria-hidden="true">↺</span> Recommencer en avance automatique
+                </>
+              ) : (
+                <>
+                  <span aria-hidden="true">▶</span> Avance automatique
+                </>
+              )}
+            </button>
+            {lecture !== 'arretee' && (
+              <span className="guidee__etat">
+                {lecture === 'en_cours'
+                  ? 'Le souvenir suivant viendra de lui-même.'
+                  : 'En pause sur ce souvenir.'}
+              </span>
+            )}
+          </p>
+        )}
       </header>
 
       <p className="visuellement-cache" aria-live="polite">
@@ -156,13 +285,10 @@ export function PageGuidee() {
             <h2 id="guidee-fin" className="surtitre">
               Fin de la visite
             </h2>
-            <p>
-              Vous avez traversé les salles du musée, de 2006 à 2046. Avant de partir, passez par la
-              sortie : vous y retrouverez ce que vous avez ravivé.
-            </p>
+            <p>Vous avez traversé le musée de 2006 à 2046, dans l'ordre du temps.</p>
             <p className="guidee__actions">
-              <LienVue to="/sortie" className="guidee__lien guidee__lien--fort">
-                Sortir du musée
+              <LienVue to="/salles" className="guidee__lien guidee__lien--fort">
+                Retour aux salles
               </LienVue>
               <LienVue to={adresse(1)} className="guidee__lien">
                 Recommencer la visite
