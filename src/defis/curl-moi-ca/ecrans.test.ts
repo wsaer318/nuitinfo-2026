@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest';
 import { creerMusee, journalEnMemoire } from '../../core/index.ts';
-import { accueil, salle, salles } from './ecrans.ts';
+import { accueil, salle, salles, souvenir } from './ecrans.ts';
 import { largeur, sansCouleur } from './texte.ts';
 
 const musee = creerMusee(journalEnMemoire(), { ouvertLe: 0, horloge: () => 10 });
@@ -64,4 +64,28 @@ test('avec l’adresse en ligne, seules les commandes et les liens dépassent 80
   for (const ecran of ecrans) {
     expect(lignesTrop(ecran ?? '').filter((l) => !insecable(l))).toEqual([]);
   }
+});
+
+test("l'écran d'une archive porte son titre, sa source et son trait", () => {
+  const texte = souvenir(musee, 'onde-gravitationnelle-2015', base) ?? '';
+  expect(texte).toContain("Le jour où l'on a entendu l'espace-temps");
+  expect(texte).toContain('Archive :');
+  expect(/[\u2801-\u28ff]/.test(texte)).toBe(true);
+});
+
+test("l'écran d'un souvenir rapporté n'a pas d'archive", () => {
+  const texte = souvenir(musee, 'premiere-vague-lisa-2037', base) ?? '';
+  expect(texte).toContain('Rapporté :');
+  expect(texte).not.toContain('Archive :');
+});
+
+test("chaque ligne d'un souvenir tient en 80 colonnes, sauf un lien ou une commande", () => {
+  for (const s of musee.souvenirs) {
+    const lignes = lignesTrop(souvenir(musee, s.id, base) ?? '');
+    expect(lignes.filter((l) => !insecable(l))).toEqual([]);
+  }
+});
+
+test('un souvenir inconnu ne donne pas d’écran', () => {
+  expect(souvenir(musee, 'inconnu', base)).toBeNull();
 });
