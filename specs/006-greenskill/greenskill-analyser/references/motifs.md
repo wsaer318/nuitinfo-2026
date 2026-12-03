@@ -9,7 +9,9 @@
 
 **Avant**
 ```ts
-function mettreAJour(delta: number) {
+import { Vector3 } from "three";
+
+function mettreAJour(objet: { position: Vector3 }, delta: number): void {
   const vitesse = new Vector3(1, 0, 0);
   vitesse.multiplyScalar(delta);
   objet.position.add(vitesse);
@@ -18,9 +20,10 @@ function mettreAJour(delta: number) {
 
 **Après**
 ```ts
+import { Vector3 } from "three";
 const vitesse = new Vector3();
 
-function mettreAJour(delta: number) {
+function mettreAJour(objet: { position: Vector3 }, delta: number): void {
   vitesse.set(1, 0, 0).multiplyScalar(delta);
   objet.position.add(vitesse);
 }
@@ -37,60 +40,78 @@ function mettreAJour(delta: number) {
 
 **Avant**
 ```ts
-const geometrie = new THREE.BoxGeometry(1, 1, 1);
-const materiau = new THREE.MeshBasicMaterial({ color: 0xffffff });
-const maillage = new THREE.Mesh(geometrie, materiau);
-scene.add(maillage);
+import * as THREE from "three";
+
+function creerMaillage(scene: THREE.Scene) {
+  const geometrie = new THREE.BoxGeometry(1, 1, 1);
+  const materiau = new THREE.MeshBasicMaterial({ color: 0xffffff });
+  const maillage = new THREE.Mesh(geometrie, materiau);
+  scene.add(maillage);
+  return { maillage, detruire() {} };
+}
 ```
 
 **Après**
 ```ts
-const geometrie = new THREE.BoxGeometry(1, 1, 1);
-const materiau = new THREE.MeshBasicMaterial({ color: 0xffffff });
-const maillage = new THREE.Mesh(geometrie, materiau);
-scene.add(maillage);
+import * as THREE from "three";
 
-return () => {
-  scene.remove(maillage);
-  materiau.dispose();
-  geometrie.dispose();
-};
+function creerMaillage(scene: THREE.Scene) {
+  const geometrie = new THREE.BoxGeometry(1, 1, 1);
+  const materiau = new THREE.MeshBasicMaterial({ color: 0xffffff });
+  const maillage = new THREE.Mesh(geometrie, materiau);
+  scene.add(maillage);
+  return {
+    maillage,
+    detruire() {
+      scene.remove(maillage);
+      materiau.dispose();
+      geometrie.dispose();
+    },
+  };
+}
 ```
 
 **Comment mesurer le gain** : comparer les compteurs de textures, géométries et programmes avant et après plusieurs montages/démontages.
 
-## 3. Boucle de rendu inutile
+## 3. Rendu continu alors que la scène est immobile
 
-**Ce que ça coûte** : processeur et batterie quand l'onglet est caché ou que l'état ne change pas.
+**Ce que ça coûte** : processeur et batterie quand la scène est visible mais immobile.
 **Comment le repérer** : `rg -n "requestAnimationFrame\(" src/`.
-**Quand ce n'est pas un problème** : la scène change à chaque image ou un effet temporel est visible.
-**Correction** : mettre en pause la boucle pour un onglet caché ou quand aucun mouvement n'est nécessaire ; reprendre à la reprise de visibilité.
+**Quand ce n'est pas un problème** : la scène change à chaque image, par exemple pendant une animation ou avec des contrôles amortis.
+**Correction** : pour une scène statique, dessiner une image au démarrage puis à chaque changement. Ne relancer le rendu que si une interaction a invalidé l'image. Les navigateurs suspendent déjà généralement `requestAnimationFrame` dans les onglets cachés.
 
 **Avant**
 ```ts
-function dessiner() {
-  renderer.render(scene, camera);
-  requestAnimationFrame(dessiner);
+import type { Camera, Scene, WebGLRenderer } from "three";
+type Controles = { addEventListener(type: "change", listener: () => void): void };
+function installer(renderer: WebGLRenderer, scene: Scene, camera: Camera, controles: Controles): void {
+  function dessiner(): void {
+    renderer.render(scene, camera);
+    requestAnimationFrame(dessiner);
+  }
+  controles.addEventListener("change", dessiner);
+  dessiner();
 }
 ```
 
 **Après**
 ```ts
-let actif = true;
-
-function dessiner() {
-  if (!actif) return;
-  renderer.render(scene, camera);
-  requestAnimationFrame(dessiner);
+import type { Camera, Scene, WebGLRenderer } from "three";
+type Controles = { addEventListener(type: "change", listener: () => void): void };
+function installer(renderer: WebGLRenderer, scene: Scene, camera: Camera, controles: Controles): void {
+  let raf = 0;
+  function invalider(): void {
+    if (!raf) raf = requestAnimationFrame(() => {
+      raf = 0;
+      renderer.render(scene, camera);
+    });
+  }
+  controles.addEventListener("change", invalider);
+  invalider();
 }
-
-document.addEventListener("visibilitychange", () => {
-  actif = !document.hidden;
-  if (actif) dessiner();
-});
 ```
 
-**Comment mesurer le gain** : compter les appels à `render()` ou mesurer le temps processeur avant et après cinq minutes en arrière-plan.
+**Comment mesurer le gain** : compter les appels à `render()` ou comparer le temps processeur pendant cinq minutes, onglet visible et scène immobile, avant et après.
 
 ## 4. Définition de rendu sans plafond
 
@@ -101,12 +122,28 @@ document.addEventListener("visibilitychange", () => {
 
 **Avant**
 ```ts
-renderer.setPixelRatio(window.devicePixelRatio);
+import { Scene, WebGLRenderer } from "three";
+
+function creerRendu(scene: Scene, largeur: number, hauteur: number) {
+  const renderer = new WebGLRenderer({ antialias: true });
+  renderer.setPixelRatio(window.devicePixelRatio || 1);
+  renderer.setSize(largeur, hauteur);
+  scene.background = null;
+  return renderer;
+}
 ```
 
 **Après**
 ```ts
-renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.5));
+import { Scene, WebGLRenderer } from "three";
+
+function creerRendu(scene: Scene, largeur: number, hauteur: number) {
+  const renderer = new WebGLRenderer({ antialias: true });
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
+  renderer.setSize(largeur, hauteur);
+  scene.background = null;
+  return renderer;
+}
 ```
 
 **Comment mesurer le gain** : comparer le nombre de pixels rendus et la durée moyenne d'une image.
@@ -116,25 +153,36 @@ renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.5));
 **Ce que ça coûte** : bande passante, serveur sollicité en rafale et latence cumulée.
 **Comment le repérer** : `rg -n "\bfetch\(" src/`.
 **Quand ce n'est pas un problème** : les appels sont déclenchés par une action unique ou une pagination explicitement demandée.
-**Correction** : regrouper les éléments dans un seul appel ou limiter les requêtes par une file avec délai.
+**Correction** : ne regrouper les éléments que si le serveur expose réellement une route de lot. Si seule une route par identifiant existe, dédupliquer les identifiants avant les GET, puis cloner les réponses pour conserver une entrée par identifiant d'origine.
 
 **Avant**
 ```ts
-for (const id of ids) {
-  await fetch(`/api/souvenirs/${id}`);
+async function lire(ids: string[]): Promise<Response[]> {
+  const reponses: Response[] = [];
+  for (const id of ids) {
+    const reponse = await fetch(`/api/souvenirs/${encodeURIComponent(id)}`);
+    reponses.push(reponse);
+  }
+  return reponses;
 }
 ```
 
 **Après**
 ```ts
-await fetch("/api/souvenirs", {
-  method: "POST",
-  headers: { "Content-Type": "application/json" },
-  body: JSON.stringify({ ids }),
-});
+async function lire(ids: string[]): Promise<Response[]> {
+  const parId = new Map<string, Response>();
+  for (const id of new Set(ids)) {
+    parId.set(id, await fetch(`/api/souvenirs/${encodeURIComponent(id)}`));
+  }
+  return ids.map((id) => {
+    const reponse = parId.get(id);
+    if (!reponse) throw new Error(`Réponse absente pour ${id}`);
+    return reponse.clone();
+  });
+}
 ```
 
-**Comment mesurer le gain** : compter les requêtes et comparer les octets transférés pour le même parcours.
+**Comment mesurer le gain** : comparer le nombre de GET et les octets transférés lorsque la liste contient des identifiants répétés; les réponses doivent rester dans le même ordre.
 
 ## 6. Lecture de fichier à chaque requête
 
@@ -145,6 +193,8 @@ await fetch("/api/souvenirs", {
 
 **Avant**
 ```ts
+import { readFileSync } from "node:fs";
+
 export function lireConfig() {
   return readFileSync("config.json", "utf8");
 }
@@ -152,6 +202,8 @@ export function lireConfig() {
 
 **Après**
 ```ts
+import { readFileSync } from "node:fs";
+
 const configuration = readFileSync("config.json", "utf8");
 
 export function lireConfig() {
@@ -164,19 +216,27 @@ export function lireConfig() {
 ## 7. Constructions répétées de tableaux ou de chaînes
 
 **Ce que ça coûte** : allocations et recopies répétées dans une boucle.
-**Comment le repérer** : `rg -n "(\\[\\.\\.\\.|\\.concat\\()|\\+=|= .*\\+ .*" src/`.
+**Comment le repérer** : `rg -n '\[\s*\.\.\.|\.concat\(|[[:alnum:]_$]+\s*\+=' src/`.
 **Quand ce n'est pas un problème** : les données sont très petites ou la construction a lieu hors des chemins fréquents.
 **Correction** : pousser dans une liste existante ou utiliser un constructeur adapté une seule fois.
 
 **Avant**
 ```ts
-let resultat = "";
-for (const mot of mots) resultat = resultat + mot + " ";
+function construire(mots: string[]): string {
+  let resultat = "";
+  for (const mot of mots) {
+    resultat += mot;
+    resultat += " ";
+  }
+  return resultat;
+}
 ```
 
 **Après**
 ```ts
-const resultat = mots.join(" ");
+function construire(mots: string[]): string {
+  return mots.map((mot) => `${mot} `).join("");
+}
 ```
 
 **Comment mesurer le gain** : comparer le temps CPU et les allocations sur le même grand tableau.
@@ -184,22 +244,30 @@ const resultat = mots.join(" ");
 ## 8. Recherche répétée dans une liste
 
 **Ce que ça coûte** : complexité linéaire répétée, notamment pour les listes longues.
-**Comment le repérer** : `rg -n "(\\.find\\(|\\.filter\\(|\\.includes\\()" src/`.
+**Comment le repérer** : `rg -n '\.find\(' src/`, puis vérifier si l'appel est imbriqué dans une boucle qui parcourt la même collection.
 **Quand ce n'est pas un problème** : la liste reste très petite ou la recherche n'a lieu qu'une fois.
 **Correction** : construire une `Map` une fois et rechercher par clé.
 
 **Avant**
 ```ts
-for (const id of ids) {
-  const souvenir = souvenirs.find((item) => item.id === id);
+type Souvenir = { id: string };
+
+function chercher(ids: string[], souvenirs: Souvenir[]): (Souvenir | undefined)[] {
+  const resultats: (Souvenir | undefined)[] = [];
+  for (const id of ids) {
+    resultats.push(souvenirs.find((item) => item.id === id));
+  }
+  return resultats;
 }
 ```
 
 **Après**
 ```ts
-const souvenirsParId = new Map(souvenirs.map((item) => [item.id, item]));
-for (const id of ids) {
-  const souvenir = souvenirsParId.get(id);
+type Souvenir = { id: string };
+
+function chercher(ids: string[], souvenirs: Souvenir[]): (Souvenir | undefined)[] {
+  const souvenirsParId = new Map(souvenirs.map((item): [string, Souvenir] => [item.id, item]));
+  return ids.map((id) => souvenirsParId.get(id));
 }
 ```
 
@@ -208,21 +276,29 @@ for (const id of ids) {
 ## 9. Calcul lourd refait à chaque rendu React
 
 **Ce que ça coûte** : processeur et affichages inutiles.
-**Comment le repérer** : `rg -n "useMemo|useEffect|\\.sort\\(|\\.filter\\(|\\.map\\(" src/web/`.
+**Comment le repérer** : `rg -n 'useMemo|\.sort\(|\.filter\(' src/web/`, puis mesurer les calculs lourds lors de rendus répétés.
 **Quand ce n'est pas un problème** : le calcul est peu coûteux, les entrées changent toujours ou son résultat doit être recalculé.
 **Correction** : mémoriser uniquement les calculs lourds avec leurs dépendances réelles.
 
 **Avant**
 ```tsx
-export function Liste({ elements }: { elements: Element[] }) {
-  const ordonne = elements.filter((element) => element.visible).sort((a, b) => a.nom.localeCompare(b.nom));
+type Entree = { id: string; nom: string; visible: boolean };
+
+export function Liste({ elements }: { elements: Entree[] }) {
+  const ordonne = elements
+    .filter((element) => element.visible)
+    .sort((a, b) => a.nom.localeCompare(b.nom));
   return <ul>{ordonne.map((element) => <li key={element.id}>{element.nom}</li>)}</ul>;
 }
 ```
 
 **Après**
 ```tsx
-export function Liste({ elements }: { elements: Element[] }) {
+import { useMemo } from "react";
+
+type Entree = { id: string; nom: string; visible: boolean };
+
+export function Liste({ elements }: { elements: Entree[] }) {
   const ordonne = useMemo(
     () => elements.filter((element) => element.visible).sort((a, b) => a.nom.localeCompare(b.nom)),
     [elements],
@@ -242,18 +318,21 @@ export function Liste({ elements }: { elements: Element[] }) {
 
 **Avant**
 ```ts
-window.addEventListener("resize", redimensionner);
-const minuteur = setInterval(actualiser, 1000);
+function installer(redimensionner: () => void, actualiser: () => void): void {
+  window.addEventListener("resize", redimensionner);
+  window.setInterval(actualiser, 1000);
+}
 ```
 
 **Après**
 ```ts
-window.addEventListener("resize", redimensionner);
-const minuteur = setInterval(actualiser, 1000);
-
-function nettoyer() {
-  window.removeEventListener("resize", redimensionner);
-  clearInterval(minuteur);
+function installer(redimensionner: () => void, actualiser: () => void): () => void {
+  window.addEventListener("resize", redimensionner);
+  const minuteur = window.setInterval(actualiser, 1000);
+  return () => {
+    window.removeEventListener("resize", redimensionner);
+    window.clearInterval(minuteur);
+  };
 }
 ```
 
@@ -262,18 +341,26 @@ function nettoyer() {
 ## 11. Import d'une bibliothèque entière
 
 **Ce que ça coûte** : réseau, temps de parsing et taille du lot initial.
-**Comment le repérer** : `rg -n "import \\* as " src/`.
+**Comment le repérer** : `rg -n 'import \* as ' src/`.
 **Quand ce n'est pas un problème** : le paquet est déjà partagé ou son mécanisme de lot vérifie les exports réellement utilisés.
 **Correction** : importer les fonctions ou modules nécessaires à la place du namespace complet.
 
 **Avant**
 ```ts
 import * as trois from "three";
+const scene = new trois.Scene();
+const camera = new trois.PerspectiveCamera(60, largeur / hauteur, 0.1, 100);
+const renderer = new trois.WebGLRenderer({ antialias: true });
+renderer.render(scene, camera);
 ```
 
 **Après**
 ```ts
-import { Vector3, Scene, WebGLRenderer } from "three";
+import { PerspectiveCamera, Scene, WebGLRenderer } from "three";
+const scene = new Scene();
+const camera = new PerspectiveCamera(60, largeur / hauteur, 0.1, 100);
+const renderer = new WebGLRenderer({ antialias: true });
+renderer.render(scene, camera);
 ```
 
 **Comment mesurer le gain** : comparer la taille brute et gzip du lot avant/après l'import ciblé.
