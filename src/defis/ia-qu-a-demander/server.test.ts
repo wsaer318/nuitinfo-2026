@@ -18,9 +18,17 @@ interface ReponseRpc {
   error?: { code: number; message: string };
 }
 
-async function appeler(corps: unknown, musee = nouveauMusee()): Promise<Response> {
+async function appeler(
+  corps: unknown,
+  musee = nouveauMusee(),
+  entetes: Record<string, string> = {},
+): Promise<Response> {
   const app = await creerApp([{ nom: 'ia-qu-a-demander', brancher }], musee);
-  return app.request('/mcp', { method: 'POST', headers: ENTETES, body: JSON.stringify(corps) });
+  return app.request('/mcp', {
+    method: 'POST',
+    headers: { ...ENTETES, ...entetes },
+    body: JSON.stringify(corps),
+  });
 }
 
 /** Lit une réponse JSON-RPC, qu'elle arrive en JSON ou dans un flux SSE. */
@@ -44,10 +52,12 @@ async function outil(
   name: string,
   args: Record<string, unknown>,
   musee = nouveauMusee(),
+  entetes: Record<string, string> = {},
 ): Promise<ResultatOutil> {
   const reponse = await appeler(
     { jsonrpc: '2.0', id: 3, method: 'tools/call', params: { name, arguments: args } },
     musee,
+    entetes,
   );
   expect(reponse.status).toBe(200);
   const { result, error } = await lire(reponse);
@@ -73,7 +83,7 @@ test('initialize renvoie le nom du serveur et ses instructions', async () => {
   expect(result?.capabilities).toMatchObject({ tools: {} });
 });
 
-test('tools/list renvoie les quatre outils de lecture avec leur schéma d’entrée', async () => {
+test('tools/list renvoie les quatre outils de lecture et celui qui ravive', async () => {
   const { result } = await lire(await appeler({ jsonrpc: '2.0', id: 2, method: 'tools/list' }));
   const outils = result?.tools as {
     name: string;
@@ -85,9 +95,10 @@ test('tools/list renvoie les quatre outils de lecture avec leur schéma d’entr
     'chercher_souvenirs',
     'lire_souvenir',
     'lister_salles',
+    'raviver_souvenir',
     'souvenirs_menaces',
   ]);
-  for (const o of outils) {
+  for (const o of outils.filter((o) => o.name !== 'raviver_souvenir')) {
     expect(o.inputSchema.type).toBe('object');
     expect(o.description).toContain('Ne compte aucune visite');
     expect(o.annotations?.readOnlyHint).toBe(true);
@@ -132,5 +143,55 @@ test('aucun outil de lecture ne compte de visite', async () => {
   await outil('chercher_souvenirs', { texte: 'espace' }, musee);
   await outil('lire_souvenir', { id: 'expresso-espace-2015' }, musee);
   await outil('souvenirs_menaces', { nombre: 5 }, musee);
+  expect(musee.visites()).toEqual([]);
+});
+
+const ID = 'expresso-espace-2015';
+
+test('raviver_souvenir sans confirmation ne compte aucune visite', async () => {
+  const musee = nouveauMusee();
+  const sans = await outil('raviver_souvenir', { id: ID }, musee);
+  expect(sans.isError).toBeUndefined();
+  expect(sans.structuredContent).toMatchObject({ resultat: 'a-confirmer' });
+  expect(sans.content[0]?.text).toContain('confirmer: true');
+  const faux = await outil('raviver_souvenir', { id: ID, confirmer: false }, musee);
+  expect(faux.structuredContent).toMatchObject({ resultat: 'a-confirmer' });
+  expect(musee.visites()).toEqual([]);
+});
+
+test('raviver_souvenir confirmé compte une visite de provenance assistant', async () => {
+  const musee = nouveauMusee();
+  const avec = await outil('raviver_souvenir', { id: ID, confirmer: true }, musee);
+  expect(avec.structuredContent).toMatchObject({ resultat: 'accepte', visite: 'v1', ravivages: 1 });
+  expect(musee.visites()).toEqual([{ id: 'v1', souvenir: ID, quand: 10, provenance: 'assistant' }]);
+});
+
+test('le même assistant deux fois de suite : repete, compteur inchangé', async () => {
+  const musee = nouveauMusee();
+  const claude = { 'User-Agent': 'assistant-a' };
+  await outil('raviver_souvenir', { id: ID, confirmer: true }, musee, claude);
+  const encore = await outil('raviver_souvenir', { id: ID, confirmer: true }, musee, claude);
+  expect(encore.structuredContent).toMatchObject({ resultat: 'repete', ravivages: 1 });
+  expect(musee.etat(ID)?.ravivages).toBe(1);
+  // Un autre assistant, sur une autre connexion, compte de nouveau.
+  const autre = await outil('raviver_souvenir', { id: ID, confirmer: true }, musee, {
+    'User-Agent': 'assistant-b',
+  });
+  expect(autre.structuredContent).toMatchObject({ resultat: 'accepte', ravivages: 2 });
+});
+
+test('la session vient de la connexion : un argument « session » est refusé', async () => {
+  const musee = nouveauMusee();
+  const ruse = await outil('raviver_souvenir', { id: ID, confirmer: true, session: 'x' }, musee);
+  expect(ruse.isError).toBe(true);
+  expect(musee.visites()).toEqual([]);
+});
+
+test('raviver_souvenir sur un identifiant inconnu renvoie une erreur claire', async () => {
+  const musee = nouveauMusee();
+  const inconnu = await outil('raviver_souvenir', { id: 'nulle-part', confirmer: true }, musee);
+  expect(inconnu.isError).toBe(true);
+  expect(inconnu.structuredContent).toMatchObject({ resultat: 'inconnu' });
+  expect(inconnu.content[0]?.text).toContain('nulle-part');
   expect(musee.visites()).toEqual([]);
 });

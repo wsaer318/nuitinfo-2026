@@ -6,6 +6,7 @@ import {
   listerSalles,
   MAX_RESULTATS,
   normaliser,
+  raviverSouvenir,
   souvenirsMenaces,
 } from './outils.ts';
 
@@ -88,4 +89,56 @@ test('souvenirs_menaces suit le classement du musée', () => {
   expect(menaces.map((s) => s.id)).toEqual(m.plusMenaces(3).map((s) => s.id));
   expect(menaces).toHaveLength(3);
   expect(m.visites()).toEqual([]);
+});
+
+const ID = 'expresso-espace-2015';
+
+test('raviver sans confirmer ne fait rien et dit ce qui se passerait', () => {
+  const m = musee(30 * HEURE);
+  const issue = raviverSouvenir(m, { id: ID }, 's');
+  expect(issue.donnees).toEqual({
+    resultat: 'a-confirmer',
+    souvenir: { id: ID, titre: 'Le premier expresso dans l’espace' },
+    etat: 'voile',
+  });
+  expect(issue.message).toContain('net pour tous les visiteurs');
+  expect(issue.message).toContain("aujourd'hui voilé");
+  expect(issue.erreur).toBe(false);
+  expect(m.visites()).toEqual([]);
+});
+
+test('raviver avec confirmer compte une visite de provenance assistant', () => {
+  const m = musee(30 * HEURE);
+  const issue = raviverSouvenir(m, { id: ID, confirmer: true }, 's');
+  expect(issue.donnees).toMatchObject({
+    resultat: 'accepte',
+    etat: 'net',
+    ravivages: 1,
+    visite: 'v1',
+  });
+  expect(m.visites()).toEqual([
+    { id: 'v1', souvenir: ID, quand: 30 * HEURE, provenance: 'assistant' },
+  ]);
+});
+
+test('chaque résultat du musée a sa phrase', () => {
+  const m = musee();
+  const messages = new Set<string>();
+  const accepte = raviverSouvenir(m, { id: ID, confirmer: true }, 's');
+  const repete = raviverSouvenir(m, { id: ID, confirmer: true }, 's');
+  const inconnu = raviverSouvenir(m, { id: 'nulle-part', confirmer: true }, 's');
+  expect([accepte, repete, inconnu].map((i) => i.donnees.resultat)).toEqual([
+    'accepte',
+    'repete',
+    'inconnu',
+  ]);
+  expect(repete.donnees.ravivages).toBe(1);
+  expect(inconnu.erreur).toBe(true);
+  // Trente ravivages acceptés dans la minute saturent le musée.
+  for (let i = 0; i < 29; i += 1) raviverSouvenir(m, { id: ID, confirmer: true }, `autre-${i}`);
+  const sature = raviverSouvenir(m, { id: ID, confirmer: true }, 'derniere');
+  expect(sature.donnees.resultat).toBe('sature');
+  for (const issue of [accepte, repete, inconnu, sature]) messages.add(issue.message);
+  expect(messages.size).toBe(4);
+  expect(m.visites()).toHaveLength(30);
 });
