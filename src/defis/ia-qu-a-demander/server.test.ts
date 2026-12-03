@@ -19,17 +19,26 @@ interface ReponseRpc {
   error?: { code: number; message: string };
 }
 
+/** Ce que voit le serveur d'une connexion : ses en-têtes et son adresse. */
+interface Connexion {
+  entetes?: Record<string, string>;
+  adresse?: string;
+}
+
 async function appeler(
   corps: unknown,
   musee = nouveauMusee(),
-  entetes: Record<string, string> = {},
+  { entetes = {}, adresse }: Connexion = {},
 ): Promise<Response> {
   const app = await creerApp([{ nom: 'ia-qu-a-demander', brancher }], musee);
-  return app.request('/mcp', {
-    method: 'POST',
-    headers: { ...ENTETES, ...entetes },
-    body: JSON.stringify(corps),
-  });
+  // Ce que @hono/node-server fournit au serveur : la connexion et son adresse.
+  const env =
+    adresse === undefined ? undefined : { incoming: { socket: { remoteAddress: adresse } } };
+  return app.request(
+    '/mcp',
+    { method: 'POST', headers: { ...ENTETES, ...entetes }, body: JSON.stringify(corps) },
+    env,
+  );
 }
 
 /** Lit une réponse JSON-RPC, qu'elle arrive en JSON ou dans un flux SSE. */
@@ -53,12 +62,12 @@ async function outil(
   name: string,
   args: Record<string, unknown>,
   musee = nouveauMusee(),
-  entetes: Record<string, string> = {},
+  connexion: Connexion = {},
 ): Promise<ResultatOutil> {
   const reponse = await appeler(
     { jsonrpc: '2.0', id: 3, method: 'tools/call', params: { name, arguments: args } },
     musee,
-    entetes,
+    connexion,
   );
   expect(reponse.status).toBe(200);
   const { result, error } = await lire(reponse);
@@ -196,16 +205,38 @@ test('raviver_souvenir confirmé compte une visite de provenance assistant', asy
 
 test('le même assistant deux fois de suite : repete, compteur inchangé', async () => {
   const musee = nouveauMusee();
-  const claude = { 'User-Agent': 'assistant-a' };
+  const claude = { adresse: '203.0.113.7' };
   await outil('raviver_souvenir', { id: ID, confirmer: true }, musee, claude);
   const encore = await outil('raviver_souvenir', { id: ID, confirmer: true }, musee, claude);
   expect(encore.structuredContent).toMatchObject({ resultat: 'repete', ravivages: 1 });
   expect(musee.etat(ID)?.ravivages).toBe(1);
-  // Un autre assistant, sur une autre connexion, compte de nouveau.
+  // Un autre assistant, depuis une autre adresse, compte de nouveau.
   const autre = await outil('raviver_souvenir', { id: ID, confirmer: true }, musee, {
-    'User-Agent': 'assistant-b',
+    adresse: '198.51.100.4',
   });
   expect(autre.structuredContent).toMatchObject({ resultat: 'accepte', ravivages: 2 });
+});
+
+test('changer de User-Agent ou de Mcp-Session-Id ne fait pas un nouveau visiteur', async () => {
+  const musee = nouveauMusee();
+  const adresse = '203.0.113.50';
+  const demande = { id: ID, confirmer: true };
+  const premier = await outil('raviver_souvenir', demande, musee, {
+    adresse,
+    entetes: { 'User-Agent': 'a' },
+  });
+  expect(premier.structuredContent).toMatchObject({ resultat: 'accepte', ravivages: 1 });
+  const deguisements: Record<string, string>[] = [
+    { 'User-Agent': 'b' },
+    { 'Mcp-Session-Id': 'session-neuve' },
+    { 'User-Agent': 'c', 'Mcp-Session-Id': 'encore-une', 'X-Session': 'autre' },
+  ];
+  for (const entetes of deguisements) {
+    const encore = await outil('raviver_souvenir', demande, musee, { adresse, entetes });
+    expect(encore.structuredContent).toMatchObject({ resultat: 'repete', ravivages: 1 });
+  }
+  expect(musee.visites(ID)).toHaveLength(1);
+  expect(musee.etat(ID)?.ravivages).toBe(1);
 });
 
 test('la session vient de la connexion : un argument « session » est refusé', async () => {

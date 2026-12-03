@@ -104,15 +104,14 @@ function inscrire<T>(
 }
 
 /**
- * La session d'un assistant : son adresse et son logiciel, comme pour les
- * ravivages du site, et l'en-tête `Mcp-Session-Id` s'il en envoie un. Elle
- * vient de la connexion, jamais d'un argument d'outil : un assistant ne peut
- * pas se faire passer pour un autre en changeant ses arguments.
+ * La session d'un assistant : l'adresse de sa connexion, et rien d'autre.
+ * Aucun en-tête ni argument fourni par le client n'y entre : changer de
+ * `User-Agent` ou de `Mcp-Session-Id` ne fait pas un nouveau visiteur.
  */
 export function sessionDe(c: Context): string {
   const adresse = c.env?.incoming ? getConnInfo(c).remote.address : undefined;
   const empreinte = createHash('sha256')
-    .update(JSON.stringify([adresse, c.req.header('User-Agent'), c.req.header('Mcp-Session-Id')]))
+    .update(adresse ?? 'adresse inconnue')
     .digest('hex')
     .slice(0, 32);
   return `mcp:${empreinte}`;
