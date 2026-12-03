@@ -2732,6 +2732,44 @@ html:not(.polices-pretes) .seuil__titre .logo circle {
   font-family: var(--mono);
 }
 
+/* ---------- L'exposition éphémère ---------- */
+
+.ephemere {
+  width: min(60rem, calc(100% - (2 * var(--marge))));
+  margin: 2rem auto;
+  padding: 0;
+}
+
+.ephemere__liste {
+  list-style: none;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(17rem, 1fr));
+  gap: 1.25rem;
+}
+
+.ephemere__carte {
+  padding: 1.25rem;
+  display: grid;
+  gap: 0.75rem;
+  min-width: 0;
+  color: var(--texte);
+  background: var(--surface);
+  border: 1px solid var(--filet);
+  border-radius: 0.5rem;
+}
+
+.ephemere__titre {
+  font-family: var(--serif);
+  font-size: 1.25rem;
+  margin: 0;
+}
+
+.ephemere__annonce {
+  color: var(--accent);
+  min-height: 1.6em;
+}
+
 /* ---------- Les défis ---------- */
 
 .defis {
