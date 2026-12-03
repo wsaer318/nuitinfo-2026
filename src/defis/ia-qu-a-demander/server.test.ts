@@ -1,7 +1,7 @@
 import { expect, test } from 'vitest';
 import { creerMusee, journalEnMemoire, type Musee, SALLES } from '../../core/index.ts';
 import { creerApp } from '../../server/app.ts';
-import brancher, { INSTRUCTIONS, NOM_SERVEUR } from './server.ts';
+import brancher, { AVERTISSEMENT, INSTRUCTIONS, NOM_SERVEUR } from './server.ts';
 
 function nouveauMusee(): Musee {
   return creerMusee(journalEnMemoire(), { ouvertLe: 0, horloge: () => 10 });
@@ -112,7 +112,11 @@ test('lister_salles renvoie les six salles', async () => {
   const resultat = await outil('lister_salles', {});
   const salles = resultat.structuredContent?.salles as { id: string }[];
   expect(salles.map((s) => s.id)).toEqual(SALLES.map((s) => s.id));
-  expect(JSON.parse(resultat.content[0]?.text ?? '{}')).toEqual(resultat.structuredContent);
+  const [premiere, ...json] = (resultat.content[0]?.text ?? '').split('\n');
+  expect(premiere).toBe(AVERTISSEMENT);
+  expect({ avertissement: AVERTISSEMENT, ...JSON.parse(json.join('\n')) }).toEqual(
+    resultat.structuredContent,
+  );
 });
 
 test('chercher_souvenirs trouve les souvenirs qui parlent de l’espace', async () => {
