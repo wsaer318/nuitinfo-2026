@@ -1,20 +1,33 @@
 # Rapport d'analyse GreenSkill
 
+## Méthode et limites
+
+J'ai vérifié les extraits ci-dessous dans `origin/dev` au commit `574b08e`. Le fichier
+`mesures-avant.md` est le relevé statique du ticket #39, généré avant les changements récents
+de `dev` : il compte alors 2 occurrences de lecture de fichier, 2 appels `fetch` dans
+`memoire.tsx`, 19 constructions explicites de `Vector`/`Color` dans `scene.ts`, et 6 sites
+`requestAnimationFrame` dans `src/`. Il donne aussi 1 215 251 octets (346 087 gzip) pour
+les fichiers compilés de cette version. Ces compteurs ne sont pas un profil d'exécution ;
+je les utilise comme repères, pas comme preuve d'un gain.
+
 ## Constats vérifiés
 
-| N° | Fichier:ligne | Motif | Ce que ça coûte | Correction proposée | Risque | Retenu par le relecteur |
+| N° | Fichier:ligne | Motif (numéro du catalogue) | Ce que ça coûte | Correction proposée | Risque de la correction | Retenu par le relecteur |
 |---|---|---|---|---|---|---|
-| 1 | src/server/main.ts:32 | 6 — Lecture de fichier | La page compilée peut être relue depuis le disque pour chaque route HTML non statique. | Charger une fois `index.html` au démarrage, puis servir cette chaîne en mémoire. | Faible | |
-| 2 | src/web/memoire.tsx:119 | 5 — Appels réseau réguliers | Une lecture `/api/memoire` peut être programmée toutes les 15 secondes, y compris dans certains contextes cachés. | Garder une vérification de visibilité avant chaque lecture de minuterie. | Faible | |
-| 3 | src/web/visite3d/scene.ts:1284 | 3 — Boucle de rendu | Plusieurs reprises de `requestAnimationFrame` peuvent consommer des images, même si la protection est déjà présente. | Conserver un seul propriétaire de la boucle et vérifier `raf` avant toute programmation. | Moyen | |
-| 4 | src/web/visite3d/scene.ts:390 | 4 — Définition de rendu | Les écrans à forte densité pourraient demander beaucoup plus de pixels sans plafond. | Conserver le plafond actuel et ne pas dépasser `ratioMax` ni les limites `PIXELS_MAX`. | Faible | |
-| 5 | src/web/visite3d/scene.ts:1415 | 1 — Objets créés | Plusieurs objets temporaires de calcul sont créés près de la boucle d'animation. | Vérifier qu'ils restent hors des appels à `image()` et les réutiliser sans recréation. | Faible | |
+| 1 | `src/server/main.ts:33` | 6 — Lecture de fichier à chaque requête | Le relevé #39 compte 2 sites `readFile` côté serveur. Celui-ci relit `index.html` pour chaque route HTML, soit une lecture disque par demande de page. | Lire le fichier une fois au démarrage, uniquement dans le mode qui sert l'interface compilée. | Faible | |
+| 2 | `src/web/visite3d/scene.ts:1793` | 7 — Constructions répétées de tableaux | À chaque image et pour chaque arche, `map` crée un tableau temporaire avant le calcul des distances. Le compteur #39 de 19 `Vector`/`Color` explicites ne compte pas ces tableaux. | Calculer le minimum dans une boucle sans construire de tableau. | Faible | |
+| 3 | `src/web/visite3d/scene.ts:1325` | 8 — Recherche répétée dans une liste | Un geste du pointeur parcourt les points de chaque trace retenue par le filtre de distance. Le catalogue contient 38 souvenirs et chaque courbe est échantillonnée en 64 segments (65 points) : le plafond statique est de 2 470 vérifications de points par geste, avant les filtres qui en évitent une partie. | Envisager un index spatial pour ne tester que les traces proches du rayon ; conserver le contrôle précis des points candidats. | Élevé : l'index doit suivre les mouvements et préserver la sélection. | |
+| 4 | `src/web/memoire.tsx:119` | 5 — Appels réseau dans une boucle | Le relevé #39 trouve 2 sites `fetch` dans ce module. Le GET de mémoire est relancé toutes les 30 secondes par onglet visible, en plus de la lecture au retour à l'onglet. C'est un coût réel, mais la fréquence peut être nécessaire à la fraîcheur de l'état. | Aucun changement proposé sans mesure de charge ; la vérification de visibilité est déjà présente. | — | |
+| 5 | `src/server/journal.ts:61` | 6 — Extension : écriture synchrone, hors du motif de lecture | Chaque ajout accepté appelle `appendFileSync` sur le fil principal du serveur. La mesure #39 compte des lectures, pas la latence de ces écritures ; leur durée n'a pas été mesurée. | Si un profil confirme un blocage, envisager une file d'écritures asynchrones ordonnées et faire remonter les erreurs. | Élevé : le contrat du journal et ses appelants doivent préserver l'ordre et la durabilité. | |
 
 ## 1. Index HTML relu pour chaque route
 
 **Extrait vérifié**
 
 ```ts
+const musee = creerMusee(journalSurFichier(), { ouvertLe });
+const app = await creerApp(undefined, musee);
+
 if (!apiSeule) {
   app.use('*', serveStatic({ root: racineWeb }));
   app.get('*', async (c) => c.html(await readFile(`${racineWeb}/index.html`, 'utf8')));
@@ -24,17 +37,77 @@ if (!apiSeule) {
 **Correction proposée**
 
 ```ts
-const index = await readFile(`${racineWeb}/index.html`, 'utf8');
-
 if (!apiSeule) {
+  const index = await readFile(`${racineWeb}/index.html`, 'utf8');
   app.use('*', serveStatic({ root: racineWeb }));
   app.get('*', (c) => c.html(index));
 }
 ```
 
-**Résultat attendu** : aucune lecture disque par visite de route HTML. La mise en production reste inchangée tant que `index.html` est déjà construit avant le démarrage.
+La lecture reste dans le chemin de production : le mode `--dev` n'a pas besoin de
+`dist/web/index.html`.
 
-## 2. Relevé réseau périodique
+## 2. Tableau temporaire construit à chaque image
+
+**Extrait vérifié**
+
+```ts
+const lumiere = Math.min(1, 0.35 + p * 0.65);
+for (const { matiere, pleine } of galerie.matieres) matiere.opacity = pleine * lumiere;
+for (const { matiere, pleine, piliers } of galerie.arches) {
+  const d = Math.min(...piliers.map((p) => camera.position.distanceTo(p)));
+  matiere.opacity = pleine * lumiere * limiter((d - 3) / 5, 0, 1);
+}
+```
+
+Ce bloc se trouve dans `animer`, appelée par la boucle d'images. `map` et l'opérateur
+d'étalement construisent un tableau à chaque passage pour obtenir un minimum.
+
+**Correction proposée**
+
+```ts
+for (const { matiere, pleine, piliers } of galerie.arches) {
+  let d = Number.POSITIVE_INFINITY;
+  for (const pilier of piliers) {
+    d = Math.min(d, camera.position.distanceTo(pilier));
+  }
+  matiere.opacity = pleine * lumiere * limiter((d - 3) / 5, 0, 1);
+}
+```
+
+## 3. Sélection d'un trait au pointeur
+
+**Extrait vérifié**
+
+```ts
+for (const p of trace.pointsMonde) {
+  const dx = p.x - trace.place.x;
+  const dz = p.z - trace.place.z;
+  pointMonde.set(
+    trace.place.x + dx * cosA + dz * sinA,
+    p.y,
+    trace.place.z - dx * sinA + dz * cosA,
+  );
+  const score = rayon.distanceSqToPoint(pointMonde) / tol2;
+  if (score < meilleurScore) {
+    meilleurScore = score;
+    meilleur = trace.id;
+  }
+}
+```
+
+La fonction parcourt d'abord `traces.values()` (ligne 1315), puis ces points. Elle est
+appelée lors des gestes de souris ; le filtre sur le centre réduit le nombre réel de points
+examinés. Les 38 traces et 65 points par courbe donnent une borne supérieure, pas un temps
+de latence mesuré.
+
+**Correction proposée**
+
+Construire une fois un index spatial des traces, puis ne lancer cette boucle précise que sur
+les candidats proches du rayon. Mesurer le temps de sélection et vérifier les mêmes gestes
+avant de retenir cette modification.
+
+## 4. Actualisation périodique de la mémoire
 
 **Extrait vérifié**
 
@@ -45,88 +118,45 @@ useEffect(() => {
   const minuterie = window.setInterval(() => {
     if (document.visibilityState === 'visible') void lire();
   }, PERIODE);
-  document.addEventListener('visibilitychange', auRetour);
-  return () => {
-    controleur.abort();
-    window.clearInterval(minuterie);
+  const auRetour = () => {
+    if (document.visibilityState === 'visible') void lire();
   };
-}, [lire]);
 ```
+
+`PERIODE` vaut 30 000 ms. Le module contient aussi un POST de ravivage ; le compteur de
+deux appels réseau du ticket #39 désigne des sites de code, pas deux appels par période.
+L'onglet caché ne déclenche pas la minuterie. C'est un coût réseau vérifié, mais je n'ai pas
+de preuve que réduire la fréquence serait préférable à la fraîcheur actuelle.
 
 **Correction proposée**
 
-```tsx
-const minuterie = window.setInterval(() => {
-  if (!document.hidden && document.visibilityState === 'visible') {
-    void lire();
-  }
-}, PERIODE);
-```
+Aucun changement pour ce relevé. Conserver la garde de visibilité et ne revoir l'intervalle
+qu'avec une mesure de charge et une exigence de fraîcheur explicite.
 
-**Résultat attendu** : moins d'appels réseau inutiles lorsqu'une page reste réellement cachée. La lecture initiale et le retour à la visibilité restent inchangés.
-
-## 3. Propriété unique de la boucle d'animation
+## 5. Écriture synchrone du journal
 
 **Extrait vérifié**
 
 ```ts
-function boucler(): void {
-  if (doitTourner()) {
-    if (!raf) raf = requestAnimationFrame(image);
-  } else if (raf) {
-    cancelAnimationFrame(raf);
-    raf = 0;
-  }
-}
-
-function image(maintenant: number): void {
-  raf = requestAnimationFrame(image);
-}
+return {
+  lire: () => ecritures.map((ecriture) => ({ ...ecriture })),
+  ajouter(ecriture) {
+    const ligne = `${separateurNecessaire ? '\n' : ''}${JSON.stringify(ecriture)}\n`;
+    separateurNecessaire = true;
+    appendFileSync(chemin, ligne, 'utf8');
+    separateurNecessaire = false;
+    ecritures.push({ ...ecriture });
+  },
+};
 ```
+
+`ajouter` est appelé lorsqu'une visite ou une promesse est enregistrée. Contrairement aux
+deux lectures comptées dans `mesures-avant.md`, cette écriture synchrone n'est pas mesurée
+par le script actuel ; aucune durée n'est avancée ici.
 
 **Correction proposée**
 
-```ts
-function programmerImage(): void {
-  if (raf !== null) return;
-  raf = requestAnimationFrame(image);
-}
-```
-
-**Résultat attendu** : conserver une seule programmation en cours et ne pas modifier les rendus visibles. Cette correction doit rester limitée à la scène 3D partagée.
-
-## 4. Plafond de densité déjà adaptatif
-
-**Extrait vérifié**
-
-```ts
-const ratioMax = Math.min(window.devicePixelRatio || 1, grand ? 1.25 : 1);
-
-function ratioPermis(): number {
-  const plafond = Math.sqrt(PIXELS_MAX[niveau] / Math.max(1, l * h));
-  return Math.max(0.25, Math.min(definition, ratioMax, plafond));
-}
-```
-
-**Correction proposée** : conserver ces deux plafonds et ne pas remplacer `ratioPermis()` par `window.devicePixelRatio` directement.
-
-**Résultat attendu** : éviter une augmentation involontaire du nombre de pixels. Le code vérifié semble déjà appliquer cette protection.
-
-## 5. Objets temporaires hors de l'image
-
-**Extrait vérifié**
-
-```ts
-const tip = new Vector3();
-const projete = new Vector3();
-const couleurTrainee = new Color();
-let bulleEcrite = '';
-
-function placerBulle(): void {
-  // Projection et rendu de la bulle.
-}
-```
-
-**Correction proposée** : conserver ces objets hors de `image()` et réinitialiser leurs valeurs avec `set()` plutôt que les recréer.
-
-**Résultat attendu** : moins d'allocations dans le chemin qui tourne autour de la scène. Aucun effet visuel n'est changé.
+Si une mesure révèle un blocage, remplacer l'écriture synchrone par une file asynchrone
+sérialisée, puis attendre son résultat dans les appelants. Ce changement est à risque élevé :
+il touche le contrat du journal, l'ordre des événements et la propagation des erreurs. Le
+présent ticket ne modifie pas le code.
