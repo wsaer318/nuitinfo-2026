@@ -41,31 +41,37 @@ function Page() {
   const [champ, setChamp] = useState<Champ>('cartel');
   const [trouvees, setTrouvees] = useState<number[]>(lire);
   const [message, setMessage] = useState('');
-  const [indice, setIndice] = useState('');
   const avancement = progression(trouvees);
+
+  function libelleDuChoix(id: string, champChoisi: Champ): string {
+    const souvenir = SOUVENIRS.find((element) => element.id === id);
+    return `${souvenir?.annee ?? ''} — ${souvenir?.titre ?? id}, ${CHAMPS[champChoisi]}`;
+  }
 
   function signaler(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     const incoherence = verifier(souvenirId, champ);
+    const debut = libelleDuChoix(souvenirId, champ);
 
     if (!incoherence) {
-      setMessage('Ce détail-là tient debout. Cherchez encore.');
+      setMessage(`${debut} : ce n'est pas ce détail-là.`);
       return;
     }
 
     if (trouvees.includes(incoherence.numero)) {
-      setMessage('Vous l’aviez déjà repéré.');
+      setMessage(`${debut} : vous l'aviez déjà repéré.`);
       return;
     }
 
     const nouvelles = [...trouvees, incoherence.numero];
     setTrouvees(nouvelles);
     enregistrer(nouvelles);
-    setMessage(`Bien vu. ${incoherence.explication}`);
+    setMessage(`${debut} : bien vu. ${incoherence.explication}`);
   }
 
   function donnerIndice() {
-    setIndice(prochainIndice(trouvees) ?? '');
+    const indice = prochainIndice(trouvees);
+    setMessage(indice ? `Indice : ${indice}` : 'Vous avez déjà retrouvé tous les détails.');
   }
 
   const trouveesDansOrdre = INCOHERENCES.filter((incoherence) =>
@@ -85,14 +91,9 @@ function Page() {
       </header>
 
       <p className="bug-enquete__progression" aria-live="polite">
-        {avancement.trouvees} détails trouvés sur {avancement.total}
+        {avancement.trouvees} {avancement.trouvees === 1 ? 'détail trouvé' : 'détails trouvés'} sur{' '}
+        {avancement.total}
       </p>
-
-      {avancement.finie && (
-        <p className="bug-enquete__terminee" role="status">
-          Vous avez tout retrouvé. La mémoire de 2046 vous remercie.
-        </p>
-      )}
 
       <form className="bug-enquete__formulaire" onSubmit={signaler}>
         <label>
@@ -129,12 +130,9 @@ function Page() {
         </button>
       </form>
 
-      {indice && <p className="bug-enquete__indice">Indice : {indice}</p>}
-      {message && (
-        <p className="bug-enquete__statut" role="status">
-          {message}
-        </p>
-      )}
+      <p className="bug-enquete__statut" role="status" aria-live="polite" aria-atomic="true">
+        {avancement.finie ? 'Vous avez tout retrouvé. La mémoire de 2046 vous remercie.' : message}
+      </p>
 
       <section className="bug-enquete__trouves" aria-labelledby="titre-trouves">
         <h2 id="titre-trouves">Ce que vous avez trouvé</h2>
