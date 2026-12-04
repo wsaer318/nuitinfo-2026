@@ -1041,7 +1041,9 @@ main {
   max-width: 36rem;
 }
 
-.cadre {
+/* Le cadre d'image de la fiche seulement : .cadre seul est le panneau commun du site. */
+.cadre--archive,
+.cadre--imaginee {
   display: grid;
   justify-items: start;
   gap: 0.85rem;
