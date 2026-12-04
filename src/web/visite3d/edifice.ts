@@ -697,7 +697,9 @@ export function creerScene(o: OptionsScene): Scene {
 
     const scene = new SceneThree();
     scene.fog = new FogExp2(0xf6e8cc, 0.0055);
-    const camera = new PerspectiveCamera(62, l / h, 0.1, 500);
+    // Le plan proche à 30 cm : trois fois plus de précision au loin, et l'on ne colle
+    // jamais son nez à un cartel.
+    const camera = new PerspectiveCamera(62, l / h, 0.3, 500);
     camera.rotation.order = 'YXZ';
 
     // ---------- La lumière et les matières ----------
@@ -839,6 +841,10 @@ export function creerScene(o: OptionsScene): Scene {
     const pierre = dalles(1, '#fffaf0', true);
     const paroi = peinte(texteParoi(96 * kp), 6, 0.85);
     const plafond = peinte(textePlafond(128 * kp), 6, 0.8);
+    // Les plafonds passent devant le dessous des dalles, quelle que soit la distance.
+    plafond.polygonOffset = true;
+    plafond.polygonOffsetFactor = -1;
+    plafond.polygonOffsetUnits = -2;
     const frise = peinte(texteFrise(128 * kp), 4, 0.7);
     const or = matiere({ couleur: '#e3a93f', rugosite: 0.3, metallique: 1, lueur: '#6a440c' });
     const bronze = matiere({ couleur: '#8f5a2c', rugosite: 0.45, metallique: 1, lueur: '#2a180a' });
@@ -907,7 +913,7 @@ export function creerScene(o: OptionsScene): Scene {
     // ---------- Dehors : le parvis, l'escalier, le portique, la façade ----------
 
     // Le parvis : le même pavement qu'à l'intérieur, cerclé de marbre.
-    boite(marbre, -L - 6, L + 6, Y_PARVIS - 3, Y_PARVIS - 0.02, Z_FIN_PARVIS, Z_PARVIS);
+    boite(marbre, -L - 6, L + 6, Y_PARVIS - 3, Y_PARVIS - 0.1, Z_FIN_PARVIS, Z_PARVIS);
     panneau(dallage, 'y+', -L - 6, L + 6, Z_PARVIS, Z_FIN_PARVIS, Y_PARVIS);
     const marches = 12;
     for (let k = 0; k < marches; k++) {
@@ -933,9 +939,23 @@ export function creerScene(o: OptionsScene): Scene {
     boite(pierre, -L, -DEMI_PORTE, -0.5, HAUT, E, 0);
     boite(pierre, DEMI_PORTE, L, -0.5, HAUT, E, 0);
     boite(pierre, -DEMI_PORTE, DEMI_PORTE, HAUTEUR_PORTE, HAUT, E, 0);
-    boite(or, -L - E - 0.4, L + E + 0.4, HAUT - 0.2, HAUT + 0.6, E + 0.4, Z_FOND - E - 0.4);
+    /**
+     * Une couronne autour des murs, du dehors jusqu'à leur face intérieure : jamais une
+     * plaque pleine, qui cacherait les plafonds et la verrière.
+     */
+    const couronne = (m: Material, y0: number, y1: number, debord: number) => {
+      const xo = L + E + debord;
+      const zo0 = E + debord;
+      const zo1 = Z_FOND - E - debord;
+      boite(m, -xo, -L, y0, y1, zo0, zo1);
+      boite(m, L, xo, y0, y1, zo0, zo1);
+      boite(m, -L, L, y0, y1, zo0, 0);
+      boite(m, -L, L, y0, y1, Z_FOND, zo1);
+    };
+    couronne(or, HAUT - 0.2, HAUT + 0.6, 0.4);
     // Sous la corniche, tout autour, une frise de lapis à rinceaux d'or.
-    boite(frise, -L - E - 0.2, L + E + 0.2, HAUT - 1.0, HAUT - 0.2, E + 0.2, Z_FOND - E - 0.2);
+    // Calée sur la toile (0,8 m) : la frise commence et finit sur un motif entier.
+    couronne(frise, HAUT - 1.6, HAUT - 0.8, 0.2);
     boite(marbre, -L - E - 0.2, L + E + 0.2, HAUT + 0.6, HAUT + 1.6, E + 0.2, Z_FOND - E - 0.2);
     // Le toit, sauf au-dessus de l'atrium : la verrière y laisse entrer le ciel.
     boite(marbre, -L, -X_BALCON, HAUT, HAUT + 0.6, 0, Z_FOND);
@@ -1027,7 +1047,8 @@ export function creerScene(o: OptionsScene): Scene {
       const [a0, a1] = [Math.min(ra.de, ra.a), Math.max(ra.de, ra.a)];
       if (ra.long === 'z') {
         boite(marbre, ra.c - 0.18, ra.c + 0.18, ra.y + 1.0, ra.y + 1.2, a1, a0);
-        boite(or, ra.c - 0.22, ra.c + 0.22, ra.y - 0.9, ra.y + 0.05, a1, a0);
+        const vers = Math.sign(ra.c);
+        boite(or, ra.c - vers * 0.25, ra.c + vers * 0.22, ra.y - 0.9, ra.y + 0.05, a1, a0);
       } else {
         boite(marbre, a0, a1, ra.y + 1.0, ra.y + 1.2, ra.c - 0.18, ra.c + 0.18);
         boite(or, a0, a1, ra.y - 0.9, ra.y + 0.05, ra.c - 0.22, ra.c + 0.22);
@@ -1037,17 +1058,17 @@ export function creerScene(o: OptionsScene): Scene {
       const y = etage * ETAGE;
       for (const s of [-1, 1]) {
         boite(dallage, s * L, s * X_BALCON, y - 0.6, y, Z_VESTIBULE, Z_FOND);
-        panneau(plafond, 'y-', s * L, s * X_BALCON, Z_VESTIBULE, Z_FOND, y - 0.62);
+        panneau(plafond, 'y-', s * L, s * X_BALCON, Z_VESTIBULE, Z_FOND, y - 0.66);
       }
     }
     for (const p of PASSERELLES) {
       const y = p.etage * ETAGE;
       boite(dallage, -X_BALCON, X_BALCON, y - 0.6, y, p.z0, p.z1);
-      panneau(plafond, 'y-', -X_BALCON, X_BALCON, p.z0, p.z1, y - 0.62);
+      panneau(plafond, 'y-', -X_BALCON, X_BALCON, p.z0, p.z1, y - 0.66);
     }
-    panneau(plafond, 'y-', -L, L, 0, Z_VESTIBULE, HAUT - 0.02);
+    panneau(plafond, 'y-', -L, L, 0, Z_VESTIBULE, HAUT - 0.06);
     for (const s of [-1, 1])
-      panneau(plafond, 'y-', s * L, s * X_BALCON, Z_VESTIBULE, Z_FOND, HAUT - 0.02);
+      panneau(plafond, 'y-', s * L, s * X_BALCON, Z_VESTIBULE, Z_FOND, HAUT - 0.06);
     // Les escaliers : vingt marches chacun, et leur limon d'or.
     for (const [esc, y0] of [
       [ESCALIER_BAS, 0],
@@ -1303,7 +1324,7 @@ export function creerScene(o: OptionsScene): Scene {
       for (const s of [-1, 1]) {
         for (const z of [-27, -37, -57]) {
           const t = new Mesh(geoTenture, m);
-          t.position.set(s * (X_BALCON - 0.05), etage * ETAGE - 0.9 - (ETAGE - 1.8) / 2, z);
+          t.position.set(s * (X_BALCON - 0.12), etage * ETAGE - 0.9 - (ETAGE - 1.8) / 2, z);
           t.rotation.y = s > 0 ? -Math.PI / 2 : Math.PI / 2;
           scene.add(t);
         }
@@ -2301,6 +2322,9 @@ export function creerScene(o: OptionsScene): Scene {
         animer(0, performance.now() / 1000);
         renderer.render(scene, camera);
         pret = true;
+        // La mesure part d'ici : l'attente des photographies n'est pas de la lenteur.
+        images = 0;
+        debutMesure = performance.now() + 3000;
         boucler();
       },
       entrer(coupe) {
