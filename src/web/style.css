@@ -2606,6 +2606,22 @@ html.mode-scene main {
   font-family: var(--serif);
 }
 
+/* Le rappel des commandes de marche : sur le sol, au centre, jusqu'au premier pas. */
+.scene__consigne {
+  position: absolute;
+  top: 60%;
+  left: 50%;
+  width: max-content;
+  max-width: calc(100vw - 2rem);
+  margin: 0;
+  padding: 0.5rem 1rem;
+  font-size: 0.95rem;
+  line-height: 1.35;
+  text-align: center;
+  pointer-events: none;
+  transform: translateX(-50%);
+}
+
 .scene__bulle-annee {
   flex: none;
   font-family: var(--mono);

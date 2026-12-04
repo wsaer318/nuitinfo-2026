@@ -108,7 +108,12 @@ const AURA_RADIAUX = 4;
 const HAUT = 3 * ETAGE;
 /** La hauteur des colonnes du portique. */
 const HP = HAUT - 9;
-const VITESSE = 4.2;
+/** Le pas au clavier (m/s) : un musée de quatre-vingt-dix mètres se traverse en vingt secondes. */
+const VITESSE = 5.5;
+/** Le tour de tête aux flèches ← et → (rad/s) : un demi-tour en moins de deux secondes. */
+const ROTATION = 1.9;
+/** Jusqu'où mène un clic sur le sol, en mètres. */
+const PORTEE_CLIC = 70;
 /** Sur le parvis, la tête levée : le fronton entre dans le cadre. */
 const TANGAGE_DEHORS = 0.2;
 
@@ -2874,10 +2879,13 @@ export function creerScene(o: OptionsScene): Scene {
     const vitesse = { x: 0, z: 0 };
     /** Ce qu'il reste à parcourir après la molette ou les boutons + et −. */
     const elan = { x: 0, z: 0 };
+    /** La vitesse du tour de tête aux flèches (rad/s), elle aussi amortie. */
+    let rotation = 0;
     /** Un saut (coupe, sortie, arrivée) : la caméra y est tout de suite, sans glisser. */
     const caler = () => {
       lacetVu = lacet;
       tangageVu = tangage;
+      rotation = 0;
       vitesse.x = vitesse.z = 0;
       elan.x = elan.z = 0;
     };
@@ -3112,13 +3120,13 @@ export function creerScene(o: OptionsScene): Scene {
       let cx = camera.position.x + rayon.x * t;
       let cz = camera.position.z + rayon.z * t;
       const loin = Math.hypot(cx - pos.x, cz - pos.z);
-      if (loin > 40) {
-        cx = pos.x + ((cx - pos.x) * 40) / loin;
-        cz = pos.z + ((cz - pos.z) * 40) / loin;
+      if (loin > PORTEE_CLIC) {
+        cx = pos.x + ((cx - pos.x) * PORTEE_CLIC) / loin;
+        cz = pos.z + ((cz - pos.z) * PORTEE_CLIC) / loin;
       }
       // On marche vers le point jusqu'à ce qu'un mur, une rambarde ou un vide arrête.
       let p: Position = { ...pos };
-      for (let i = 0; i < 120; i++) {
+      for (let i = 0; i < 220; i++) {
         const dx = cx - p.x;
         const dz = cz - p.z;
         const d = Math.hypot(dx, dz);
@@ -3147,7 +3155,19 @@ export function creerScene(o: OptionsScene): Scene {
       },
       { signal, passive: false },
     );
-    const TOUCHES = new Set(['z', 'w', 'q', 'a', 's', 'd', 'arrowup', 'arrowdown', 'shift']);
+    const TOUCHES = new Set([
+      'z',
+      'w',
+      'q',
+      'a',
+      's',
+      'd',
+      'arrowup',
+      'arrowdown',
+      'arrowleft',
+      'arrowright',
+      'shift',
+    ]);
     window.addEventListener(
       'keydown',
       (e) => {
@@ -3162,12 +3182,14 @@ export function creerScene(o: OptionsScene): Scene {
         const k = e.key.toLowerCase();
         if (!TOUCHES.has(k)) return;
         if (k.startsWith('arrow')) {
-          // Les flèches gardent leur rôle sur les boutons et pour faire défiler la page.
+          // Les flèches marchent aussi après un clic sur un bouton du rail ; elles gardent leur
+          // rôle dans les listes, les curseurs et les liens, et pour faire défiler une page.
           const surScene =
             !cible ||
             cible === document.body ||
             cible === document.documentElement ||
-            cible === toileGl;
+            cible === toileGl ||
+            (cible.tagName === 'BUTTON' && !cible.closest('[role="radiogroup"], [role="tablist"]'));
           if (!surScene) return;
           e.preventDefault();
         }
@@ -3291,6 +3313,15 @@ export function creerScene(o: OptionsScene): Scene {
         (touches.has('z') || touches.has('w') || touches.has('arrowup') ? 1 : 0) -
         (touches.has('s') || touches.has('arrowdown') ? 1 : 0);
       const cote = (touches.has('d') ? 1 : 0) - (touches.has('q') || touches.has('a') ? 1 : 0);
+      // ← et → tournent la tête, comme on se retourne : la vitesse monte et retombe.
+      const tour = (touches.has('arrowleft') ? 1 : 0) - (touches.has('arrowright') ? 1 : 0);
+      const priseTour = reduit ? 1 : 1 - Math.exp(-dt * 10);
+      rotation += (tour * ROTATION - rotation) * priseTour;
+      if (!tour && Math.abs(rotation) < 0.01) rotation = 0;
+      if (rotation) {
+        lacet += rotation * dt;
+        bouge = true;
+      }
       const voulue = { x: 0, z: 0 };
       if (avant || cote) {
         const v = VITESSE * (touches.has('shift') ? 2 : 1);
