@@ -12,9 +12,10 @@
  * Chargé à la demande (`import('./edifice.ts')`) : three.js n'entre pas dans le lot initial.
  */
 import {
+  AdditiveBlending,
   BackSide,
   BoxGeometry,
-  type BufferGeometry,
+  BufferGeometry,
   CanvasTexture,
   CatmullRomCurve3,
   ClampToEdgeWrapping,
@@ -23,6 +24,7 @@ import {
   DirectionalLight,
   DoubleSide,
   ExtrudeGeometry,
+  Float32BufferAttribute,
   FogExp2,
   Group,
   HemisphereLight,
@@ -981,6 +983,9 @@ export function creerScene(o: OptionsScene): Scene {
     plafond.polygonOffset = true;
     plafond.polygonOffsetFactor = -1;
     plafond.polygonOffsetUnits = -2;
+    // Les voûtes : la même toile, déroulée sur la courbe ; rien à décaler, elles sont seules.
+    const berceauPeint = garder(plafond.clone());
+    berceauPeint.polygonOffset = false;
     const frise = peinte(texteFrise(128 * kp), 4, 0.7);
     const or = matiere({ couleur: '#e3a93f', rugosite: 0.3, metallique: 1, lueur: '#6a440c' });
     const bronze = matiere({ couleur: '#4b3220', rugosite: 0.55, metallique: 1, lueur: '#1a0f06' });
@@ -1196,6 +1201,96 @@ export function creerScene(o: OptionsScene): Scene {
       const rep: Repere = (a, d) => [s * (L + d), a];
       for (const b of baies) fenetre(rep, true, b);
     }
+
+    // Les rais de lumière, comme sur les images : depuis chaque fenêtre au soleil (le mur
+    // de gauche, et la façade au rez-de-chaussée), un volume translucide qui descend vers
+    // le sol dans la direction du soleil, plus vif près de la vitre. Un seul maillage, en
+    // mélange additif : il ne cache rien et ne coûte presque rien.
+    if (physique) {
+      const d = VERS_SOLEIL.clone().normalize().negate();
+      const sommets: number[] = [];
+      const coords: number[] = [];
+      const rai = (coins: Vector3[], sol: number) => {
+        const bas = coins.map((c) => c.clone().addScaledVector(d, (c.y - sol) / -d.y));
+        for (let i = 0; i < 4; i++) {
+          const a = coins[i] ?? new Vector3();
+          const b = coins[(i + 1) % 4] ?? new Vector3();
+          const fa = bas[i] ?? new Vector3();
+          const fb = bas[(i + 1) % 4] ?? new Vector3();
+          for (const [p, v] of [
+            [a, 0],
+            [b, 0],
+            [fb, 1],
+            [a, 0],
+            [fb, 1],
+            [fa, 1],
+          ] as const) {
+            sommets.push(p.x, p.y, p.z);
+            coords.push(0.5, 1 - v);
+          }
+        }
+      };
+      for (const b of baiesLaterales(-1)) {
+        const etage = Math.floor(b.y0 / ETAGE);
+        // Au vestibule, les étages donnent sur le vide : seul le rez-de-chaussée a son sol.
+        if (b.a > Z_VESTIBULE && etage > 0) continue;
+        const r = b.l / 2;
+        const yh = b.y0 + b.h + r * 0.6;
+        rai(
+          [
+            new Vector3(-L, b.y0, b.a - r),
+            new Vector3(-L, b.y0, b.a + r),
+            new Vector3(-L, yh, b.a + r),
+            new Vector3(-L, yh, b.a - r),
+          ],
+          etage * ETAGE,
+        );
+      }
+      for (const x of [9.75, 18, 24])
+        for (const s of [-1, 1]) {
+          const a = s * x;
+          rai(
+            [
+              new Vector3(a - 1.5, 1.6, 0),
+              new Vector3(a + 1.5, 1.6, 0),
+              new Vector3(a + 1.5, 7.5, 0),
+              new Vector3(a - 1.5, 7.5, 0),
+            ],
+            0,
+          );
+        }
+      const g = new BufferGeometry();
+      g.setAttribute('position', new Float32BufferAttribute(sommets, 3));
+      g.setAttribute('uv', new Float32BufferAttribute(coords, 2));
+      const [t, ctx] = toile(4, 64);
+      if (ctx) {
+        const deg = ctx.createLinearGradient(0, 0, 0, 64);
+        deg.addColorStop(0, '#ffe2a6');
+        deg.addColorStop(0.55, '#7a5a2a');
+        deg.addColorStop(1, '#000000');
+        ctx.fillStyle = deg;
+        ctx.fillRect(0, 0, 4, 64);
+      }
+      const tex = garder(texture(t));
+      tex.wrapS = ClampToEdgeWrapping;
+      tex.wrapT = ClampToEdgeWrapping;
+      const rais = new Mesh(
+        garder(g),
+        garder(
+          new MeshBasicMaterial({
+            map: tex,
+            transparent: true,
+            opacity: 0.1,
+            blending: AdditiveBlending,
+            depthWrite: false,
+            side: DoubleSide,
+            fog: false,
+          }),
+        ),
+      );
+      rais.renderOrder = 2;
+      scene.add(rais);
+    }
     // Le mur du fond : au bout de l'atrium, une fenêtre par étage et la grande lunette du
     // dernier ; au fond des salles, une fenêtre par étage.
     {
@@ -1279,12 +1374,125 @@ export function creerScene(o: OptionsScene): Scene {
     // Sous la corniche, tout autour, une frise ivoire à rinceaux.
     // Calée sur la toile (0,8 m) : la frise commence et finit sur un motif entier.
     couronne(frise, HAUT - 1.6, HAUT - 0.8, 0.2);
-    boite(marbre, -L - E - 0.2, L + E + 0.2, HAUT + 0.6, HAUT + 1.6, E + 0.2, Z_FOND - E - 0.2);
-    // Le toit, sauf au-dessus de l'atrium : la verrière y laisse entrer le ciel.
-    boite(marbre, -L, -X_BALCON, HAUT, HAUT + 0.6, 0, Z_FOND);
-    boite(marbre, X_BALCON, L, HAUT, HAUT + 0.6, 0, Z_FOND);
-    boite(marbre, -X_BALCON, X_BALCON, HAUT, HAUT + 0.6, 0, Z_VESTIBULE);
+    // L'attique : une couronne elle aussi, pour que le soleil passe par la verrière.
+    couronne(marbre, HAUT + 0.6, HAUT + 1.6, 0.2);
+    // Le toit plat au-dessus du vestibule et des balcons du dernier étage ; au-dessus de
+    // l'atrium, la verrière laisse entrer le ciel ; au-dessus des salles, les voûtes.
+    const zMurV = Z_VESTIBULE - MUR_VESTIBULE;
+    boite(marbre, -L, L, HAUT, HAUT + 0.6, 0, zMurV);
+    for (const s of [-1, 1])
+      boite(marbre, s * X_BALCON, s * (X_ATRIUM + 0.95), HAUT, HAUT + 0.6, zMurV, Z_FOND);
     panneau(verriere, 'y-', -X_BALCON, X_BALCON, Z_VESTIBULE, Z_FOND, HAUT + 0.3);
+
+    // ---------- Les voûtes en berceau des salles du dernier étage ----------
+
+    // Comme dans la galerie des images : un berceau surbaissé, du chapiteau de la colonnade
+    // au mur, rythmé d'arcs doubleaux tous les six mètres, fermé au fond par une lunette.
+    {
+      const demi = (L - X_ATRIUM - 0.95) / 2;
+      const fleche = 4;
+      const R = (demi * demi + fleche * fleche) / (2 * fleche);
+      const alpha = Math.asin(demi / R);
+      const yc = HAUT + fleche - R;
+      const longueur = zMurV - Z_FOND;
+      const zm = (zMurV + Z_FOND) / 2;
+      const arc = 2 * alpha * R;
+      /** Retourne les faces d'une géométrie indexée : on la voit alors de l'intérieur. */
+      const retourner = (g: BufferGeometry) => {
+        const index = g.index;
+        if (index)
+          for (let i = 0; i < index.count; i += 3) {
+            const a = index.getX(i + 1);
+            index.setX(i + 1, index.getX(i + 2));
+            index.setX(i + 2, a);
+          }
+        const n = g.attributes.normal;
+        if (n) for (let i = 0; i < n.count; i++) n.setXYZ(i, -n.getX(i), -n.getY(i), -n.getZ(i));
+        return g;
+      };
+      const berceau = (rayon: number) =>
+        new CylinderGeometry(
+          rayon,
+          rayon,
+          longueur,
+          28,
+          1,
+          true,
+          Math.PI - alpha,
+          2 * alpha,
+        ).rotateX(Math.PI / 2);
+      for (const s of [-1, 1]) {
+        const xc = s * (X_ATRIUM + 0.95 + demi);
+        // L'attique au-dessus de l'entablement : la voûte y prend appui.
+        boite(
+          marbre,
+          s * (X_ATRIUM - 0.95),
+          s * (X_ATRIUM + 0.95),
+          2 * ETAGE + ETAGE - 0.6,
+          HAUT,
+          zMurV,
+          Z_FOND,
+        );
+        const dedans = retourner(berceau(R));
+        const uv = dedans.attributes.uv;
+        if (uv)
+          for (let i = 0; i < uv.count; i++)
+            uv.setXY(i, (uv.getX(i) * arc) / 6, (uv.getY(i) * longueur) / 6);
+        ajouter(berceauPeint, dedans.translate(xc, yc, zm));
+        ajouter(marbre, berceau(R + 0.35).translate(xc, yc, zm));
+        for (let z = zMurV - 3; z > Z_FOND + 1; z -= 6)
+          ajouter(
+            marbre,
+            new TorusGeometry(R - 0.12, 0.22, 4, 28, 2 * alpha)
+              .rotateZ(Math.PI / 2 - alpha)
+              .translate(xc, yc, z),
+          );
+        // Les deux tympans, du mur du vestibule et du mur du fond ; au fond, une lunette.
+        const R2 = R + 0.35;
+        const w = Math.sqrt(R2 * R2 - (HAUT - yc) * (HAUT - yc));
+        const tr = Math.atan2(HAUT - yc, w);
+        const tympan = (lunette: boolean) => {
+          const f = new Shape();
+          f.moveTo(xc + w, HAUT);
+          f.absarc(xc, yc, R2, tr, Math.PI - tr, false);
+          f.closePath();
+          if (lunette) {
+            const t = new Path();
+            t.moveTo(xc - 2.4, HAUT + 0.2);
+            t.lineTo(xc + 2.4, HAUT + 0.2);
+            t.absarc(xc, HAUT + 0.2, 2.4, 0, Math.PI, false);
+            t.closePath();
+            f.holes.push(t);
+          }
+          return f;
+        };
+        ajouter(
+          marbre,
+          new ExtrudeGeometry(tympan(false), {
+            depth: MUR_VESTIBULE,
+            bevelEnabled: false,
+          }).translate(0, 0, zMurV),
+        );
+        ajouter(
+          marbre,
+          new ExtrudeGeometry(tympan(true), { depth: E, bevelEnabled: false }).translate(
+            0,
+            0,
+            Z_FOND - E,
+          ),
+        );
+        for (const dx of [-0.8, 0.8])
+          boite(
+            marbre,
+            xc + dx - 0.05,
+            xc + dx + 0.05,
+            HAUT + 0.2,
+            HAUT + 2.5,
+            Z_FOND - 0.55,
+            Z_FOND - 0.45,
+          );
+      }
+    }
     // L'encadrement d'or des portes.
     boite(or, -DEMI_PORTE - 1, -DEMI_PORTE, 0, HAUTEUR_PORTE + 1, E + 0.5, E);
     boite(or, DEMI_PORTE, DEMI_PORTE + 1, 0, HAUTEUR_PORTE + 1, E + 0.5, E);
@@ -1415,7 +1623,7 @@ export function creerScene(o: OptionsScene): Scene {
     }
     panneau(plafond, 'y-', -L, L, 0, Z_VESTIBULE, HAUT - 0.06);
     for (const s of [-1, 1])
-      panneau(plafond, 'y-', s * L, s * X_BALCON, Z_VESTIBULE, Z_FOND, HAUT - 0.06);
+      panneau(plafond, 'y-', s * (X_ATRIUM - 0.95), s * X_BALCON, Z_VESTIBULE, Z_FOND, HAUT - 0.06);
     // Les escaliers : vingt marches chacun.
     const balustresEscaliers: Vector3[] = [];
     const colonnesAuSol: Vector3[] = [];
