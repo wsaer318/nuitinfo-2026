@@ -365,6 +365,18 @@ function texteParoi(k: number): Peinture | null {
   dorer(p, 0, 10.4, 6, 0.1);
   pave(ctx, CREME, 0, 10.5, 6, H - 10.5);
   dorer(p, 0, H - 0.08, 6, 0.08);
+  // L'occlusion, peinte : la lumière du ciel atteint moins le pied du mur et l'angle sous
+  // le plafond (posé à 66 cm sous le haut de la toile).
+  const pied = ctx.createLinearGradient(0, 0, 0, 0.7);
+  pied.addColorStop(0, 'rgba(60, 36, 12, 0.32)');
+  pied.addColorStop(1, 'rgba(60, 36, 12, 0)');
+  ctx.fillStyle = pied;
+  ctx.fillRect(0, 0, 6, 0.7);
+  const angle = ctx.createLinearGradient(0, H - 1.5, 0, H - 0.66);
+  angle.addColorStop(0, 'rgba(60, 36, 12, 0)');
+  angle.addColorStop(1, 'rgba(60, 36, 12, 0.22)');
+  ctx.fillStyle = angle;
+  ctx.fillRect(0, H - 1.5, 6, 0.84);
   return p;
 }
 
@@ -1404,7 +1416,9 @@ export function creerScene(o: OptionsScene): Scene {
     panneau(plafond, 'y-', -L, L, 0, Z_VESTIBULE, HAUT - 0.06);
     for (const s of [-1, 1])
       panneau(plafond, 'y-', s * L, s * X_BALCON, Z_VESTIBULE, Z_FOND, HAUT - 0.06);
-    // Les escaliers : vingt marches chacun, et leur limon d'or.
+    // Les escaliers : vingt marches chacun.
+    const balustresEscaliers: Vector3[] = [];
+    const colonnesAuSol: Vector3[] = [];
     for (const [esc, y0] of [
       [ESCALIER_BAS, 0],
       [ESCALIER_HAUT, ETAGE],
@@ -1423,15 +1437,53 @@ export function creerScene(o: OptionsScene): Scene {
           zb,
         );
       }
-      for (const x of [esc.x0, esc.x1]) {
-        const g = new BoxGeometry(0.3, 0.5, Math.hypot(ETAGE, esc.zHaut - esc.zBas));
-        const pente = Math.atan2(ETAGE, Math.abs(esc.zHaut - esc.zBas));
+      // Comme sur les images : de chaque côté, un mur d'échiffre de marbre plein, des
+      // balustres qui suivent la pente, une main courante, et au départ un pilier à couronne d'or.
+      const EP = 0.35;
+      const longueur = esc.zHaut - esc.zBas;
+      for (const [x, vers] of [
+        [esc.x0, -1],
+        [esc.x1, 1],
+      ] as const) {
+        const flanc = new Shape();
+        // Posé sur le sol en bas ; au-dessus du vide de l'atrium, une bande sous la volée.
+        flanc.moveTo(-esc.zBas, y0);
+        flanc.lineTo(-esc.zHaut, y0 + ETAGE);
+        if (y0 > 0) {
+          flanc.lineTo(-esc.zHaut, y0 + ETAGE - 1.4);
+          flanc.lineTo(-esc.zBas, y0 - 1.4);
+        } else flanc.lineTo(-esc.zHaut, y0);
+        flanc.closePath();
+        const xa = vers < 0 ? x - EP : x;
+        ajouter(
+          marbre,
+          new ExtrudeGeometry(flanc, { depth: EP, bevelEnabled: false })
+            .rotateY(Math.PI / 2)
+            .translate(xa, 0, 0),
+        );
+        const xc = xa + EP / 2;
+        const g = new BoxGeometry(0.42, 0.2, Math.hypot(ETAGE, longueur));
+        const pente = Math.atan2(ETAGE, Math.abs(longueur));
         g.rotateX(esc.zHaut < esc.zBas ? pente : -pente).translate(
-          x,
-          y0 + ETAGE / 2 + 1,
+          xc,
+          y0 + ETAGE / 2 + 1.1,
           (esc.zBas + esc.zHaut) / 2,
         );
-        ajouter(or, g);
+        ajouter(marbre, g);
+        for (let t = 0.03; t < 0.99; t += 0.6 / Math.abs(longueur)) {
+          balustresEscaliers.push(new Vector3(xc, y0 + ETAGE * t, esc.zBas + longueur * t));
+        }
+        const zp = esc.zBas - Math.sign(longueur) * 0.4;
+        boite(marbre, xc - 0.35, xc + 0.35, y0, y0 + 1.7, zp - 0.45, zp + 0.45);
+        boite(marbre, xc - 0.42, xc + 0.42, y0 + 1.7, y0 + 1.85, zp - 0.55, zp + 0.55);
+        ajouter(
+          or,
+          new TorusGeometry(0.24, 0.03, 4, 14).translate(
+            xc,
+            y0 + 0.95,
+            zp - Math.sign(longueur) * 0.46,
+          ),
+        );
       }
     }
     // Les parois peintes sont posées avec les murs, percées des mêmes fenêtres.
@@ -1492,6 +1544,7 @@ export function creerScene(o: OptionsScene): Scene {
       }
       instances(fut, marbre, places);
       instances(chap, or, places);
+      colonnesAuSol.push(...places);
     }
     if (r.decor) {
       // Les balustres, sous chaque main courante.
@@ -1529,18 +1582,22 @@ export function creerScene(o: OptionsScene): Scene {
         for (let z = zb; z > Z_FOND - E; z -= 6)
           boite(marbre, s * (xb - 0.25), s * (xb + 0.25), yt, yt + 1.35, z - 0.25, z + 0.25);
       }
+      places.push(...balustresEscaliers);
       instances(g, marbre, places);
     }
 
     // ---------- Le mobilier et le décor ----------
 
     const anime: { maille: Mesh; base: number; phase: number }[] = [];
+    /** Les ombres de contact à poser au sol : où, et sur quelle largeur et profondeur. */
+    const contacts: { x: number; y: number; z: number; l: number; p: number }[] = [];
     const flammeMatiere = garder(new MeshBasicMaterial({ color: '#ff9a2e' }));
     const coeurMatiere = garder(new MeshBasicMaterial({ color: '#ffe08a' }));
     const geoFlamme = garder(new CylinderGeometry(0, 0.26, 0.95, 10).translate(0, 0.47, 0));
     const geoCoeur = garder(new CylinderGeometry(0, 0.15, 0.6, 8).translate(0, 0.3, 0));
     /** Un brasero : une vasque de bronze sur un socle de marbre ceint d'une couronne d'or. */
     const brasero = (x: number, y: number, z: number) => {
+      contacts.push({ x, y, z, l: 2.1, p: 2.1 });
       boite(marbre, x - 0.6, x + 0.6, y, y + 0.15, z - 0.6, z + 0.6);
       boite(marbre, x - 0.5, x + 0.5, y + 0.15, y + 1.1, z - 0.5, z + 0.5);
       boite(marbre, x - 0.58, x + 0.58, y + 1.1, y + 1.22, z - 0.58, z + 0.58);
@@ -1594,6 +1651,7 @@ export function creerScene(o: OptionsScene): Scene {
     );
     const geoTete = garder(new SphereGeometry(0.25, 12, 9).scale(0.9, 1.15, 1));
     const statue = (x: number, y: number, z: number, tourne = 0) => {
+      contacts.push({ x, y, z, l: 2.2, p: 2.2 });
       boite(marbre, x - 0.62, x + 0.62, y, y + 0.22, z - 0.62, z + 0.62);
       boite(marbre, x - 0.48, x + 0.48, y + 0.22, y + 1.5, z - 0.48, z + 0.48);
       boite(marbre, x - 0.58, x + 0.58, y + 1.5, y + 1.64, z - 0.58, z + 0.58);
@@ -1621,6 +1679,7 @@ export function creerScene(o: OptionsScene): Scene {
       16,
     );
     const amphore = (x: number, y: number, z: number) => {
+      contacts.push({ x, y, z, l: 1.8, p: 1.8 });
       boite(marbre, x - 0.5, x + 0.5, y, y + 0.9, z - 0.5, z + 0.5);
       ajouter(terre, geoAmphore.clone().translate(x, y + 0.9, z));
       ajouter(
@@ -1630,6 +1689,7 @@ export function creerScene(o: OptionsScene): Scene {
     };
     /** Un banc de marbre, au milieu d'une salle. */
     const banc = (x: number, y: number, z: number) => {
+      contacts.push({ x, y, z, l: 2, p: 5.2 });
       boite(marbre, x - 0.6, x + 0.6, y + 0.42, y + 0.55, z - 2, z + 2);
       for (const dz of [-1.6, 1.6])
         boite(marbre, x - 0.45, x + 0.45, y, y + 0.42, z + dz - 0.25, z + dz + 0.25);
@@ -1934,6 +1994,50 @@ export function creerScene(o: OptionsScene): Scene {
     };
     const porteG = battant(1);
     const porteD = battant(-1);
+
+    // ---------- L'occlusion de contact : une ombre douce au pied de chaque objet ----------
+
+    {
+      for (const c of colonnesAuSol) contacts.push({ x: c.x, y: c.y, z: c.z, l: 3, p: 3 });
+      for (const e of disposition.expositions.values()) {
+        const cote = e.x < 0 ? -1 : 1;
+        contacts.push({ x: e.x - cote * 0.2, y: e.etage * ETAGE, z: e.z, l: 2, p: 2 });
+      }
+      const [t, ctx] = toile(64, 64);
+      if (ctx) {
+        const g = ctx.createRadialGradient(32, 32, 4, 32, 32, 32);
+        g.addColorStop(0, 'rgba(40, 24, 8, 0.55)');
+        g.addColorStop(0.5, 'rgba(40, 24, 8, 0.28)');
+        g.addColorStop(1, 'rgba(40, 24, 8, 0)');
+        ctx.fillStyle = g;
+        ctx.fillRect(0, 0, 64, 64);
+      }
+      const im = new InstancedMesh(
+        garder(new PlaneGeometry(1, 1).rotateX(-Math.PI / 2)),
+        garder(
+          new MeshBasicMaterial({
+            map: garder(texture(t)),
+            transparent: true,
+            depthWrite: false,
+            polygonOffset: true,
+            polygonOffsetFactor: -2,
+            polygonOffsetUnits: -4,
+          }),
+        ),
+        contacts.length,
+      );
+      const mat = new Matrix4();
+      const q = new Quaternion();
+      contacts.forEach((c, i) => {
+        im.setMatrixAt(
+          i,
+          mat.compose(new Vector3(c.x, c.y + 0.02, c.z), q, new Vector3(c.l, 1, c.p)),
+        );
+      });
+      im.computeBoundingSphere();
+      im.renderOrder = 1;
+      scene.add(im);
+    }
 
     // ---------- La fusion : un maillage par matière ----------
 
