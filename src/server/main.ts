@@ -5,6 +5,7 @@ import { serve } from '@hono/node-server';
 import { serveStatic } from '@hono/node-server/serve-static';
 import { creerMusee } from '../core/index.ts';
 import { creerApp } from './app.ts';
+import { politiqueCache } from './cache.ts';
 import { journalSurFichier } from './journal.ts';
 
 // Le serveur travaille toujours depuis la racine du dépôt, d'où qu'il soit lancé.
@@ -30,6 +31,13 @@ const app = await creerApp(undefined, musee);
 
 if (!apiSeule) {
   const index = await readFile(`${racineWeb}/index.html`, 'utf8');
+  // L'interface : la page toujours revalidée, les fichiers à empreinte gardés un an.
+  app.use('*', async (c, next) => {
+    await next();
+    if (!c.res.headers.has('Cache-Control')) {
+      c.header('Cache-Control', politiqueCache(c.req.path));
+    }
+  });
   app.use('*', serveStatic({ root: racineWeb }));
   app.get('*', (c) => c.html(index));
 }
