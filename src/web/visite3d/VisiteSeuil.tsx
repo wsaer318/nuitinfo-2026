@@ -17,6 +17,20 @@ import { lancerOnde } from '../composants/onde.ts';
 import { useMemoire } from '../memoire.tsx';
 import { LienNoir } from '../transitions.tsx';
 import { espacerPoints } from './cadrage.ts';
+import {
+  ARRETEE,
+  avancer,
+  demarrer,
+  type EtatGuide,
+  etapesGuidee,
+  pause,
+  quitter,
+  reprendre,
+  restant,
+  retenir,
+  suivant,
+  vue,
+} from './guide.ts';
 import { APPUI_INTERROMPU, type NiveauScene } from './niveau.ts';
 // Uniquement des types : three.js reste hors du lot initial.
 import type { RappelsScene, Scene } from './scene.ts';
@@ -51,6 +65,49 @@ const LARGEUR_DEUX_CADRES = 1100;
 
 const INTERACTIFS = 'a, button, input, select, textarea, summary, [contenteditable="true"]';
 
+/** Le trajet de la visite guidée : salle après salle, de 2006 à 2046 dans chacune. */
+const ETAPES = etapesGuidee(SOUVENIRS, SALLES);
+
+/**
+ * La visite survit au changement de niveau de rendu : si l'appareil peine, ou si le
+ * visiteur change de rendu dans les réglages, la Scène se recrée avec un autre niveau.
+ * Revenir sur la Scène au même niveau, lui, repart d'une visite arrêtée.
+ */
+let guideGarde: {
+  etat: EtatGuide;
+  niveau: NiveauScene;
+  reduit: boolean;
+  quittee: number | null;
+} | null = null;
+
+/**
+ * Entré une fois, on reste dedans : la Scène recréée (autre niveau de rendu) ou revue
+ * après une fiche reprend à l'intérieur, et l'adresse reprend sa salle. « Sortir du musée »
+ * remet ce drapeau à faux.
+ */
+let dejaEntre = false;
+
+/** Les commandes de la visite guidée : en haut à gauche, sous la barre ou la phrase d'accueil. */
+const STYLE_GUIDE = {
+  position: 'absolute',
+  top: 'calc(var(--haut-scene, 4rem) + 0.5rem)',
+  left: 'max(0.75rem, env(safe-area-inset-left))',
+  zIndex: 4,
+  display: 'flex',
+  flexDirection: 'column',
+  gap: '0.25rem',
+  maxWidth: 'calc(100% - 1.5rem)',
+  padding: '0.35rem',
+  borderRadius: '1.1rem',
+} as const;
+const STYLE_GUIDE_BOUTONS = { display: 'flex', flexWrap: 'wrap', gap: '0.35rem' } as const;
+const STYLE_GUIDE_TEXTE = {
+  margin: 0,
+  padding: '0.15rem 0.5rem 0',
+  fontSize: '0.9375rem',
+  color: 'var(--texte-2)',
+} as const;
+
 function parSalle(salle: string): Souvenir[] {
   return SOUVENIRS.filter((s) => s.salle === salle).sort((a, b) => a.annee - b.annee);
 }
@@ -84,6 +141,22 @@ function adresse(params: URLSearchParams, cle: 'salle' | 'souvenir', valeur: str
   return `/?${suite.toString()}`;
 }
 
+/** Devant le musée : l'adresse ne désigne plus ni salle ni souvenir. */
+function adresseDehors(params: URLSearchParams): string {
+  const suite = new URLSearchParams();
+  for (const garde of ['mesure', 'couper']) {
+    const v = params.get(garde);
+    if (v) suite.set(garde, v);
+  }
+  const texte = suite.toString();
+  return texte ? `/?${texte}` : '/';
+}
+
+/** L'adresse désigne-t-elle l'intérieur du musée ? */
+function designeInterieur(params: URLSearchParams): boolean {
+  return params.has('salle') || params.has('souvenir');
+}
+
 export function VisiteSeuil({
   niveau,
   mouvementReduit,
@@ -114,6 +187,11 @@ export function VisiteSeuil({
   const [survol, setSurvol] = useState<string | null>(null);
   const [liste, setListe] = useState(false);
   const [eclat, setEclat] = useState(0);
+  // Le rappel des commandes de marche reste jusqu'au premier pas du visiteur.
+  const [aMarche, setAMarche] = useState(false);
+  const [tactile] = useState(
+    () => typeof window !== 'undefined' && window.matchMedia?.('(pointer: coarse)').matches,
+  );
 
   // ---------- L'état, lu dans l'adresse ----------
 
@@ -125,6 +203,10 @@ export function VisiteSeuil({
     souvenirOuvert?.salle ??
     (idSalle && SALLES.some((s) => s.id === idSalle) ? idSalle : SALLE_INITIALE);
   const depuisScene = Boolean((location.state as { scene?: boolean } | null)?.scene);
+  const depuisSceneCourant = useRef(depuisScene);
+  depuisSceneCourant.current = depuisScene;
+  const paramsCourants = useRef(params);
+  paramsCourants.current = params;
 
   const parts = useMemo(() => {
     const resultat: Record<string, number> = {};
@@ -178,9 +260,12 @@ export function VisiteSeuil({
       scene.current?.viser(id);
       if (id === ouvertCourant.current) return;
       if (window.innerWidth < LARGEUR_DEUX_CADRES) setListe(false);
+      // En remplaçant un souvenir ouvert, l'entrée garde son origine : « Retour » ne doit
+      // pas quitter la Scène quand ce souvenir venait d'un lien ou de la visite guidée.
+      const remplace = ouvertCourant.current !== null;
       navigate(adresse(params, 'souvenir', id), {
-        state: { scene: true },
-        replace: ouvertCourant.current !== null,
+        state: { scene: remplace ? depuisSceneCourant.current : true },
+        replace: remplace,
       });
     },
     [navigate, params, onInteraction],
@@ -210,6 +295,251 @@ export function VisiteSeuil({
     },
     [fermer, onInteraction],
   );
+
+  // ---------- La visite guidée ----------
+
+  const [guide, setGuide] = useState<EtatGuide>(() => {
+    // La nouvelle Scène se rend avant que l'ancienne ne se démonte : `quittee` vaut encore null.
+    const garde = guideGarde;
+    if (!garde) return ARRETEE;
+    const autreRendu = garde.niveau !== niveau || garde.reduit !== mouvementReduit;
+    const recente = garde.quittee === null || performance.now() - garde.quittee < 1500;
+    return autreRendu && recente ? garde.etat : ARRETEE;
+  });
+  useEffect(() => {
+    guideGarde = { etat: guide, niveau, reduit: mouvementReduit, quittee: null };
+    return () => {
+      guideGarde = { etat: guide, niveau, reduit: mouvementReduit, quittee: performance.now() };
+    };
+  }, [guide, niveau, mouvementReduit]);
+  const guideActif = guide.statut === 'en_cours' || guide.statut === 'en_pause';
+
+  // ---------- Dehors ou dedans ----------
+
+  // Un lien vers une salle ou un souvenir, ou une visite en cours, mène droit à l'intérieur.
+  const interieur = designeInterieur(params);
+  const [dedans, setDedans] = useState(() => dejaEntre || interieur || guideActif);
+  const dedansCourant = useRef(dedans);
+  dedansCourant.current = dedans;
+  const boutonEntrer = useRef<HTMLButtonElement>(null);
+  const boutonSortir = useRef<HTMLButtonElement>(null);
+  /** Où mettre le focus quand le bouton qui l'avait disparaît. */
+  const focusApres = useRef<'entrer' | 'sortir' | null>(null);
+
+  /** Dedans, l'adresse désigne la salle : un rechargement ou un lien copié y ramène. */
+  const marquerAdresse = useCallback(
+    (remplacer: boolean) => {
+      const p = paramsCourants.current;
+      if (designeInterieur(p)) return;
+      navigate(adresse(p, 'salle', salleCourante.current), { replace: remplacer });
+    },
+    [navigate],
+  );
+
+  /** Passe dedans côté interface ; `scene` dit s'il faut encore le demander à la Scène. */
+  const devenirDedans = useCallback(
+    (coupe: boolean | null) => {
+      dejaEntre = true;
+      dedansCourant.current = true;
+      setDedans(true);
+      if (coupe !== null) scene.current?.entrer(coupe);
+      annoncer('Vous entrez dans le musée.', true);
+      marquerAdresse(false);
+    },
+    [annoncer, marquerAdresse],
+  );
+
+  const entrer = useCallback(
+    (coupe: boolean) => {
+      if (dedansCourant.current) return;
+      onInteraction();
+      devenirDedans(coupe);
+    },
+    [onInteraction, devenirDedans],
+  );
+  const guideActifCourant = useRef(guideActif);
+  guideActifCourant.current = guideActif;
+  /** Quand la phase courante a commencé à courir : la pause garde le temps déjà passé. */
+  const debutCourse = useRef(0);
+  /** Relancé à la reprise : la Scène revient à l'étape, même si le visiteur s'en est écarté. */
+  const [retour, setRetour] = useState(0);
+  const guideCourant = useRef(guide);
+  guideCourant.current = guide;
+  /** La pause vient de l'onglet caché, pas du visiteur : elle se lève toute seule au retour. */
+  const pauseAuto = useRef(false);
+
+  // Le trajet avance tout seul, sauf en mouvement réduit : là, seul « Suivant » le fait avancer.
+  // `avancer` ne franchit qu'une phase : une minuterie retardée ne fait sauter aucun cartel.
+  useEffect(() => {
+    if (guide.statut !== 'en_cours' || mouvementReduit) return;
+    const depuis = performance.now();
+    debutCourse.current = depuis;
+    const minuterie = window.setTimeout(
+      () => setGuide((g) => avancer(g, ETAPES, performance.now() - depuis)),
+      restant(guide, ETAPES),
+    );
+    return () => window.clearTimeout(minuterie);
+  }, [guide, mouvementReduit]);
+
+  /** Met la visite en pause sur le souvenir en cours, et la caméra s'arrête où elle est. */
+  const pauser = useCallback(() => {
+    if (!guideActifCourant.current) return;
+    scene.current?.figer(true);
+    setGuide((g) =>
+      g.statut === 'en_cours' && !mouvementReduit
+        ? pause(retenir(g, ETAPES, performance.now() - debutCourse.current))
+        : pause(g),
+    );
+  }, [mouvementReduit]);
+
+  /** Le bouton « Pause », et toute action du visiteur dans la Scène. */
+  const interrompre = useCallback(() => {
+    pauseAuto.current = false;
+    pauser();
+  }, [pauser]);
+
+  // Onglet caché : la visite attend sur le souvenir en cours, et repart au retour.
+  useEffect(() => {
+    const surVisibilite = () => {
+      if (document.visibilityState === 'hidden') {
+        if (guideCourant.current.statut !== 'en_cours') return;
+        pauseAuto.current = true;
+        pauser();
+      } else if (pauseAuto.current) {
+        pauseAuto.current = false;
+        scene.current?.figer(false);
+        setGuide(reprendre);
+      }
+    };
+    document.addEventListener('visibilitychange', surVisibilite);
+    return () => document.removeEventListener('visibilitychange', surVisibilite);
+  }, [pauser]);
+  const lancerGuide = () => {
+    onInteraction();
+    entrer(true);
+    setListe(false);
+    scene.current?.figer(false);
+    scene.current?.recadrer();
+    setGuide(demarrer(ETAPES, mouvementReduit));
+    setRetour((n) => n + 1);
+  };
+
+  const reprendreGuide = () => {
+    pauseAuto.current = false;
+    setListe(false);
+    scene.current?.figer(false);
+    setGuide(reprendre);
+    setRetour((n) => n + 1);
+  };
+
+  const suivantGuide = () => {
+    scene.current?.figer(false);
+    setGuide((g) => suivant(g, ETAPES, mouvementReduit));
+    setRetour((n) => n + 1);
+  };
+
+  const quitterGuide = () => {
+    pauseAuto.current = false;
+    scene.current?.figer(false);
+    setGuide(quitter());
+  };
+
+  /** Le bouton « Entrer » : les portes s'ouvrent, ou coupe directe en mouvement réduit. */
+  const entrerParLaPorte = () => {
+    focusApres.current = 'sortir';
+    entrer(false);
+  };
+
+  /**
+   * Ressortir devant le musée : la visite et le souvenir ouvert se referment, et l'adresse
+   * ne désigne plus l'intérieur. `parAdresse` : l'adresse a déjà changé (retour arrière).
+   */
+  const sortirDu = (parAdresse: boolean) => {
+    if (!dedansCourant.current) return;
+    if (guideCourant.current.statut !== 'arretee') quitterGuide();
+    setListe(false);
+    dejaEntre = false;
+    dedansCourant.current = false;
+    setDedans(false);
+    scene.current?.viser(null);
+    scene.current?.sortir();
+    annoncer('Vous êtes devant le musée. Le bouton « Entrer » vous ramène à l’intérieur.', true);
+    if (!parAdresse) navigate(adresseDehors(paramsCourants.current));
+  };
+  const sortir = () => {
+    onInteraction();
+    focusApres.current = 'entrer';
+    sortirDu(false);
+  };
+
+  // L'adresse commande l'entrée : un lien, un rechargement ou le retour arrière vers une
+  // salle font entrer, même dans la salle déjà affichée ; revenir à l'adresse nue fait sortir.
+  const suivreAdresse = useRef<(dedansVoulu: boolean, avant: boolean) => void>(() => {});
+  suivreAdresse.current = (dedansVoulu, avant) => {
+    if (dedansVoulu) entrer(true);
+    else if (avant) sortirDu(true);
+    // Entré avant cette adresse (une fiche, puis l'accueil) : l'adresse reprend la salle.
+    else if (dedansCourant.current) marquerAdresse(true);
+  };
+  const interieurAvant = useRef(interieur);
+  useEffect(() => {
+    const avant = interieurAvant.current;
+    interieurAvant.current = interieur;
+    suivreAdresse.current(interieur, avant);
+  }, [interieur]);
+
+  // Le bouton qui avait le focus disparaît : le focus passe à son pendant.
+  useEffect(() => {
+    const voulu = focusApres.current;
+    // « Sortir » n'existe que dedans, « Entrer » que dehors.
+    if (!voulu || dedans !== (voulu === 'sortir')) return;
+    focusApres.current = null;
+    requestAnimationFrame(() => {
+      // La Scène encore en chargement n'a pas de « Sortir » : le rail garde le focus.
+      const bouton =
+        (voulu === 'entrer' ? boutonEntrer.current : boutonSortir.current) ??
+        rail.current?.querySelector('button');
+      bouton?.focus({ preventScroll: true });
+    });
+  }, [dedans]);
+
+  const etapeGuide = ETAPES[guide.rang];
+  let annonceGuide = '';
+  if (guide.statut === 'finie') annonceGuide = 'Visite terminée.';
+  else if (guideActif && etapeGuide) {
+    const nomSalle = SALLES.find((s) => s.id === etapeGuide.salle)?.nom ?? '';
+    annonceGuide = `Étape ${guide.rang + 1} sur ${ETAPES.length} : ${etapeGuide.titre}, ${etapeGuide.annee}. Salle ${nomSalle}.${
+      guide.statut === 'en_pause' && !mouvementReduit ? ' En pause.' : ''
+    }`;
+  }
+
+  // Quand le bouton qui avait le focus disparaît (lancement, fin, sortie), le focus passe à
+  // la première commande encore là, au lieu de retomber sur la page.
+  const panneauGuide = useRef<HTMLElement>(null);
+  const focusDansGuide = useRef(false);
+  useEffect(() => {
+    const panneau = panneauGuide.current;
+    if (!panneau || !focusDansGuide.current || !guide.statut) return;
+    if (panneau.contains(document.activeElement)) return;
+    panneau.querySelector('button')?.focus();
+  }, [guide.statut]);
+
+  // La visite commande l'adresse ; l'adresse commande la Scène, comme pour un clic.
+  const vueGuide = vue(guide, ETAPES);
+  const cleVue = vueGuide ? `${vueGuide.salle}/${vueGuide.souvenir ?? ''}` : '';
+  useEffect(() => {
+    // `retour` relance la synchronisation à la reprise, même si la vue n'a pas changé.
+    if (!cleVue || retour < 0) return;
+    const [salleVoulue = '', souvenirVoulu = ''] = cleVue.split('/');
+    // Sans `state.scene` : « Retour à la salle » reste dans la Scène au lieu de reculer.
+    if (souvenirVoulu) {
+      if (souvenirVoulu !== ouvertCourant.current) {
+        navigate(adresse(paramsCourants.current, 'souvenir', souvenirVoulu), { replace: true });
+      }
+    } else if (ouvertCourant.current || salleVoulue !== salleCourante.current) {
+      navigate(adresse(paramsCourants.current, 'salle', salleVoulue), { replace: true });
+    }
+  }, [cleVue, retour, navigate]);
 
   /** Le cadre du cartel s'illumine, le compteur s'incrémente sous les yeux. */
   const celebrer = useCallback((id: string) => {
@@ -245,6 +575,15 @@ export function VisiteSeuil({
       if (liste) setListe(false);
       else if (ouvertCourant.current) fermer();
     },
+    // La Scène est entrée d'elle-même (s'approcher, voyager dans le temps).
+    porte: (estDedans) => {
+      if (estDedans && !dedansCourant.current) devenirDedans(null);
+    },
+    deplacement: () => {
+      setAMarche(true);
+      onInteraction();
+      if (guideCourant.current.statut === 'en_cours') interrompre();
+    },
     poseInterrompue: () =>
       annoncer(
         "Lâché trop tôt. Gardez l'appui jusqu'au bout du trait, ou faites un simple clic sur « Maintenir pour raviver ».",
@@ -259,7 +598,7 @@ export function VisiteSeuil({
     if (!element) return;
     let annule = false;
     let instance: Scene | null = null;
-    import('./scene.ts')
+    import('./edifice.ts')
       .then(({ creerScene }) => {
         if (annule) return;
         const r = () => rappels.current as RappelsScene;
@@ -280,7 +619,10 @@ export function VisiteSeuil({
             perte: () => r().perte(),
             fond: () => r().fond(),
             poseInterrompue: () => r().poseInterrompue(),
+            porte: (estDedans) => r().porte(estDedans),
+            deplacement: () => r().deplacement?.(),
           },
+          dehors: !dedansCourant.current,
         });
         scene.current = instance;
         // Les shaders se compilent avant que la scène ne se montre : pas de saccade à l'arrivée.
@@ -311,7 +653,10 @@ export function VisiteSeuil({
     onPlonge(ouvert !== null);
     if (!prete) return;
     scene.current?.viser(ouvert);
-    if (ouvert) requestAnimationFrame(() => cartel.current?.focus({ preventScroll: true }));
+    // Pendant la visite guidée, le focus reste sur ses commandes : pas de saut à chaque étape.
+    if (ouvert && !guideActifCourant.current) {
+      requestAnimationFrame(() => cartel.current?.focus({ preventScroll: true }));
+    }
   }, [ouvert, prete, onPlonge]);
 
   useEffect(() => {
@@ -327,11 +672,17 @@ export function VisiteSeuil({
         document.querySelector('.barre')?.getBoundingClientRect().bottom ??
         0;
       const cadreRail = rail.current?.getBoundingClientRect();
-      const dessous = cadreRail?.top ?? window.innerHeight;
+      // Dehors, le musée se pose au-dessus du cartouche « Entrer » : la porte reste visible.
+      const cartouche = dedans
+        ? undefined
+        : document.querySelector('.seuil-entree')?.getBoundingClientRect();
+      const dessous = cartouche?.top ?? cadreRail?.top ?? window.innerHeight;
       // La pastille et le tiroir se posent juste au-dessus du rail, quelle que soit sa hauteur.
       if (cadreRail) {
         document.documentElement.style.setProperty('--rail-h', `${Math.round(cadreRail.height)}px`);
       }
+      // Les commandes de la visite guidée se posent juste sous ce qui est en haut.
+      document.documentElement.style.setProperty('--haut-scene', `${Math.round(dessus)}px`);
       scene.current?.zone(dessus + 8, dessous - 10);
     };
     mesurer();
@@ -343,7 +694,7 @@ export function VisiteSeuil({
       observateur?.disconnect();
       window.removeEventListener('resize', mesurer);
     };
-  }, [prete, haut]);
+  }, [prete, haut, dedans]);
 
   // Le tiroir : le focus y entre à l'ouverture et revient au bouton à la fermeture.
   const tiroirOuvert = useRef(false);
@@ -361,10 +712,12 @@ export function VisiteSeuil({
     }
   }, [liste]);
 
-  // Le clavier, en équivalent : Échap ferme, ← et → changent de salle, Espace maintenue ravive.
+  // Le clavier, en équivalent : Échap ferme, Page précédente et Page suivante changent de salle,
+  // Espace maintenue ravive. Les flèches, elles, servent à marcher et à tourner dans la scène.
   useEffect(() => {
     const surTouche = (e: KeyboardEvent) => {
       if (e.key === 'Escape' && e.type === 'keydown') {
+        if (liste || ouvert) interrompre();
         if (liste) {
           e.preventDefault();
           setListe(false);
@@ -375,15 +728,17 @@ export function VisiteSeuil({
         return;
       }
       const cible = e.target instanceof Element ? e.target : null;
-      if ((e.key === 'ArrowLeft' || e.key === 'ArrowRight') && e.type === 'keydown') {
+      if ((e.key === 'PageUp' || e.key === 'PageDown') && e.type === 'keydown') {
         if (cible?.closest('input, select, textarea, .tiroir, .cartel-scene, .temps')) return;
         e.preventDefault();
-        decaler(e.key === 'ArrowRight' ? 1 : -1);
+        interrompre();
+        decaler(e.key === 'PageDown' ? 1 : -1);
         return;
       }
       if (e.key !== ' ' || !ouvert) return;
       if (cible?.closest(INTERACTIFS)) return;
       e.preventDefault();
+      interrompre();
       if (e.type === 'keydown' && !e.repeat) scene.current?.poser(true);
       if (e.type === 'keyup' && (scene.current?.poser(false) ?? -1) >= APPUI_INTERROMPU) {
         rappels.current?.poseInterrompue();
@@ -395,7 +750,7 @@ export function VisiteSeuil({
       window.removeEventListener('keydown', surTouche);
       window.removeEventListener('keyup', surTouche);
     };
-  }, [ouvert, liste, fermer, decaler]);
+  }, [ouvert, liste, fermer, decaler, interrompre]);
 
   // ---------- La ligne du temps : un point par souvenir, et un glissé pour voyager ----------
 
@@ -471,7 +826,11 @@ export function VisiteSeuil({
       <div
         className={`scene${prete ? ' scene--prete' : ''}${ouvert ? ' scene--plonge' : ''}`}
         aria-hidden="true"
-        onPointerDown={onInteraction}
+        onPointerDown={() => {
+          onInteraction();
+          interrompre();
+        }}
+        onWheel={interrompre}
       >
         <div ref={hote} className="scene__hote" />
         <div ref={bulle} className="scene__bulle cadre">
@@ -492,13 +851,42 @@ export function VisiteSeuil({
           )}
         </div>
         <div ref={anneau} className="anneau" />
+        {prete && dedans && !aMarche && !ouvert && (
+          <p className="scene__consigne cadre">
+            {tactile
+              ? 'Glisser pour regarder autour · toucher le sol pour y aller'
+              : '↑ ↓ avancer · ← → tourner · glisser pour regarder · clic sur le sol pour y aller'}
+          </p>
+        )}
       </div>
+
+      {/* Dehors : le musée, ses baies et ses portes ; un bouton pour entrer. */}
+      {!dedans && (
+        <section className="seuil-entree cadre" aria-labelledby="seuil-entree-titre">
+          <h2 id="seuil-entree-titre" className="seuil-entree__titre">
+            Le musée Rémanence
+          </h2>
+          <p className="seuil-entree__texte">
+            {SOUVENIRS.length} souvenirs vous attendent derrière les portes.
+          </p>
+          <button
+            ref={boutonEntrer}
+            type="button"
+            className="seuil-entree__bouton"
+            onClick={entrerParLaPorte}
+          >
+            Entrer
+          </button>
+        </section>
+      )}
 
       {/* Le rail : salle, puis temps, puis souvenir. */}
       <nav
         ref={rail}
         className={`rail cadre${ouvert ? ' rail--discret' : ''}`}
         aria-label="Salles et temps de la scène"
+        onPointerDownCapture={interrompre}
+        onClickCapture={interrompre}
       >
         <div className="rail__haut">
           <button
@@ -636,7 +1024,7 @@ export function VisiteSeuil({
         </div>
       </nav>
 
-      {fragile && !ouvert && !liste && (
+      {fragile && dedans && !ouvert && !liste && !guideActif && (
         <button type="button" className="pastille cadre" onClick={() => ouvrir(fragile.id)}>
           <span className="pastille__lueur" aria-hidden="true" />
           <span>
@@ -646,6 +1034,94 @@ export function VisiteSeuil({
         </button>
       )}
 
+      {prete && (
+        <section
+          ref={panneauGuide}
+          className="cadre"
+          style={STYLE_GUIDE}
+          aria-label="Visite guidée"
+          onFocus={() => {
+            focusDansGuide.current = true;
+          }}
+          onBlur={(e) => {
+            if (!e.currentTarget.contains(e.relatedTarget as Node | null)) {
+              focusDansGuide.current = false;
+            }
+          }}
+        >
+          {/* Toujours présente, pour que chaque étape soit annoncée : titre et année compris. */}
+          <p className="visuellement-cache" aria-live="polite">
+            {annonceGuide}
+          </p>
+          {guide.statut === 'arretee' ? (
+            <div style={STYLE_GUIDE_BOUTONS}>
+              <button type="button" className="rail__bouton" onClick={lancerGuide}>
+                <span aria-hidden="true">▶</span> Visite guidée
+              </button>
+              {dedans && (
+                <button ref={boutonSortir} type="button" className="rail__bouton" onClick={sortir}>
+                  <span aria-hidden="true">↩</span> Sortir du musée
+                </button>
+              )}
+            </div>
+          ) : (
+            <>
+              <p style={STYLE_GUIDE_TEXTE}>
+                {guide.statut === 'finie'
+                  ? 'Visite terminée, de 2006 à 2046.'
+                  : `Visite guidée · ${guide.rang + 1} sur ${ETAPES.length} · ${
+                      SALLES.find((s) => s.id === ETAPES[guide.rang]?.salle)?.nom ?? ''
+                    }${guide.statut === 'en_pause' && !mouvementReduit ? ' · en pause' : ''}`}
+              </p>
+              <div style={STYLE_GUIDE_BOUTONS}>
+                {guide.statut === 'finie' && (
+                  <button type="button" className="rail__bouton" onClick={lancerGuide}>
+                    <span aria-hidden="true">↺</span> Recommencer
+                  </button>
+                )}
+                {guide.statut !== 'finie' && !mouvementReduit && (
+                  <button
+                    type="button"
+                    className="rail__bouton"
+                    onClick={guide.statut === 'en_cours' ? interrompre : reprendreGuide}
+                  >
+                    {guide.statut === 'en_cours' ? (
+                      <>
+                        <span aria-hidden="true">❚❚</span> Pause
+                      </>
+                    ) : (
+                      <>
+                        <span aria-hidden="true">▶</span> Reprendre
+                      </>
+                    )}
+                  </button>
+                )}
+                {guide.statut !== 'finie' && (
+                  <button type="button" className="rail__bouton" onClick={suivantGuide}>
+                    Suivant <span aria-hidden="true">›</span>
+                  </button>
+                )}
+                <button type="button" className="rail__bouton" onClick={quitterGuide}>
+                  <span aria-hidden="true">×</span>{' '}
+                  {guide.statut === 'finie' ? 'Fermer' : 'Quitter'}
+                </button>
+                {/* Sortir reste là pendant la visite : il l'arrête et ramène devant le musée. */}
+                {dedans && (
+                  <button
+                    ref={boutonSortir}
+                    type="button"
+                    className="rail__bouton"
+                    onClick={sortir}
+                  >
+                    <span aria-hidden="true">↩</span> Sortir du musée
+                  </button>
+                )}
+              </div>
+            </>
+          )}
+        </section>
+      )}
+
       {liste && (
         <aside
           ref={tiroir}
@@ -653,6 +1129,8 @@ export function VisiteSeuil({
           className="tiroir cadre"
           aria-label="Liste des souvenirs"
           onKeyDown={surToucheListe}
+          onPointerDownCapture={interrompre}
+          onClickCapture={interrompre}
         >
           <div className="tiroir__tete">
             <h2 className="tiroir__titre">Les souvenirs</h2>
@@ -712,6 +1190,8 @@ export function VisiteSeuil({
           data-eclat={eclat || undefined}
           tabIndex={-1}
           aria-labelledby="cartel-scene-titre"
+          onPointerDownCapture={interrompre}
+          onClickCapture={interrompre}
         >
           {eclat > 0 && <span key={eclat} className="cartel-scene__eclat" aria-hidden="true" />}
           <button

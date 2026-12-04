@@ -147,15 +147,22 @@ function Aide() {
   return (
     <dl className="aide">
       <div>
-        <dt>Changer de salle</dt>
-        <dd>Les flèches et le nom de la salle, en bas.</dd>
+        <dt>Marcher</dt>
+        <dd>
+          ↑ et ↓ (ou Z et S) pour avancer et reculer, Q et D pour un pas de côté, Maj pour presser
+          le pas ; ou un clic sur le sol pour y aller.
+        </dd>
       </div>
       <div>
-        <dt>Tourner autour de la salle</dt>
+        <dt>Regarder autour de soi</dt>
         <dd>
-          Glisser sur la scène, dans tous les sens ; « Vue d'ensemble » ramène de face. Sur un écran
-          étroit, glisser fait défiler la salle.
+          ← et → pour tourner ; ou glisser sur la scène, dans tous les sens. « Vue d'ensemble »
+          ramène le regard.
         </dd>
+      </div>
+      <div>
+        <dt>Changer de salle</dt>
+        <dd>Les flèches ‹ › et le nom de la salle, en bas ; ou Page préc. et Page suiv.</dd>
       </div>
       <div>
         <dt>Voyager dans le temps</dt>
@@ -179,8 +186,8 @@ function Aide() {
       <div>
         <dt>Au clavier</dt>
         <dd>
-          Tab parcourt les commandes ; ← et → changent de salle ; Espace maintenue ravive ; Échap
-          ferme.
+          Tab parcourt les commandes ; les flèches marchent et tournent ; Page préc. et Page suiv.
+          changent de salle ; Espace maintenue ravive ; Échap ferme.
         </dd>
       </div>
       <div>

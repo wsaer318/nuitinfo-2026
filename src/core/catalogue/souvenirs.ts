@@ -1,13 +1,12 @@
-import type { Point, Source, Souvenir } from '../types.ts';
-import { contour, helice, onde, orbite, spirale } from './traits.ts';
-
-const milieuDuCote: Point = [-0.46, 0.04, -0.22];
+import type { Source, Souvenir } from '../types.ts';
+import { IMAGES } from './images.ts';
+import { plume, signal } from './traits.ts';
 
 function releve(reference: string, lien: string): Source {
   return { reference, lien, consulteLe: '2026-12-03' };
 }
 
-export const SOUVENIRS: readonly Souvenir[] = [
+const CATALOGUE: readonly Souvenir[] = [
   {
     id: 'william-kamkwamba-2006',
     salle: 'cabinet',
@@ -21,25 +20,14 @@ export const SOUVENIRS: readonly Souvenir[] = [
       'Wikipédia, « William Kamkwamba »',
       'https://en.wikipedia.org/wiki/William_Kamkwamba',
     ),
-    trait: contour([
-      [0, -0.95, 0],
-      [0, -0.3, 0],
-      [0, 0, 0],
-      [-0.13, 0.36, -0.04],
-      [0, 0.88, 0],
-      [0.13, 0.36, 0.04],
-      [0, 0, 0],
-      [-0.25, -0.29, -0.07],
-      [-0.76, -0.44, -0.23],
-      [-0.38, -0.07, -0.11],
-      [0, 0, 0],
-      [0.38, -0.07, 0.11],
-      [0.76, -0.44, 0.23],
-      [0.25, -0.29, 0.07],
-      [0, 0, 0],
-    ]),
+    trait: plume(
+      'M -0.34 -0.92 L 0 0.18 C -0.13 0.439 -0.097 0.772 0 0.92 C 0.098 0.772 0.13 0.439 0 0.18 ' +
+        'C -0.159 -0.062 -0.464 -0.2 -0.641 -0.19 C -0.561 -0.032 -0.289 0.163 0 0.18 ' +
+        'C 0.289 0.163 0.561 -0.032 0.641 -0.19 C 0.464 -0.2 0.159 -0.062 0 0.18 ' +
+        'L 0.34 -0.92 L -0.34 -0.92',
+    ),
     evoque:
-      'Trois pales tournent autour d’un moyeu, l’hélice que le vent faisait tourner chez William Kamkwamba.',
+      'Trois pales tournent au sommet d’un pylône, l’éolienne que William Kamkwamba a montée avec des pièces de récupération.',
   },
   {
     id: 'kiwix-2007',
@@ -51,18 +39,12 @@ export const SOUVENIRS: readonly Souvenir[] = [
     cartel:
       'Je me souviens de la création de Kiwix en 2007 pour lire Wikipédia hors connexion. Des serveurs du projet Afripedia ont ensuite rejoint des universités francophones de onze pays africains. Dans des écoles tanzaniennes sans accès facile à l’électricité, Kiwix tournait sur des Raspberry Pi.',
     source: releve('Wikipédia, « Kiwix »', 'https://en.wikipedia.org/wiki/Kiwix'),
-    trait: contour([
-      [0, -0.73, 0.22],
-      [-0.86, -0.46, -0.27],
-      [-0.84, 0.52, -0.27],
-      [0, 0.24, 0.22],
-      [0, -0.73, 0.22],
-      [0.86, -0.46, -0.27],
-      [0.84, 0.52, -0.27],
-      [0, 0.24, 0.22],
-    ]),
+    trait: plume(
+      'M 0 -0.52 Q -0.45 -0.34 -0.92 -0.46 L -0.92 0.4 Q -0.45 0.54 0 0.36 L 0 -0.52 ' +
+        'Q 0.45 -0.34 0.92 -0.46 L 0.92 0.4 Q 0.45 0.54 0 0.36',
+    ),
     evoque:
-      'Un livre ouvert sur deux pans évoque l’encyclopédie qu’on peut consulter hors connexion.',
+      'Un livre ouvert sur deux pages : l’encyclopédie qu’on emporte et qu’on consulte sans réseau.',
   },
   {
     id: 'logement-d-abord-2007',
@@ -74,20 +56,13 @@ export const SOUVENIRS: readonly Souvenir[] = [
     cartel:
       'Je me souviens du lancement du Logement d’abord en Finlande en 2007. Une étude du programme estimait l’économie pour la société à au moins 15 000 euros par personne et par an. Pour une personne à la rue, le logement devenait la première étape, accessible sans condition.',
     source: releve('Wikipédia, « Housing First »', 'https://en.wikipedia.org/wiki/Housing_First'),
-    trait: contour([
-      [-0.34, -0.9, 0.73],
-      [-0.23, -0.61, 0.37],
-      [-0.23, 0.13, 0.37],
-      [0.23, 0.13, 0.37],
-      [0.23, -0.61, 0.37],
-      [0.73, -0.61, 0.37],
-      [0.73, 0.19, 0.37],
-      [0, 0.84, 0.21],
-      [-0.73, 0.19, -0.22],
-      [-0.73, -0.61, -0.22],
-    ]),
+    trait: plume(
+      'M -0.95 -0.72 L -0.6 -0.72 L -0.6 0.12 L -0.74 0.02 L 0 0.74 L 0.28 0.47 ' +
+        'L 0.28 0.66 L 0.42 0.66 L 0.42 0.33 L 0.74 0.02 L 0.6 0.12 L 0.6 -0.72 L 0.17 -0.72 ' +
+        'L 0.17 -0.12 L -0.17 -0.12 L -0.17 -0.72',
+    ),
     evoque:
-      'Le trait entre dans une maison par sa porte, en rappel du logement proposé dès le début de l’accompagnement.',
+      'Le trait arrive à une maison, en fait le tour et finit par sa porte : un logement proposé dès le premier jour.',
   },
   {
     id: 'ushahidi-2008',
@@ -99,25 +74,13 @@ export const SOUVENIRS: readonly Souvenir[] = [
     cartel:
       'Je me souviens de la carte mise en ligne à Nairobi après l’élection contestée de 2007. Les témoignages sur les violences arrivaient par SMS ou par courriel. Une analyse de la Harvard Kennedy School a relevé que la carte signalait mieux les violences naissantes que les médias kényans, notamment dans les zones rurales.',
     source: releve('Wikipédia, « Ushahidi »', 'https://en.wikipedia.org/wiki/Ushahidi'),
-    trait: contour([
-      [-0.85, 0.62, 0.13],
-      [-0.18, 0.62, -0.23],
-      [-0.18, 0.22, -0.23],
-      [-0.43, 0.22, -0.17],
-      [-0.65, 0, -0.1],
-      [-0.62, 0.22, 0.04],
-      [-0.85, 0.22, 0.13],
-      [-0.85, 0.62, 0.13],
-      [0.17, 0.57, -0.4],
-      [0.51, 0.73, -0.1],
-      [0.81, 0.56, 0.19],
-      [0.86, 0.25, 0.34],
-      [0.48, -0.68, 0.45],
-      [0.14, 0.25, 0.27],
-      [0.17, 0.57, -0.4],
-    ]),
+    trait: plume(
+      'M -0.6 0.3 L -0.95 0.3 L -0.95 0.8 L -0.25 0.8 L -0.25 0.3 L -0.45 0.3 L -0.66 0.08 ' +
+        'C -0.55 -0.45 0 -0.95 0.38 -0.82 L 0.037 -0.104 O 0.38 0.06 0.38 205.583 -25.583 ' +
+        'L 0.38 -0.82',
+    ),
     evoque:
-      'Un message se replie en épingle de carte, comme les témoignages reçus puis situés par Ushahidi.',
+      'Un message part d’une bulle et suit une route jusqu’à une épingle : chaque témoignage reçu, puis placé sur la carte.',
   },
   {
     id: 'wcag-2-0-2008',
@@ -132,18 +95,12 @@ export const SOUVENIRS: readonly Souvenir[] = [
       'W3C, « Web Content Accessibility Guidelines 2.0 »',
       'https://www.w3.org/press-releases/2008/wcag20',
     ),
-    trait: contour([
-      [-0.94, -0.77, 0.68],
-      [-0.56, -0.4, 0.35],
-      [-0.17, -0.4, 0.05],
-      [0.13, 0.03, -0.22],
-      [0.79, 0.03, -0.22],
-      [0.79, 0.78, -0.22],
-      [-0.13, 0.78, -0.22],
-      [-0.13, 0.03, -0.22],
-    ]),
+    trait: plume(
+      'M 0 0.9 O 0 0 0.9 90 450 L 0 0.66 O 0 0.53 0.13 90 450 L 0 0.38 L -0.55 0.3 ' +
+        'L 0.55 0.3 L 0 0.38 L 0 -0.12 L -0.32 -0.62 L 0 -0.12 L 0.32 -0.62',
+    ),
     evoque:
-      'Une rampe monte vers le cadre d’une page web, en écho aux règles qui en facilitent l’accès.',
+      'Un cercle entoure une silhouette aux bras ouverts : le symbole de l’accessibilité, que ces règles ont apporté au web.',
   },
   {
     id: 'reprap-2008',
@@ -155,19 +112,13 @@ export const SOUVENIRS: readonly Souvenir[] = [
     cartel:
       'Je me souviens du 29 mai 2008, à 14 heures UTC : à l’université de Bath, Adrian Bowyer et Vik Olliver ont montré la première RepRap fabriquée par une autre RepRap. Une de ces imprimantes produit environ 70 % de ses propres pièces, et les autres s’achètent facilement. Qui en possédait une pouvait en imprimer une autre pour quelqu’un.',
     source: releve('Projet RepRap, « About RepRap »', 'https://reprap.org/wiki/About'),
-    trait: contour([
-      [-0.88, -0.47, -0.35],
-      [-0.88, 0.65, -0.35],
-      [-0.12, 0.65, -0.35],
-      [-0.12, -0.47, -0.35],
-      [-0.88, -0.47, -0.35],
-      [0.13, -0.6, 0.38],
-      [0.13, 0.48, 0.38],
-      [0.84, 0.48, 0.38],
-      [0.84, -0.18, 0.38],
-    ]),
+    trait: plume(
+      'M -0.9 -0.85 L 0.9 -0.85 L 0.9 0.75 L -0.9 0.75 L -0.9 -0.85 L -0.45 -0.85 ' +
+        'L -0.45 -0.35 L 0.45 -0.35 L 0.45 -0.14 L 0.33 0.04 L 0.57 0.04 L 0.45 -0.14 ' +
+        'L 0.45 0.04 L 0.45 0.75',
+    ),
     evoque:
-      'Deux cadres décalés se suivent, le second restant ouvert : la machine fille, que la première n’imprime pas en entier.',
+      'Dans le cadre d’une imprimante, la buse dépose le cadre d’une imprimante plus petite : la machine qui fabrique les pièces de sa copie.',
   },
   {
     id: 'cartographes-haiti-2010',
@@ -182,25 +133,13 @@ export const SOUVENIRS: readonly Souvenir[] = [
       'Wikipédia, « Humanitarian OpenStreetMap Team »',
       'https://en.wikipedia.org/wiki/Humanitarian_OpenStreetMap_Team',
     ),
-    trait: contour([
-      [-0.95, -0.72, -0.3],
-      [-0.55, -0.55, -0.15],
-      [-0.2, -0.78, 0],
-      [0.08, -0.5, 0],
-      [-0.22, -0.05, 0],
-      [-0.3, 0.38, 0],
-      [-0.12, 0.7, 0],
-      [0.18, 0.8, 0],
-      [0.45, 0.62, 0],
-      [0.52, 0.3, 0],
-      [0.38, -0.05, 0],
-      [0.08, -0.5, 0],
-      [0.08, -0.5, 0],
-      [0.45, -0.72, 0.15],
-      [0.95, -0.58, 0.3],
-    ]),
+    trait: plume(
+      'M -0.3 0.68 L -0.9 0.48 L -0.9 -0.62 L -0.3 -0.42 L 0.3 -0.62 L 0.9 -0.42 ' +
+        'L 0.9 0.68 L 0.3 0.48 L 0.3 -0.62 L 0.3 0.48 L -0.3 0.68 L -0.3 -0.42 C -0.05 -0.2 0.25 -0.25 0.55 -0.18 ' +
+        'L 0.367 0.24 O 0.55 0.32 0.2 203.578 -23.578 L 0.55 -0.18',
+    ),
     evoque:
-      'Des rues se rejoignent en trois carrefours, comme les tracés réunis par les bénévoles sur une seule carte.',
+      'Une carte pliée en trois volets, une route, une épingle : la carte des secours que des bénévoles ont dessinée à distance.',
   },
   {
     id: 'liter-of-light-2011',
@@ -212,24 +151,15 @@ export const SOUVENIRS: readonly Souvenir[] = [
     cartel:
       'Je me souviens des bouteilles que Liter of Light a installées dans des toits de tôle aux Philippines en 2011. Tout était parti d’un seul charpentier, à San Pedro, et dix mille bouteilles étaient posées en juillet. Une bouteille d’eau d’un litre et demi donnait aux occupants autant de lumière qu’une ampoule de 40 à 60 watts.',
     source: releve('Wikipédia, « Liter of Light »', 'https://en.wikipedia.org/wiki/Liter_of_Light'),
-    trait: contour([
-      [-0.16, 0.87, 0.05],
-      [0.16, 0.87, 0.05],
-      [0.16, 0.54, 0.04],
-      [0.34, 0.4, 0.09],
-      [0.48, 0.21, 0.22],
-      [0.49, -0.58, 0.31],
-      [0.38, -0.78, 0.24],
-      [0, -0.85, 0.07],
-      [-0.38, -0.78, -0.15],
-      [-0.49, -0.58, -0.28],
-      [-0.48, 0.21, -0.19],
-      [-0.34, 0.4, -0.11],
-      [-0.16, 0.54, 0.04],
-      [-0.16, 0.87, 0.05],
-    ]),
+    trait: plume(
+      'M -0.95 0.05 L -0.3 0.05 L -0.3 0.2 C -0.3 0.4 -0.12 0.45 -0.12 0.6 L -0.12 0.8 ' +
+        'L 0.12 0.8 L 0.12 0.6 C 0.12 0.45 0.3 0.4 0.3 0.2 L 0.3 -0.52 Q 0.3 -0.65 0.18 -0.65 ' +
+        'L 0 -0.65 L 0.6 -0.82 L 0 -0.65 L 0.32 -0.95 L 0 -0.65 L 0 -1 L 0 -0.65 ' +
+        'L -0.32 -0.95 L 0 -0.65 L -0.6 -0.82 L 0 -0.65 L -0.18 -0.65 Q -0.3 -0.65 -0.3 -0.52 ' +
+        'L -0.3 0.05 L 0.95 0.05',
+    ),
     evoque:
-      'Le contour d’une bouteille aux épaules arrondies rappelle l’objet qui faisait entrer la lumière par le toit.',
+      'Une bouteille d’eau traverse le toit et rayonne dans la pièce : la lumière du jour, sans électricité.',
   },
   {
     id: 'saut-stratospherique-2012',
@@ -244,22 +174,13 @@ export const SOUVENIRS: readonly Souvenir[] = [
       'Wikipédia, « Red Bull Stratos » ; pour Annonay, « Balloon (aeronautics) »',
       'https://en.wikipedia.org/wiki/Red_Bull_Stratos',
     ),
-    trait: contour([
-      [0.01, 0.21, 0.04],
-      [-0.41, 0.39, -0.13],
-      [-0.48, 0.68, -0.24],
-      [-0.29, 0.9, -0.31],
-      [0.17, 0.92, -0.16],
-      [0.46, 0.73, 0.1],
-      [0.44, 0.47, 0.24],
-      [0.01, 0.21, 0.04],
-      [0.08, 0.07, 0.07],
-      [0.12, -0.19, 0.22],
-      [0.31, -0.54, 0.44],
-      [0.47, -0.95, 0.69],
-    ]),
+    trait: plume(
+      'M -0.35 -0.08 C -0.62 0.02 -0.76 0.24 -0.74 0.46 O -0.35 0.46 0.39 180 0 ' +
+        'C 0.06 0.24 -0.08 0.02 -0.35 -0.08 L -0.35 -0.26 L -0.48 -0.26 L -0.48 -0.48 ' +
+        'L -0.22 -0.48 L -0.22 -0.26 L -0.35 -0.26 C -0.05 -0.15 0.5 -0.3 0.62 -0.95',
+    ),
     evoque:
-      'L’enveloppe du ballon se referme sur une nacelle, d’où le trait plonge pour suivre le saut.',
+      'Un ballon soulève sa nacelle, puis le trait plonge : le saut depuis la stratosphère, jusqu’au sol.',
   },
   {
     id: 'g0v-2012',
@@ -271,23 +192,12 @@ export const SOUVENIRS: readonly Souvenir[] = [
     cartel:
       'Je me souviens de la naissance de g0v à Taïwan et de son hackathon du 1er décembre 2012 à l’Academia Sinica. Son projet Budget Maps donnait à chaque organisme public une forme proportionnelle à ses dépenses. Les internautes pouvaient ainsi comparer les budgets d’un coup d’œil.',
     source: releve('Wikipédia, « G0v »', 'https://en.wikipedia.org/wiki/G0v'),
-    trait: contour([
-      [-0.86, -0.61, -0.34],
-      [-0.86, 0.68, -0.34],
-      [0.09, 0.68, 0.08],
-      [0.09, -0.61, 0.08],
-      [-0.86, -0.61, -0.34],
-      [0.09, -0.61, 0.08],
-      [0.09, 0.13, 0.08],
-      [0.79, 0.13, 0.31],
-      [0.79, -0.61, 0.31],
-      [0.09, -0.61, 0.08],
-      [0.48, -0.61, 0.2],
-      [0.48, -0.22, 0.2],
-      [0.79, -0.22, 0.31],
-    ]),
+    trait: plume(
+      'M 0.148 0.133 O -0.35 -0.1 0.55 25 385 O 0.466 0.281 0.35 205 565 O -0.35 -0.1 0.55 25 -20 ' +
+        'O 0.374 -0.363 0.22 160 520',
+    ),
     evoque:
-      'Trois cases de tailles différentes rappellent les formes du budget taïwanais dessinées par g0v.',
+      'Trois bulles de tailles différentes se touchent, comme les postes du budget taïwanais que g0v a dessinés en cercles.',
   },
   {
     id: 'raspberry-pi-2012',
@@ -302,21 +212,15 @@ export const SOUVENIRS: readonly Souvenir[] = [
       'Raspberry Pi, « Happy birthday, Raspberry Pi! »',
       'https://www.raspberrypi.com/news/happy-birthday-2018/',
     ),
-    trait: contour([
-      [-0.91, -0.58, -0.39],
-      [-0.91, 0.58, -0.23],
-      [0.89, 0.58, 0.16],
-      [0.89, -0.58, 0.01],
-      [0.39, -0.58, -0.08],
-      [0.39, -0.13, 0.03],
-      [0.16, -0.13, -0.02],
-      [0.16, 0.3, 0.11],
-      [-0.29, 0.3, 0.02],
-      [-0.29, -0.24, -0.11],
-      [0.16, -0.24, -0.02],
-      [0.16, -0.58, -0.14],
-    ]),
-    evoque: 'Les angles d’un circuit et de ses pistes évoquent la carte du petit ordinateur.',
+    trait: plume(
+      'M -0.75 -0.6 L 0.75 -0.6 Q 0.9 -0.6 0.9 -0.45 L 0.9 0.45 Q 0.9 0.6 0.75 0.6 ' +
+        'L 0.5 0.6 L 0.5 0.74 L 0.36 0.74 L 0.36 0.6 L 0.22 0.6 L 0.22 0.74 L 0.08 0.74 ' +
+        'L 0.08 0.6 L -0.06 0.6 L -0.06 0.74 L -0.2 0.74 L -0.2 0.6 L -0.75 0.6 Q -0.9 0.6 -0.9 0.45 ' +
+        'L -0.9 -0.45 Q -0.9 -0.6 -0.75 -0.6 L -0.5 -0.3 L -0.3 -0.3 L -0.3 0.22 ' +
+        'L 0.22 0.22 L 0.22 -0.3 L -0.3 -0.3',
+    ),
+    evoque:
+      'Une petite carte, ses broches et sa puce : l’ordinateur grand comme une carte de crédit, vendu 35 dollars.',
   },
   {
     id: 'bras-imprime-nuba-2013',
@@ -331,26 +235,16 @@ export const SOUVENIRS: readonly Souvenir[] = [
       'Not Impossible Labs, « Project Daniel »',
       'https://www.notimpossible.com/projects/project-daniel',
     ),
-    trait: contour([
-      [-0.93, -0.43, -0.39],
-      [-0.53, -0.7, -0.31],
-      [0.06, -0.19, -0.07],
-      [0.31, 0.05, 0.18],
-      [0.59, 0.22, 0.26],
-      [0.42, 0.29, 0.19],
-      [0.74, 0.46, 0.39],
-      [0.49, 0.39, 0.21],
-      [0.79, 0.67, 0.46],
-      [0.47, 0.49, 0.27],
-      [0.59, 0.76, 0.53],
-      [0.32, 0.47, 0.21],
-      [0.26, 0.56, 0.51],
-      [0.21, 0.27, 0.06],
-      [-0.01, 0.04, -0.12],
-      [-0.54, -0.43, -0.45],
-    ]),
+    trait: plume(
+      'M -0.3 -0.95 L -0.3 -0.4 C -0.45 -0.3 -0.7 -0.15 -0.78 0.05 Q -0.83 0.2 -0.7 0.18 ' +
+        'C -0.6 0.06 -0.45 -0.04 -0.36 0 L -0.38 0.52 Q -0.38 0.66 -0.28 0.66 Q -0.18 0.66 -0.18 0.52 ' +
+        'L -0.17 0.14 L -0.15 0.66 Q -0.15 0.8 -0.05 0.8 Q 0.05 0.8 0.05 0.66 L 0.06 0.14 ' +
+        'L 0.08 0.57 Q 0.08 0.71 0.18 0.71 Q 0.28 0.71 0.28 0.57 L 0.29 0.1 L 0.31 0.34 ' +
+        'Q 0.31 0.46 0.39 0.46 Q 0.47 0.46 0.47 0.34 L 0.45 -0.05 C 0.43 -0.25 0.33 -0.3 0.3 -0.4 ' +
+        'L 0.3 -0.95 L -0.3 -0.95',
+    ),
     evoque:
-      'Un avant-bras plié se prolonge par une main ouverte, le geste que la prothèse a rendu à Daniel.',
+      'Une main ouverte au bout de l’avant-bras : le geste que la prothèse imprimée a rendu à Daniel.',
   },
   {
     id: 'homo-naledi-2013',
@@ -362,24 +256,15 @@ export const SOUVENIRS: readonly Souvenir[] = [
     cartel:
       'Je me souviens des fossiles repérés par Rick Hunter et Steven Tucker dans la grotte Rising Star en 2013. Pour atteindre la chambre Dinaledi, il fallait franchir un passage étroit et descendre douze mètres à la verticale. Lee Berger a réuni six femmes assez menues pour se faufiler jusqu’aux ossements : on les a surnommées les astronautes souterraines.',
     source: releve('Wikipédia, « Homo naledi »', 'https://en.wikipedia.org/wiki/Homo_naledi'),
-    trait: contour([
-      [-0.95, 0.78, -0.5],
-      [-0.45, 0.74, -0.35],
-      [-0.28, 0.55, -0.25],
-      [-0.12, 0.3, -0.1],
-      [-0.2, 0.08, 0],
-      [-0.02, -0.12, 0.05],
-      [-0.06, -0.38, 0.12],
-      [-0.45, -0.5, 0.25],
-      [-0.5, -0.82, 0.3],
-      [0.05, -0.95, 0.35],
-      [0.6, -0.8, 0.4],
-      [0.68, -0.48, 0.35],
-      [0.3, -0.36, 0.25],
-      [0.1, -0.52, 0.2],
-    ]),
+    trait: plume(
+      'M -0.35 -0.42 L -0.35 -0.78 L -0.175 -0.78 L -0.175 -0.6 L -0.175 -0.78 ' +
+        'L 0 -0.78 L 0 -0.6 L 0 -0.78 L 0.175 -0.78 L 0.175 -0.6 L 0.175 -0.78 L 0.35 -0.78 ' +
+        'L 0.35 -0.42 C 0.72 -0.32 0.8 0 0.78 0.25 C 0.75 0.72 0.38 0.92 0 0.92 C -0.38 0.92 -0.75 0.72 -0.78 0.25 ' +
+        'C -0.8 0 -0.72 -0.32 -0.35 -0.42 L -0.1 -0.3 L 0 -0.06 L 0.1 -0.3 L -0.1 -0.3 ' +
+        'L -0.12 0.16 O -0.33 0.16 0.21 0 360 L 0.12 0.16 O 0.33 0.16 0.21 180 540',
+    ),
     evoque:
-      'Le trait se faufile puis descend à pic jusqu’à la chambre où se trouvaient les fossiles.',
+      'Un crâne vu de face, ses orbites, son nez et ses dents : celui d’Homo naledi, retrouvé au fond de la grotte Rising Star.',
   },
   {
     id: 'ecole-flottante-makoko-2013',
@@ -394,25 +279,14 @@ export const SOUVENIRS: readonly Souvenir[] = [
       'Wikipédia, « Makoko Floating School »',
       'https://en.wikipedia.org/wiki/Makoko_Floating_School',
     ),
-    trait: contour([
-      [-0.8, -0.43, 0.23],
-      [0, 0.82, 0.19],
-      [0.8, -0.43, 0.23],
-      [-0.8, -0.43, 0.23],
-      [-0.62, -0.22, -0.44],
-      [0.62, -0.22, -0.44],
-      [0.8, -0.43, 0.23],
-      [0.61, -0.67, 0.48],
-      [0.39, -0.43, 0.23],
-      [0.19, -0.67, 0.48],
-      [0, -0.43, 0.23],
-      [-0.19, -0.67, 0.48],
-      [-0.39, -0.43, 0.23],
-      [-0.61, -0.67, 0.48],
-      [-0.8, -0.43, 0.23],
-    ]),
+    trait: plume(
+      'M -0.95 -0.5 L -0.6 -0.5 O -0.45 -0.5 0.15 180 360 O -0.15 -0.5 0.15 180 360 ' +
+        'O 0.15 -0.5 0.15 180 360 O 0.45 -0.5 0.15 180 360 L 0.95 -0.5 L 0.8 -0.38 ' +
+        'L -0.8 -0.38 L 0 0.78 L 0.8 -0.38 L 0.552 -0.02 L -0.552 -0.02 L -0.304 0.34 ' +
+        'L 0.304 0.34',
+    ),
     evoque:
-      'Le toit en triangle repose sur une ligne de flotteurs qui évoque les barils sous l’école.',
+      'Un toit en A à trois étages, posé sur une rangée de barils : l’école de Makoko, qui flotte sur la lagune.',
   },
   {
     id: 'onde-gravitationnelle-2015',
@@ -429,7 +303,7 @@ export const SOUVENIRS: readonly Souvenir[] = [
       lien: 'https://ligo.org/science-summaries/gw150914/',
       consulteLe: '2026-12-03',
     },
-    trait: onde(),
+    trait: signal(),
     evoque:
       "Une onde qui se resserre et s'amplifie, puis s'éteint : le signal mesuré, dont la fréquence monte de 35 à 150 hertz en deux dixièmes de seconde.",
   },
@@ -446,24 +320,13 @@ export const SOUVENIRS: readonly Souvenir[] = [
       'OMS, « WHO validates elimination of mother-to-child transmission of HIV and syphilis in Cuba »',
       'https://www.who.int/news/item/30-06-2015-who-validates-elimination-of-mother-to-child-transmission-of-hiv-and-syphilis-in-cuba',
     ),
-    trait: contour([
-      [0.55, 0.82, -0.3],
-      [-0.2, 0.72, -0.15],
-      [-0.78, 0.22, 0.05],
-      [-0.62, -0.52, 0.2],
-      [0, -0.82, 0.25],
-      [0.62, -0.56, 0.15],
-      [0.74, -0.12, 0],
-      [0.34, -0.12, 0.05],
-      [0.26, 0.16, 0.08],
-      [0, 0.22, 0.1],
-      [-0.24, 0.02, 0.1],
-      [-0.16, -0.3, 0.08],
-      [0.12, -0.38, 0.06],
-      [0.3, -0.2, 0.05],
-    ]),
+    trait: plume(
+      'M 0 -0.8 C -0.35 -0.45 -0.95 -0.1 -0.9 0.35 C -0.85 0.8 -0.25 0.9 0 0.5 ' +
+        'C 0.25 0.9 0.85 0.8 0.9 0.35 C 0.95 -0.1 0.35 -0.45 0 -0.8 L 0 -0.32 C -0.14 -0.18 -0.38 -0.04 -0.36 0.14 ' +
+        'C -0.34 0.32 -0.1 0.36 0 0.2 C 0.1 0.36 0.34 0.32 0.36 0.14 C 0.38 -0.04 0.14 -0.18 0 -0.32',
+    ),
     evoque:
-      'Une petite courbe se loge au creux d’une grande, comme un nouveau-né dans les bras de sa mère.',
+      'Un grand cœur en abrite un petit : la mère a transmis la vie à son enfant, et pas le virus.',
   },
   {
     id: 'expresso-espace-2015',
@@ -478,9 +341,14 @@ export const SOUVENIRS: readonly Souvenir[] = [
       'Guinness World Records, « First espresso machine in space »',
       'https://www.guinnessworldrecords.com/world-records/414603-first-espresso-machine-in-space',
     ),
-    trait: spirale(2.4, 0.79),
+    trait: plume(
+      'M 0.1 0.95 C 0.45 0.82 -0.2 0.68 0.15 0.52 C 0.35 0.42 0.45 0.3 0.48 0.15 ' +
+        'C 0.48 -0.1 0.45 -0.4 0.32 -0.62 C 0.55 -0.6 0.85 -0.62 0.88 -0.6 C 0.6 -0.85 -0.6 -0.85 -0.88 -0.6 ' +
+        'L -0.32 -0.62 C -0.45 -0.4 -0.47 -0.2 -0.47 -0.05 C -0.82 0.0 -0.82 -0.35 -0.45 -0.32 ' +
+        'C -0.47 -0.2 -0.47 -0.1 -0.48 0.15 L 0.48 0.15',
+    ),
     evoque:
-      'Une spirale s’élargit comme le café qu’on imagine tournoyer dans une tasse en apesanteur.',
+      'Une tasse sur sa soucoupe, et la vapeur qui flotte au-dessus : le premier expresso préparé en orbite.',
   },
   {
     id: 'hepatite-c-egypte-2018',
@@ -495,21 +363,14 @@ export const SOUVENIRS: readonly Souvenir[] = [
       'OMS, « Access to treatment and care for all: the path to eliminate hepatitis C in Egypt »',
       'https://www.who.int/news-room/feature-stories/detail/access-to-treatment-and-care-for-all--the-path-to-eliminate-hepatitis-c-in-egypt',
     ),
-    trait: contour([
-      [-0.84, -0.25, 0.31],
-      [-0.84, 0.25, 0.31],
-      [0.83, 0.25, -0.29],
-      [0.83, -0.25, -0.29],
-      [0.33, -0.25, -0.11],
-      [0.33, 0.25, -0.11],
-      [0.33, -0.25, -0.11],
-      [-0.27, -0.25, 0.08],
-      [-0.27, 0.25, 0.08],
-      [-0.27, -0.25, 0.08],
-      [-0.84, -0.25, 0.31],
-    ]),
+    trait: plume(
+      'M -0.75 -0.38 L 0.75 -0.38 Q 0.9 -0.38 0.9 -0.23 L 0.9 0.23 Q 0.9 0.38 0.75 0.38 ' +
+        'L -0.75 0.38 Q -0.9 0.38 -0.9 0.23 L -0.9 -0.23 Q -0.9 -0.38 -0.75 -0.38 ' +
+        'L -0.55 -0.14 O -0.55 0 0.14 -90 270 L -0.05 -0.14 L 0.62 -0.14 L 0.62 0.14 ' +
+        'L -0.05 0.14 L -0.05 -0.14 L 0.15 -0.14 L 0.15 0.14 L 0.4 0.14 L 0.4 -0.14',
+    ),
     evoque:
-      'Deux marques traversent le contour d’une bandelette pour évoquer la lecture d’un test rapide.',
+      'Une cassette de test, son puits et sa fenêtre où apparaissent deux traits : la lecture du dépistage rapide.',
   },
   {
     id: 'gorille-de-montagne-2018',
@@ -524,20 +385,16 @@ export const SOUVENIRS: readonly Souvenir[] = [
       'UICN, « Fin whale, mountain gorilla recovering thanks to conservation action »',
       'https://iucn.org/news/species/201811/fin-whale-mountain-gorilla-recovering-thanks-conservation-action-iucn-red-list',
     ),
-    trait: contour([
-      [-0.87, -0.58, -0.61],
-      [-0.61, -0.15, -0.26],
-      [-0.32, 0.52, 0.23],
-      [0.12, 0.73, 0.54],
-      [0.61, 0.48, 0.3],
-      [0.77, -0.04, 0.02],
-      [0.56, -0.55, -0.04],
-      [0.07, -0.63, 0.09],
-      [-0.33, -0.37, 0.32],
-      [-0.52, -0.02, 0.48],
-      [-0.84, 0.47, 0.72],
-    ]),
-    evoque: 'Un cercle de fil s’ouvre et se redresse pour évoquer un piège retiré dans la forêt.',
+    trait: plume(
+      'M 0 -0.86 C -0.5 -0.86 -0.68 -0.55 -0.6 -0.3 C -0.86 -0.22 -0.86 0.16 -0.6 0.2 ' +
+        'C -0.58 0.58 -0.3 0.9 0 0.9 C 0.3 0.9 0.58 0.58 0.6 0.2 C 0.86 0.16 0.86 -0.22 0.6 -0.3 ' +
+        'C 0.68 -0.55 0.5 -0.86 0 -0.86 L 0 -0.62 C -0.2 -0.62 -0.3 -0.55 -0.32 -0.42 ' +
+        'C -0.42 -0.2 -0.3 0.0 -0.1 -0.05 L 0.1 -0.05 C 0.3 0.0 0.42 -0.2 0.32 -0.42 ' +
+        'C 0.3 -0.55 0.2 -0.62 0 -0.62 L 0 -0.05 L 0 0.12 C -0.15 0.25 -0.35 0.25 -0.48 0.18 ' +
+        'Q -0.3 0.08 -0.15 0.14 L 0.15 0.14 Q 0.3 0.08 0.48 0.18 C 0.35 0.25 0.15 0.25 0 0.12',
+    ),
+    evoque:
+      'Le visage d’un gorille de montagne, sa crête, son arcade et son museau : une espèce qui recommence à compter des petits.',
   },
   {
     id: 'yacouba-sawadogo-2018',
@@ -552,21 +409,15 @@ export const SOUVENIRS: readonly Souvenir[] = [
       'Wikipédia, « Yacouba Sawadogo »',
       'https://en.wikipedia.org/wiki/Yacouba_Sawadogo',
     ),
-    trait: contour([
-      [-0.95, -0.41, 0.53],
-      [-0.72, -0.67, 0.39],
-      [-0.48, -0.38, 0.21],
-      [-0.25, -0.61, 0.12],
-      [0, -0.35, 0],
-      [0.06, 0.45, -0.18],
-      [-0.38, 0.75, -0.48],
-      [0.06, 0.45, -0.18],
-      [0.17, 0.94, 0.17],
-      [0.06, 0.45, -0.18],
-      [0.58, 0.74, 0.43],
-    ]),
+    trait: plume(
+      'M -0.95 -0.62 L -0.85 -0.62 L -0.83 -0.62 O -0.72 -0.62 0.11 180 360 L -0.52 -0.62 ' +
+        'L -0.52 -0.3 O -0.52 -0.16 0.14 -90 270 L -0.52 -0.62 L -0.38 -0.62 O -0.27 -0.62 0.11 180 360 ' +
+        'L -0.04 -0.62 L -0.04 -0.14 O -0.04 0.08 0.22 -90 270 L -0.04 -0.62 L 0.13 -0.62 ' +
+        'O 0.24 -0.62 0.11 180 360 L 0.52 -0.62 L 0.52 0 O 0.52 0.3 0.3 -90 270 L 0.52 -0.62 ' +
+        'L 0.95 -0.62',
+    ),
     evoque:
-      'Le trait creuse des trous puis se redresse en branches, des fosses du zaï aux arbres de Bangr-Raaga.',
+      'Le trait creuse des fosses dans la terre sèche, et des arbres de plus en plus grands en sortent : la forêt de Yacouba Sawadogo.',
   },
   {
     id: 'comete-borissov-2019',
@@ -578,20 +429,12 @@ export const SOUVENIRS: readonly Souvenir[] = [
     cartel:
       'Je me souviens du 30 août 2019, quand Guennadi Borissov a repéré un objet au mouvement inhabituel. Il utilisait un télescope de 65 centimètres qu’il avait construit lui-même. Pour l’astronome amateur, cette huitième comète était aussi la première comète interstellaire jamais observée.',
     source: releve('Wikipédia, « 2I/Borisov »', 'https://en.wikipedia.org/wiki/2I/Borisov'),
-    trait: contour([
-      [-0.98, 0.72, -0.68],
-      [-0.76, 0.39, -0.49],
-      [-0.54, 0.1, -0.29],
-      [-0.32, -0.12, -0.11],
-      [-0.11, -0.26, 0.04],
-      [0.08, -0.31, 0.17],
-      [0.27, -0.27, 0.25],
-      [0.48, -0.13, 0.28],
-      [0.7, 0.07, 0.34],
-      [0.95, 0.32, 0.45],
-    ]),
+    trait: plume(
+      'M -0.92 0.8 C -0.4 0.45 0.05 0.05 0.42 -0.29 O 0.55 -0.42 0.18 135 495 C 0.0 -0.1 -0.45 0.15 -0.9 0.3 ' +
+        'C -0.45 0.05 0.0 -0.25 0.4 -0.5',
+    ),
     evoque:
-      'Une orbite ouverte s’infléchit puis s’éloigne, comme le passage de la comète interstellaire.',
+      'Une tête lumineuse traîne une queue en trois brins : la première comète venue d’une autre étoile.',
   },
   {
     id: 'sanctuaire-palau-2020',
@@ -606,24 +449,13 @@ export const SOUVENIRS: readonly Souvenir[] = [
       'Wikipédia, « Palau National Marine Sanctuary »',
       'https://en.wikipedia.org/wiki/Palau_National_Marine_Sanctuary',
     ),
-    trait: contour([
-      [-0.92, 0.38, -0.28],
-      [-0.59, 0.72, -0.16],
-      [-0.11, 0.81, 0.08],
-      [0.46, 0.61, 0.28],
-      [0.83, 0.24, 0.48],
-      [0.72, -0.25, 0.39],
-      [0.36, -0.63, 0.18],
-      [-0.18, -0.75, 0.01],
-      [-0.65, -0.48, -0.26],
-      [-0.51, -0.13, -0.22],
-      [-0.35, 0.12, 0.05],
-      [-0.15, 0.03, 0.14],
-      [0, 0.27, 0.21],
-      [0.19, 0.18, 0.34],
-    ]),
+    trait: plume(
+      'M 0.9 0.0 C 0.6 0.5 0.0 0.5 -0.45 0.05 L -0.88 0.42 Q -0.72 0.0 -0.88 -0.42 ' +
+        'L -0.45 -0.05 C 0.0 -0.5 0.6 -0.5 0.9 0.0 C 0.7 0.0 0.55 -0.05 0.45 -0.25 ' +
+        'C 0.42 -0.05 0.42 0.1 0.45 0.28 O 0.58 0.14 0.06 180 540',
+    ),
     evoque:
-      'Une ligne enveloppe des îlots puis laisse un passage, en écho à la zone laissée à la pêche du pays.',
+      'Un poisson tracé d’un seul geste : la vie qui revient dans la zone où Palau a interdit la pêche.',
   },
   {
     id: 'eleclink-2022',
@@ -638,19 +470,13 @@ export const SOUVENIRS: readonly Souvenir[] = [
       'Getlink, « ElecLink goes live and looks forward to its first auctions », 20 mai 2022',
       'https://press.getlinkgroup.com/news/eleclink-goes-live-and-looks-forward-its-first-auctions-8324-0791e.html',
     ),
-    trait: contour([
-      [-0.97, 0.49, -0.59],
-      [-0.66, 0.49, -0.4],
-      [-0.46, 0.04, -0.23],
-      [-0.25, -0.31, -0.08],
-      [0, -0.45, 0.04],
-      [0.27, -0.35, 0.19],
-      [0.52, -0.09, 0.36],
-      [0.73, 0.29, 0.56],
-      [0.96, 0.29, 0.74],
-    ]),
+    trait: plume(
+      'M -0.95 0.2 L -0.55 0.2 L -0.45 0.0 Q -0.3 0.1 -0.15 0.0 Q 0.0 -0.1 0.15 0.0 ' +
+        'Q 0.3 0.1 0.45 0.0 L 0.55 0.2 L 0.8 0.2 L 0.8 -0.5 L -0.8 -0.5 L -0.8 0.35 ' +
+        'L -0.6 0.62 L -0.74 0.62 L -0.55 0.92',
+    ),
     evoque:
-      'Un câble plonge sous deux rives puis remonte, comme la liaison électrique à travers le tunnel.',
+      'Un câble descend sous une rive, passe sous la mer et remonte de l’autre côté, où il rallume l’éclair : l’électricité qui traverse la Manche.',
   },
   {
     id: 'vaccin-r21-nanoro-2023',
@@ -662,23 +488,14 @@ export const SOUVENIRS: readonly Souvenir[] = [
     cartel:
       'Je me souviens de l’autorisation du vaccin R21 contre le paludisme au Ghana en 2023. À Nanoro, au Burkina Faso, Halidou Tinto était l’investigateur principal de l’essai. Mené auprès d’environ 4 800 enfants dans quatre pays africains, cet essai a montré que le vaccin les protégeait.',
     source: releve('Wikipédia, « R21/Matrix-M »', 'https://en.wikipedia.org/wiki/R21/Matrix-M'),
-    trait: contour([
-      [-0.84, 0.19, -0.42],
-      [-0.78, 0.63, -0.36],
-      [-0.79, 0.42, -0.38],
-      [-0.48, 0.3, -0.16],
-      [-0.53, 0.1, -0.19],
-      [0.35, -0.21, 0.2],
-      [0.52, -0.11, 0.28],
-      [0.42, 0.07, 0.25],
-      [-0.42, 0.48, -0.1],
-      [-0.53, 0.1, -0.19],
-      [0.35, -0.21, 0.2],
-      [0.52, -0.11, 0.28],
-      [0.96, -0.37, 0.56],
-    ]),
+    trait: plume(
+      'M -0.95 0.24 L -0.95 -0.24 L -0.95 0 L -0.58 0 L -0.58 0.2 L 0.45 0.2 L 0.45 0.06 ' +
+        'L 0.6 0.06 L 0.6 0 L 0.97 0 L 0.6 0 L 0.6 -0.06 L 0.45 -0.06 L 0.45 -0.2 ' +
+        'L 0.22 -0.2 L 0.22 -0.06 L 0.22 -0.2 L -0.02 -0.2 L -0.02 -0.06 L -0.02 -0.2 ' +
+        'L -0.26 -0.2 L -0.26 -0.06 L -0.26 -0.2 L -0.58 -0.2 L -0.58 0',
+    ),
     evoque:
-      'Une ligne dessine le piston, le corps et la pointe d’une seringue pour rappeler le vaccin essayé à Nanoro.',
+      'Une seringue, son piston, ses graduations et son aiguille : le vaccin contre le paludisme essayé à Nanoro.',
   },
   {
     id: 'traite-haute-mer-2023',
@@ -693,24 +510,14 @@ export const SOUVENIRS: readonly Souvenir[] = [
       'Wikipédia, « High Seas Treaty »',
       'https://en.wikipedia.org/wiki/High_Seas_Treaty',
     ),
-    trait: contour([
-      [-0.86, -0.57, -0.44],
-      [-0.86, 0.66, -0.44],
-      [-0.24, 0.75, -0.31],
-      [0.05, 0.37, -0.15],
-      [-0.24, 0.39, -0.23],
-      [-0.24, 0.75, -0.31],
-      [-0.86, 0.66, -0.44],
-      [-0.86, -0.57, -0.44],
-      [-0.47, -0.58, -0.19],
-      [-0.16, -0.37, -0.02],
-      [0.11, -0.29, 0.2],
-      [0.36, -0.53, 0.32],
-      [0.63, -0.56, 0.45],
-      [0.91, -0.37, 0.64],
-    ]),
+    trait: plume(
+      'M -0.95 -0.55 Q -0.8 -0.4 -0.65 -0.55 Q -0.5 -0.7 -0.35 -0.55 Q -0.25 -0.45 -0.15 -0.55 ' +
+        'C -0.1 -0.2 -0.05 0.1 -0.1 0.3 C -0.4 0.35 -0.7 0.5 -0.85 0.82 C -0.5 0.75 -0.2 0.66 0 0.5 ' +
+        'C 0.2 0.66 0.5 0.75 0.85 0.82 C 0.7 0.5 0.4 0.35 0.1 0.3 C 0.05 0.1 0.1 -0.2 0.15 -0.55 ' +
+        'Q 0.25 -0.45 0.35 -0.55 Q 0.5 -0.7 0.65 -0.55 Q 0.8 -0.4 0.95 -0.55',
+    ),
     evoque:
-      'Une vague prolonge le bord d’une feuille et rappelle que le traité s’applique au large des frontières nationales.',
+      'Une queue de baleine sort des vagues, au large : la haute mer, que ce traité protège enfin.',
   },
   {
     id: 'dreeft-concours-lepine-2023',
@@ -725,23 +532,12 @@ export const SOUVENIRS: readonly Souvenir[] = [
       'L’Info durable, « Le concours Lépine récompense un système de freinage de fauteuils roulants », 7 mai 2023',
       'https://www.linfodurable.fr/le-concours-lepine-recompense-un-systeme-de-freinage-de-fauteuils-roulants-38317',
     ),
-    trait: contour([
-      [0.7, 0, 0.1],
-      [0.5, 0.5, 0.25],
-      [0, 0.7, 0.3],
-      [-0.5, 0.5, 0.2],
-      [-0.7, 0, 0],
-      [-0.5, -0.5, -0.2],
-      [0, -0.7, -0.3],
-      [0.5, -0.5, -0.15],
-      [0.7, 0, 0.1],
-      [0.35, -0.25, 0.3],
-      [0, -0.4, 0.4],
-      [-0.3, -0.2, 0.45],
-      [-0.38, 0.1, 0.5],
-    ]),
+    trait: plume(
+      'M 0 0.85 O 0 0 0.85 90 450 L 0 0.55 O 0 0 0.55 90 -160 L -0.354 -0.32 L -0.517 -0.188 ' +
+        'L -0.557 -0.394',
+    ),
     evoque:
-      'Une roue se referme, puis le trait repart en sens inverse à l’intérieur : le geste en arrière qui freine le fauteuil.',
+      'Une roue, et une flèche qui tourne en arrière à l’intérieur : le geste qui freine le fauteuil en poussant la main courante vers l’arrière.',
   },
   {
     id: 'neoliner-origin-2025',
@@ -756,20 +552,13 @@ export const SOUVENIRS: readonly Souvenir[] = [
       'Le Journal des Entreprises, « Le cargo à voile Neoliner Origin s’apprête à prendre la mer pour sa première transatlantique »',
       'https://www.lejournaldesentreprises.com/article/le-cargo-voile-neoliner-origin-sapprete-prendre-la-mer-pour-sa-premiere-transatlantique-2128528',
     ),
-    trait: contour([
-      [-0.94, -0.47, 0.26],
-      [-0.63, -0.72, 0.17],
-      [0.62, -0.72, 0.02],
-      [0.94, -0.49, -0.04],
-      [-0.17, -0.49, 0.11],
-      [-0.34, 0.93, -0.29],
-      [0.16, 0.78, -0.19],
-      [0.54, 0.47, 0.02],
-      [0.62, -0.21, 0.35],
-      [-0.21, -0.27, 0.11],
-    ]),
+    trait: plume(
+      'M 0.35 -0.45 L 0.92 -0.45 L 0.72 -0.75 L -0.8 -0.75 L -0.95 -0.45 L -0.25 -0.45 ' +
+        'L -0.25 0.88 L -0.62 0.8 C -0.76 0.3 -0.76 0.0 -0.66 -0.3 L -0.25 -0.3 L -0.25 -0.45 ' +
+        'L 0.35 -0.45 L 0.35 0.72 L 0.0 0.65 C -0.12 0.25 -0.12 0.0 -0.05 -0.3 L 0.35 -0.3',
+    ),
     evoque:
-      'Une grande voile se dresse au-dessus de la coque et reprend le profil du gréement du cargo.',
+      'Deux grandes voiles au-dessus d’une coque : le cargo qui traverse l’Atlantique poussé par le vent.',
   },
   {
     id: 'apophis-2031',
@@ -784,25 +573,12 @@ export const SOUVENIRS: readonly Souvenir[] = [
       'Wikipédia, « Ramses (spacecraft) », mission de l’Agence spatiale européenne',
       'https://en.wikipedia.org/wiki/Ramses_(spacecraft)',
     ),
-    trait: contour([
-      [-0.95, 0.12, -0.73],
-      [-0.52, 0.42, -0.52],
-      [-0.05, 0.64, -0.29],
-      [0.44, 0.72, -0.12],
-      [0.75, 0.58, 0.01],
-      [0.46, 0.21, 0.12],
-      [0.1, 0.35, 0.31],
-      [-0.23, 0.25, 0.43],
-      [-0.37, -0.05, 0.44],
-      [-0.23, -0.39, 0.33],
-      [0.11, -0.54, 0.17],
-      [0.43, -0.4, 0.07],
-      [0.59, -0.11, 0.04],
-      [0.46, 0.21, 0.12],
-      [0.69, 0.39, -0.02],
-      [0.96, 0.43, -0.15],
-    ]),
-    evoque: 'Une courbe rase un cercle et s’en éloigne, comme Apophis au plus près de la Terre.',
+    trait: plume(
+      'M -0.95 0.75 C -0.6 0.3 -0.4 0.07 -0.15 0.07 O -0.15 -0.35 0.42 90 -270 ' +
+        'C 0.15 0.07 0.4 0.2 0.62 0.45 O 0.72 0.55 0.13 225 585',
+    ),
+    evoque:
+      'Une course frôle le cercle de la Terre et s’en va : Apophis, passé tout près, puis reparti.',
   },
   {
     id: 'dernier-ver-de-guinee-2032',
@@ -817,9 +593,12 @@ export const SOUVENIRS: readonly Souvenir[] = [
       'OMS, « Ending neglected tropical diseases together towards 2030 », cibles 2021–2030',
       'https://www.who.int/teams/control-of-neglected-tropical-diseases/ending-ntds-together-towards-2030/targets',
     ),
-    trait: helice(1.7, 0.39),
+    trait: plume(
+      'M 0 -0.95 L 0 0.88 C 0.5 0.82 0.5 0.56 0 0.5 C -0.5 0.44 -0.5 0.2 0 0.14 ' +
+        'C 0.5 0.08 0.5 -0.16 0 -0.22 C -0.5 -0.28 -0.5 -0.52 0 -0.58 C 0.42 -0.63 0.38 -0.84 0.1 -0.86',
+    ),
     evoque:
-      'Un fil s’enroule avant de s’arrêter, comme le dernier ver dont le registre gardait la trace.',
+      'Un fil s’enroule autour d’un bâton, le geste qui extrayait le ver, jusqu’au tout dernier.',
   },
   {
     id: 'identite-pour-tous-2033',
@@ -834,22 +613,15 @@ export const SOUVENIRS: readonly Souvenir[] = [
       'Wikipédia, « Sustainable Development Goal 16 », cible 16.9 des Nations unies',
       'https://en.wikipedia.org/wiki/Sustainable_Development_Goal_16',
     ),
-    trait: contour([
-      [-0.83, -0.51, 0.27],
-      [-0.83, 0.61, 0.27],
-      [0.79, 0.61, -0.36],
-      [0.79, -0.51, -0.36],
-      [-0.83, -0.51, 0.27],
-      [-0.48, -0.29, 0.13],
-      [-0.29, 0.12, 0.05],
-      [-0.39, -0.41, 0.09],
-      [-0.15, -0.18, -0.01],
-      [0.05, -0.26, -0.08],
-      [0.26, -0.15, -0.17],
-      [0.53, -0.21, -0.27],
-    ]),
+    trait: plume(
+      'M -0.65 -0.35 L -0.65 0.38 L -0.1 0.38 L -0.1 -0.35 L -0.65 -0.35 L -0.58 -0.35 ' +
+        'C -0.58 -0.12 -0.5 -0.07 -0.375 -0.06 O -0.375 0.07 0.13 -90 270 C -0.25 -0.07 -0.17 -0.12 -0.17 -0.35 ' +
+        'L -0.1 -0.35 C 0.05 -0.1 0.15 -0.45 0.25 -0.2 C 0.32 0.0 0.4 -0.45 0.5 -0.25 ' +
+        'C 0.58 -0.1 0.65 -0.3 0.78 -0.3 L 0.78 -0.58 L 0.9 -0.58 L 0.9 0.58 L -0.9 0.58 ' +
+        'L -0.9 -0.58 L 0.78 -0.58',
+    ),
     evoque:
-      'Un rectangle se prolonge en signature, en souvenir du document enfin remis au guichet.',
+      'Une carte d’identité, sa photo et sa signature : le document enfin remis à chacun, au guichet.',
   },
   {
     id: 'aires-protegees-kunming-montreal-2034',
@@ -859,30 +631,16 @@ export const SOUVENIRS: readonly Souvenir[] = [
     lieu: 'Zones terrestres et marines',
     qui: 'Parties à la Convention sur la diversité biologique',
     cartel:
-      'Je me souviens du jour où presque la moitié de la planète s’est retrouvé sous protection. Sur la carte du village, la nouvelle zone protégée rejoignait celle d’à côté par un bras de rivière. Une habitante a enfin pu signaler les obstacles au passage des animaux sur les deux berges.',
+      'Je me souviens du jour où presque la moitié de la planète s’est retrouvée sous protection. Sur la carte du village, la nouvelle zone protégée rejoignait celle d’à côté par un bras de rivière. Une habitante a enfin pu signaler les obstacles au passage des animaux sur les deux berges.',
     ancre: releve(
       'Convention sur la diversité biologique, « Kunming-Montreal Global Biodiversity Framework Targets », cible 3',
       'https://www.cbd.int/gbf/targets',
     ),
-    trait: contour([
-      [-0.38, 0.12, 0.02],
-      [-0.63, 0.63, -0.18],
-      [-0.93, 0.46, -0.41],
-      [-0.96, 0.02, -0.48],
-      [-0.71, -0.36, -0.26],
-      [-0.46, -0.24, -0.19],
-      [-0.38, 0.12, 0.02],
-      [-0.13, 0.3, 0.22],
-      [0.04, 0.05, 0.35],
-      [0.3, -0.13, 0.5],
-      [0.57, -0.51, 0.24],
-      [0.89, -0.39, -0.02],
-      [0.94, 0.22, -0.21],
-      [0.55, 0.39, 0.11],
-      [0.3, -0.13, 0.5],
-    ]),
-    evoque:
-      'Un méandre relie deux contours, comme le bras de rivière qui raccorde les zones protégées.',
+    trait: plume(
+      'M -0.425 0.736 L 0 0 C 0.05 0.35 0.3 0.55 0.52 0.5 C 0.5 0.25 0.3 0.05 0 0 ' +
+        'L 0.85 0 O 0 0 0.85 0 360',
+    ),
+    evoque: 'Un cercle dont un tiers porte une feuille : la part de la planète désormais protégée.',
   },
   {
     id: 'dragonfly-sur-titan-2035',
@@ -897,21 +655,17 @@ export const SOUVENIRS: readonly Souvenir[] = [
       'NASA, « NASA’s Dragonfly Rotorcraft Mission to Saturn’s Moon Titan Confirmed »',
       'https://science.nasa.gov/missions/dragonfly/nasas-dragonfly-rotorcraft-mission-to-saturns-moon-titan-confirmed/',
     ),
-    trait: contour([
-      [-0.96, -0.73, -0.8],
-      [-0.76, -0.73, -0.63],
-      [-0.63, -0.2, -0.55],
-      [-0.48, 0.46, -0.39],
-      [-0.27, 0.61, -0.14],
-      [0, 0.57, 0.25],
-      [0.29, 0.47, 0.52],
-      [0.52, 0.29, 0.68],
-      [0.65, -0.17, 0.49],
-      [0.72, -0.42, 0.23],
-      [0.94, -0.43, 0.14],
-    ]),
+    trait: plume(
+      'M -0.95 -0.7 Q -0.62 -0.45 -0.3 -0.7 Q 0 -0.9 0.3 -0.7 Q 0.62 -0.45 0.95 -0.7 ' +
+        'C 0.95 -0.3 0.65 -0.02 0.25 0.05 L -0.25 0.05 L -0.25 0.28 L 0.25 0.28 L 0.25 0.05 ' +
+        'L 0.25 0.28 L 0.6 0.42 L 0.6 0.55 L 0.28 0.55 C 0.28 0.643 0.92 0.643 0.92 0.55 ' +
+        'C 0.92 0.457 0.28 0.457 0.28 0.55 L 0.6 0.55 L 0.6 0.42 L 0.25 0.28 L -0.25 0.28 ' +
+        'L -0.6 0.42 L -0.6 0.55 L -0.92 0.55 C -0.92 0.643 -0.28 0.643 -0.28 0.55 ' +
+        'C -0.28 0.457 -0.92 0.457 -0.92 0.55 L -0.6 0.55 L -0.6 0.42 L -0.25 0.28 ' +
+        'L -0.25 0.05 L -0.32 -0.12',
+    ),
     evoque:
-      'Un trajet monte, traverse un relief et redescend pour évoquer le vol entre deux sites sur Titan.',
+      'Un drone à rotors s’élève au-dessus des dunes : Dragonfly, en vol d’un site à l’autre de Titan.',
   },
   {
     id: 'eau-au-robinet-2036',
@@ -926,20 +680,15 @@ export const SOUVENIRS: readonly Souvenir[] = [
       'Wikipédia, « Sustainable Development Goal 6 », objectif des Nations unies sur l’eau',
       'https://en.wikipedia.org/wiki/Sustainable_Development_Goal_6',
     ),
-    trait: contour([
-      [-0.87, 0.82, -0.47],
-      [-0.87, 0.36, -0.47],
-      [-0.27, 0.36, -0.2],
-      [-0.08, 0.2, 0.01],
-      [-0.04, 0.06, 0.12],
-      [0.02, -0.72, 0.51],
-      [-0.32, -0.72, 0.54],
-      [-0.48, -0.23, 0.49],
-      [0.48, -0.23, 0.13],
-      [0.32, -0.72, 0.31],
-      [0.02, -0.72, 0.51],
-    ]),
-    evoque: 'Un bec de robinet se prolonge par un filet d’eau qui descend au fond d’un verre.',
+    trait: plume(
+      'M -0.32 -0.2 L -0.24 -0.92 L 0.24 -0.92 L 0.32 -0.2 L 0.29 -0.45 L -0.29 -0.45 ' +
+        'L 0 -0.45 L 0 0.12 L -0.07 0.12 L -0.07 0.25 C -0.07 0.38 -0.2 0.42 -0.45 0.42 ' +
+        'L -0.95 0.42 L -0.95 0.55 L -0.6 0.55 L -0.6 0.72 L -0.75 0.72 L -0.45 0.72 ' +
+        'L -0.6 0.72 L -0.6 0.55 L -0.45 0.55 C -0.1 0.55 0.07 0.48 0.07 0.25 L 0.07 0.12 ' +
+        'L 0 0.12',
+    ),
+    evoque:
+      'Un robinet, son filet d’eau et le verre qui se remplit : l’eau potable arrivée dans chaque maison.',
   },
   {
     id: 'premiere-vague-lisa-2037',
@@ -956,22 +705,14 @@ export const SOUVENIRS: readonly Souvenir[] = [
       lien: 'https://www.esa.int/articles/about-us/directorates/science/lisa/capturing-the-ripples-of-spacetime-lisa-gets-go-ahead',
       consulteLe: '2026-12-03',
     },
-    trait: contour([
-      milieuDuCote,
-      [-0.82, -0.57, -0.6],
-      [0.85, -0.49, 0.2],
-      [-0.1, 0.65, 0.16],
-      milieuDuCote,
-      [-0.29, -0.1, -0.06],
-      [-0.12, 0.16, 0.03],
-      [0.05, -0.1, 0.12],
-      [0.22, 0.16, 0.21],
-      [0.39, -0.1, 0.28],
-      [0.56, 0.15, 0.37],
-      [0.76, 0.01, 0.46],
-    ]),
+    trait: plume(
+      'M -0.95 0.1 C -0.85 0.35 -0.75 0.35 -0.68 0.1 C -0.6 -0.15 -0.5 -0.15 -0.42 0.1 ' +
+        'C -0.36 0.28 -0.3 0.28 -0.25 0.1 C -0.2 -0.05 -0.16 -0.05 -0.12 0.1 C -0.09 0.2 -0.06 0.2 -0.03 0.1 ' +
+        'L -0.6 -0.5 O -0.6 -0.5 0.08 0 360 L 0.6 -0.5 O 0.6 -0.5 0.08 180 540 L 0 0.6 ' +
+        'O 0 0.6 0.08 270 630 L -0.6 -0.5',
+    ),
     evoque:
-      "Un grand triangle incliné, tracé d'un seul geste, qu'une ondulation traverse : trois satellites et la vague qu'ils attendent.",
+      'Trois satellites tiennent un triangle de lumière, et une vague arrive jusqu’à eux : la première onde captée depuis l’espace.',
   },
   {
     id: 'grande-muraille-verte-2038',
@@ -986,27 +727,19 @@ export const SOUVENIRS: readonly Souvenir[] = [
       'Wikipédia, « Great Green Wall (Africa) », initiative de l’Union africaine',
       'https://en.wikipedia.org/wiki/Great_Green_Wall_(Africa)',
     ),
-    trait: contour([
-      [-0.95, -0.49, -0.61],
-      [-0.77, -0.39, -0.51],
-      [-0.7, 0.13, -0.4],
-      [-0.77, -0.39, -0.51],
-      [-0.46, -0.26, -0.18],
-      [-0.4, 0.32, -0.25],
-      [-0.46, -0.26, -0.18],
-      [-0.04, -0.14, 0.12],
-      [0.04, 0.56, 0.02],
-      [-0.04, -0.14, 0.12],
-      [0.36, -0.12, 0.48],
-      [0.43, 0.42, 0.32],
-      [0.36, -0.12, 0.48],
-      [0.65, -0.32, 0.59],
-      [0.73, 0.17, 0.51],
-      [0.65, -0.32, 0.59],
-      [0.96, -0.48, 0.74],
-    ]),
+    trait: plume(
+      'M -0.95 -0.62 L -0.66 -0.22 C -0.776 -0.227 -0.846 -0.143 -0.844 -0.066 ' +
+        'C -0.769 -0.051 -0.673 -0.105 -0.66 -0.22 C -0.647 -0.105 -0.551 -0.051 -0.476 -0.066 ' +
+        'C -0.474 -0.143 -0.544 -0.227 -0.66 -0.22 L -0.66 -0.62 L -0.22 0 C -0.399 -0.011 -0.508 0.12 -0.505 0.239 ' +
+        'C -0.388 0.263 -0.24 0.179 -0.22 0 C -0.2 0.179 -0.052 0.263 0.065 0.239 ' +
+        'C 0.068 0.12 -0.041 -0.011 -0.22 0 L -0.22 -0.62 L 0.22 0 C 0.041 -0.011 -0.068 0.12 -0.065 0.239 ' +
+        'C 0.052 0.263 0.2 0.179 0.22 0 C 0.24 0.179 0.388 0.263 0.505 0.239 C 0.508 0.12 0.399 -0.011 0.22 0 ' +
+        'L 0.22 -0.62 L 0.66 -0.22 C 0.544 -0.227 0.474 -0.143 0.476 -0.066 C 0.551 -0.051 0.647 -0.105 0.66 -0.22 ' +
+        'C 0.673 -0.105 0.769 -0.051 0.844 -0.066 C 0.846 -0.143 0.776 -0.227 0.66 -0.22 ' +
+        'L 0.66 -0.62 L 0.95 -0.62',
+    ),
     evoque:
-      'Deux rangées de jeunes pousses se rejoignent sur une crête, comme les plantations entre les villages.',
+      'Une rangée de jeunes pousses, plus hautes au milieu, à travers le sable : le mur vert qui se referme d’un bout à l’autre du Sahel.',
   },
   {
     id: 'premiere-fusion-iter-2041',
@@ -1021,27 +754,14 @@ export const SOUVENIRS: readonly Souvenir[] = [
       'Physics World, « ITER fusion reactor hit by massive decade-long delay and €5bn price hike »',
       'https://physicsworld.com/a/iter-fusion-reactor-hit-by-massive-decade-long-delay-and-e5bn-price-hike/',
     ),
-    trait: contour([
-      [0.78, -0.38, 0],
-      [0.68, -0.38, 0.39],
-      [0.39, -0.38, 0.68],
-      [0, -0.38, 0.78],
-      [-0.39, -0.38, 0.68],
-      [-0.68, -0.38, 0.39],
-      [-0.78, -0.38, 0],
-      [-0.68, -0.38, -0.39],
-      [-0.39, -0.38, -0.68],
-      [0, -0.38, -0.78],
-      [0.39, -0.38, -0.68],
-      [0.68, -0.38, -0.39],
-      [0.78, -0.38, 0],
-      [0.2, -0.38, 0],
-      [0, -0.38, 0],
-      [0, -0.38, 0],
-      [0, 0.92, 0],
-    ]),
+    trait: plume(
+      'M -0.9 -0.35 C -0.9 -0.65 0.9 -0.65 0.9 -0.35 C 0.9 -0.05 -0.9 -0.05 -0.9 -0.35 ' +
+        'L -0.45 -0.35 C -0.45 -0.48 0.45 -0.48 0.45 -0.35 C 0.45 -0.22 -0.45 -0.22 -0.45 -0.35 ' +
+        'Q -0.2 -0.28 0 -0.15 L 0 0.1 Q 0 0.45 0.32 0.45 Q 0 0.45 0 0.85 Q 0 0.45 -0.32 0.45 ' +
+        'Q 0 0.45 0 0.1',
+    ),
     evoque:
-      'Une pointe jaillit au milieu d’un anneau et évoque le premier signal attendu à Cadarache.',
+      'Un anneau vu de biais, et une étincelle qui jaillit en son centre : le premier plasma de fusion allumé à ITER.',
   },
   {
     id: 'generation-sans-cancer-du-col-2044',
@@ -1056,24 +776,12 @@ export const SOUVENIRS: readonly Souvenir[] = [
       'OMS, « Cervical cancer elimination initiative », cibles 2030',
       'https://www.who.int/initiatives/cervical-cancer-elimination-initiative',
     ),
-    trait: contour([
-      [-0.71, -0.57, 0.22],
-      [-0.71, 0.61, 0.22],
-      [0.5, 0.75, -0.17],
-      [0.74, 0.53, -0.24],
-      [0.74, -0.52, -0.24],
-      [-0.71, -0.57, 0.22],
-      [-0.52, -0.69, 0.44],
-      [0.74, -0.63, -0.04],
-      [0.74, -0.52, -0.24],
-      [0.34, -0.53, -0.11],
-      [0.34, -0.94, 0.31],
-      [0.18, -0.8, 0.29],
-      [0.02, -0.91, 0.35],
-      [0.02, -0.54, -0.01],
-    ]),
+    trait: plume(
+      'M -0.5 -0.9 C -0.2 -0.4 0.3 0.1 0.3 0.45 C 0.3 0.8 -0.3 0.8 -0.3 0.45 C -0.3 0.1 0.2 -0.4 0.5 -0.9 ' +
+        'L 0.36 -0.82 L 0.3 -0.95',
+    ),
     evoque:
-      'Un carnet se referme sur un signet qui dépasse, en souvenir du carnet ressorti au dispensaire.',
+      'Un ruban fait une boucle et croise ses deux bouts : le ruban de la lutte contre ce cancer, qu’on n’a plus eu besoin de porter.',
   },
   {
     id: 'visite-du-musee-2046',
@@ -1084,8 +792,20 @@ export const SOUVENIRS: readonly Souvenir[] = [
     qui: 'Vous',
     cartel:
       "Je me souviens d'avoir visité ce musée en 2045. Tout ce qui y était accroché avait fini par arriver, et plus personne n'y trouvait rien d'extraordinaire. C'est en revenant que j'ai compris qu'il restait à le faire.",
-    trait: orbite(0.94, 0.66, Math.PI / 3),
+    trait: plume(
+      'M -0.95 -0.85 L 0.95 -0.85 L 0.85 -0.7 L 0.66 -0.7 L 0.66 0.22 L 0.54 0.22 ' +
+        'L 0.54 -0.7 L 0.26 -0.7 L 0.26 0.22 L 0.14 0.22 L 0.14 -0.7 L -0.14 -0.7 ' +
+        'L -0.14 0.22 L -0.26 0.22 L -0.26 -0.7 L -0.54 -0.7 L -0.54 0.22 L -0.66 0.22 ' +
+        'L -0.66 -0.7 L -0.85 -0.7 L -0.95 -0.85 L -0.85 -0.7 L -0.85 0.22 L 0.85 0.22 ' +
+        'L 0.85 0.34 L 0 0.86 L -0.85 0.34 L -0.85 -0.7 L -0.95 -0.85',
+    ),
     evoque:
-      "Une boucle qui part, s'éloigne et revient à son point de départ : l'aller et le retour du voyage.",
+      'Un fronton, des colonnes et des marches : le musée lui-même, le jour où il a ouvert ses portes.',
   },
 ];
+
+/** Le catalogue, chaque souvenir avec son image quand il en a une (`./images.ts`). */
+export const SOUVENIRS: readonly Souvenir[] = CATALOGUE.map((souvenir) => {
+  const image = IMAGES[souvenir.id];
+  return image ? { ...souvenir, image } : souvenir;
+});
