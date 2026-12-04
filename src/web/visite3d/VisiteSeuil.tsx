@@ -453,8 +453,9 @@ export function VisiteSeuil({
   /**
    * Ressortir devant le musée : la visite et le souvenir ouvert se referment, et l'adresse
    * ne désigne plus l'intérieur. `parAdresse` : l'adresse a déjà changé (retour arrière).
+   * `aPied` : le visiteur a passé les portes lui-même ; la Scène le laisse où il est.
    */
-  const sortirDu = (parAdresse: boolean) => {
+  const sortirDu = (parAdresse: boolean, aPied = false) => {
     if (!dedansCourant.current) return;
     if (guideCourant.current.statut !== 'arretee') quitterGuide();
     setListe(false);
@@ -462,7 +463,7 @@ export function VisiteSeuil({
     dedansCourant.current = false;
     setDedans(false);
     scene.current?.viser(null);
-    scene.current?.sortir();
+    if (!aPied) scene.current?.sortir();
     annoncer('Vous êtes devant le musée. Le bouton « Entrer » vous ramène à l’intérieur.', true);
     if (!parAdresse) navigate(adresseDehors(paramsCourants.current));
   };
@@ -575,9 +576,11 @@ export function VisiteSeuil({
       if (liste) setListe(false);
       else if (ouvertCourant.current) fermer();
     },
-    // La Scène est entrée d'elle-même (s'approcher, voyager dans le temps).
+    // La Scène est entrée d'elle-même (s'approcher, voyager dans le temps), ou le visiteur
+    // est ressorti à pied par les portes.
     porte: (estDedans) => {
       if (estDedans && !dedansCourant.current) devenirDedans(null);
+      else if (!estDedans && dedansCourant.current) sortirDu(false, true);
     },
     deplacement: () => {
       setAMarche(true);
