@@ -9,8 +9,9 @@
  * Au rez-de-chaussée, un vestibule, puis un grand atrium ouvert jusqu'à la verrière.
  * De part et d'autre de l'atrium, une aile par étage : chaque aile est une salle du
  * musée, ses souvenirs alignés le long du mur extérieur, de 2006 (près de l'entrée) à
- * 2046 (au fond). Deux escaliers côte à côte, au fond de l'atrium, montent d'un étage
- * chacun ; des balcons bordent l'atrium aux étages.
+ * 2046 (au fond). Au fond de l'atrium, l'escalier d'honneur des images : une large volée
+ * centrale jusqu'à un palier, puis une volée de chaque côté, sur arcades, jusqu'aux
+ * balcons du premier ; un second escalier monte du premier au second.
  */
 import type { Salle, Souvenir } from '../../core/index.ts';
 
@@ -40,8 +41,16 @@ export const Y_PARVIS = -4;
 export const Z_MARCHES = 8;
 export const Z_PARVIS = 20;
 export const Z_FIN_PARVIS = 70;
-/** Les escaliers : le premier monte vers le fond, le second revient vers l'entrée. */
-export const ESCALIER_BAS = { x0: -5, x1: -0.5, zBas: -48, zHaut: -68 } as const;
+/** L'escalier d'honneur : la volée centrale monte vers le fond jusqu'au palier. */
+export const ESCALIER_BAS = { x0: -3.5, x1: 3.5, zBas: -48, zHaut: -61 } as const;
+/** Le palier, au haut de la volée centrale. */
+export const PALIER = { y: 8.4, z0: -61, z1: -65 } as const;
+/**
+ * Les deux volées latérales : du bord du palier (|x| = x0) jusqu'au premier (|x| = x1),
+ * entre les colonnes de l'arcade ; elles passent sous le balcon, ouvert au-dessus d'elles.
+ */
+export const VOLEES = { x0: 3.5, x1: 10 } as const;
+/** Le second escalier, du premier au second : il revient vers l'entrée. */
 export const ESCALIER_HAUT = { x0: 0.5, x1: 5, zBas: -68, zHaut: -48 } as const;
 /** Le mur du vestibule, aux étages : il ferme les ailes du côté de l'entrée. */
 export const MUR_VESTIBULE = 0.6;
@@ -49,7 +58,7 @@ export const MUR_VESTIBULE = 0.6;
 export const RAMBARDE = 0.5;
 /** Les passerelles : où elles rejoignent les balcons, la rambarde s'ouvre. */
 export const PASSERELLES = [
-  { etage: 1, z0: ESCALIER_BAS.zHaut, z1: Z_FOND + 1 },
+  { etage: 1, z0: ESCALIER_HAUT.zBas, z1: Z_FOND + 1 },
   { etage: 2, z0: ESCALIER_HAUT.zHaut + 6, z1: ESCALIER_HAUT.zHaut },
 ] as const;
 /** Les colonnes entre l'atrium et les ailes, tous les six mètres. */
@@ -62,8 +71,13 @@ const Z_PREMIERE = -21;
 const Z_DERNIERE = -83;
 const ECART_MIN = 7;
 
-/** Une surface où l'on marche : plate (y0), ou une rampe de y0 en z0 à y1 en z1. */
+/**
+ * Une surface où l'on marche : plate (y0), ou une rampe de y0 en z0 à y1 en z1 ; avec
+ * `xa` et `xb`, la rampe va le long de x, de y0 en xa à y1 en xb.
+ */
 export interface Surface {
+  xa?: number;
+  xb?: number;
   x0: number;
   x1: number;
   z0: number;
@@ -88,13 +102,23 @@ export function surfaces(): Surface[] {
   s.push(rect(-24, 24, Z_MARCHES, 0.6, 0));
   // Le seuil : on ne passe que portes ouvertes.
   s.push({ ...rect(-DEMI_PORTE, DEMI_PORTE, 0.6, -1.2, 0), porte: true });
-  // Le rez-de-chaussée, sauf sous le premier escalier.
+  // Le rez-de-chaussée, sauf sous la volée centrale et le palier (pleins) ; sous les
+  // volées latérales, portées par des arcades, on passe.
   const e = ESCALIER_BAS;
   s.push(rect(-L, L, -1.2, e.zBas, 0));
   s.push(rect(-L, e.x0, e.zBas, Z_FOND + 1, 0));
   s.push(rect(e.x1, L, e.zBas, Z_FOND + 1, 0));
-  s.push(rect(e.x0, e.x1, e.zHaut, Z_FOND + 1, 0));
-  s.push({ x0: e.x0, x1: e.x1, z0: e.zBas, z1: e.zHaut, y0: 0, y1: ETAGE });
+  s.push(rect(e.x0, e.x1, PALIER.z1, Z_FOND + 1, 0));
+  s.push({ x0: e.x0, x1: e.x1, z0: e.zBas, z1: e.zHaut, y0: 0, y1: PALIER.y });
+  s.push(rect(e.x0, e.x1, PALIER.z0, PALIER.z1, PALIER.y));
+  for (const signe of [-1, 1]) {
+    s.push({
+      ...rect(signe * VOLEES.x0, signe * VOLEES.x1, PALIER.z0, PALIER.z1, PALIER.y),
+      y1: ETAGE,
+      xa: signe * VOLEES.x0,
+      xb: signe * VOLEES.x1,
+    });
+  }
   const f = ESCALIER_HAUT;
   s.push({ x0: f.x0, x1: f.x1, z0: f.zBas, z1: f.zHaut, y0: ETAGE, y1: 2 * ETAGE });
   // Le mur du vestibule ferme les ailes : on s'arrête un pas avant lui.
@@ -102,8 +126,14 @@ export function surfaces(): Surface[] {
   for (const etage of [1, 2]) {
     const y = etage * ETAGE;
     for (const signe of [-1, 1]) {
-      // L'aile et son balcon, jusqu'à la rambarde.
-      s.push(rect(signe * L, signe * (X_BALCON + RAMBARDE), zMur, Z_FOND + 1, y));
+      // L'aile et son balcon, jusqu'à la rambarde ; au premier, le balcon s'ouvre sur
+      // la volée latérale qui passe dessous.
+      const xr = signe * (X_BALCON + RAMBARDE);
+      if (etage === 1) {
+        s.push(rect(signe * L, xr, zMur, PALIER.z0, y));
+        s.push(rect(signe * L, xr, PALIER.z1, Z_FOND + 1, y));
+        s.push(rect(signe * L, signe * VOLEES.x1, PALIER.z0, PALIER.z1, y));
+      } else s.push(rect(signe * L, xr, zMur, Z_FOND + 1, y));
     }
   }
   // Les passerelles traversent l'atrium là où la rambarde s'ouvre : au premier, au fond,
@@ -123,8 +153,13 @@ function dedans(s: Surface, x: number, z: number): boolean {
   return x >= s.x0 && x <= s.x1 && z >= z0 && z <= z1;
 }
 
-function hauteur(s: Surface, z: number): number {
-  if (s.y1 === undefined || s.z1 === s.z0) return s.y0;
+function hauteur(s: Surface, x: number, z: number): number {
+  if (s.y1 === undefined) return s.y0;
+  if (s.xa !== undefined && s.xb !== undefined) {
+    const t = Math.min(1, Math.max(0, (x - s.xa) / (s.xb - s.xa)));
+    return s.y0 + (s.y1 - s.y0) * t;
+  }
+  if (s.z1 === s.z0) return s.y0;
   const t = Math.min(1, Math.max(0, (z - s.z0) / (s.z1 - s.z0)));
   return s.y0 + (s.y1 - s.y0) * t;
 }
@@ -138,7 +173,7 @@ export function sol(x: number, z: number, y: number, portesOuvertes: boolean): n
   for (const s of SURFACES) {
     if (s.porte && !portesOuvertes) continue;
     if (!dedans(s, x, z)) continue;
-    const h = hauteur(s, z);
+    const h = hauteur(s, x, z);
     if (Math.abs(h - y) > MARCHE) continue;
     if (meilleur === null || h > meilleur) meilleur = h;
   }

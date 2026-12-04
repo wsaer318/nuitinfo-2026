@@ -5,15 +5,16 @@ import {
   DEPART_DEDANS,
   DEPART_DEHORS,
   disposer,
-  ESCALIER_BAS,
   ESCALIER_HAUT,
   ETAGE,
   MUR_VESTIBULE,
   marcher,
+  PALIER,
   PASSERELLES,
   type Position,
   RAMBARDE,
   sol,
+  X_ATRIUM,
   X_BALCON,
   Y_PARVIS,
   Z_FOND,
@@ -52,18 +53,32 @@ describe("le plan de l'édifice", () => {
     expect(ouverte.y).toBe(0);
   });
 
-  it('monte au premier puis au second par les deux escaliers', () => {
-    const xBas = (ESCALIER_BAS.x0 + ESCALIER_BAS.x1) / 2;
-    const premier = trajet({ x: xBas, y: 0, z: -45 }, xBas, -70);
-    expect(premier.y).toBe(ETAGE);
+  it("monte l'escalier d'honneur jusqu'au premier, puis au second", () => {
+    // La volée centrale mène au palier ; de là, une volée de chaque côté mène au premier.
+    const zp = (PALIER.z0 + PALIER.z1) / 2;
+    const palier = trajet({ x: 0, y: 0, z: -45 }, 0, zp);
+    expect(palier.y).toBe(PALIER.y);
+    for (const signe of [-1, 1]) {
+      expect(trajet(palier, signe * (X_ATRIUM + 2), zp).y).toBe(ETAGE);
+    }
+    const xAile = -(X_ATRIUM + 2);
+    const premier = trajet(palier, xAile, zp);
     const xHaut = (ESCALIER_HAUT.x0 + ESCALIER_HAUT.x1) / 2;
-    const palier = trajet(premier, xHaut, -70);
-    expect(palier.y).toBe(ETAGE);
-    const second = trajet(palier, xHaut, -46);
+    const passerelle = trajet(trajet(premier, xAile, -70), xHaut, -70);
+    expect(passerelle.y).toBe(ETAGE);
+    const second = trajet(passerelle, xHaut, -46);
     expect(second.y).toBe(2 * ETAGE);
     // Et l'on redescend par le même chemin.
-    const retour = trajet(trajet(second, xHaut, -70), xBas, -70);
-    expect(trajet(retour, xBas, -45).y).toBe(0);
+    const retour = trajet(trajet(trajet(trajet(second, xHaut, -70), xAile, -70), xAile, zp), 0, zp);
+    expect(retour.y).toBe(PALIER.y);
+    expect(trajet(retour, 0, -45).y).toBe(0);
+  });
+
+  it("ne tombe pas du balcon du premier dans la trémie de l'escalier", () => {
+    const z = (PALIER.z0 + PALIER.z1) / 2;
+    const arret = trajet({ x: -8, y: ETAGE, z: -55 }, -8, z);
+    expect(arret.y).toBe(ETAGE);
+    expect(arret.z).toBeGreaterThan(PALIER.z0 - 0.5);
   });
 
   it("ne laisse pas tomber dans l'atrium, ni sortir par les murs", () => {
