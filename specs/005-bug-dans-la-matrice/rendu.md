@@ -21,7 +21,7 @@ Le défi intègre **5 incohérences** dans cinq souvenirs différents datés de 
 Dans le titre, la proportion annoncée est « près d’un tiers ». Dans le cartel, la mémoire indique
 une autre proportion :
 
-> Je me souviens du jour où presque la moitié de la planète s’est retrouvé sous protection. Sur la carte du village, la nouvelle zone protégée rejoignait celle d’à côté par un bras de rivière. Une habitante a enfin pu signaler les obstacles au passage des animaux sur les deux berges.
+> Je me souviens du jour où presque la moitié de la planète s’est retrouvée sous protection. Sur la carte du village, la nouvelle zone protégée rejoignait celle d’à côté par un bras de rivière. Une habitante a enfin pu signaler les obstacles au passage des animaux sur les deux berges.
 
 ### 2. Un drone vole sur Titan
 
