@@ -187,6 +187,11 @@ export function VisiteSeuil({
   const [survol, setSurvol] = useState<string | null>(null);
   const [liste, setListe] = useState(false);
   const [eclat, setEclat] = useState(0);
+  // Le rappel des commandes de marche reste jusqu'au premier pas du visiteur.
+  const [aMarche, setAMarche] = useState(false);
+  const [tactile] = useState(
+    () => typeof window !== 'undefined' && window.matchMedia?.('(pointer: coarse)').matches,
+  );
 
   // ---------- L'état, lu dans l'adresse ----------
 
@@ -575,6 +580,7 @@ export function VisiteSeuil({
       if (estDedans && !dedansCourant.current) devenirDedans(null);
     },
     deplacement: () => {
+      setAMarche(true);
       onInteraction();
       if (guideCourant.current.statut === 'en_cours') interrompre();
     },
@@ -706,7 +712,8 @@ export function VisiteSeuil({
     }
   }, [liste]);
 
-  // Le clavier, en équivalent : Échap ferme, ← et → changent de salle, Espace maintenue ravive.
+  // Le clavier, en équivalent : Échap ferme, Page précédente et Page suivante changent de salle,
+  // Espace maintenue ravive. Les flèches, elles, servent à marcher et à tourner dans la scène.
   useEffect(() => {
     const surTouche = (e: KeyboardEvent) => {
       if (e.key === 'Escape' && e.type === 'keydown') {
@@ -721,11 +728,11 @@ export function VisiteSeuil({
         return;
       }
       const cible = e.target instanceof Element ? e.target : null;
-      if ((e.key === 'ArrowLeft' || e.key === 'ArrowRight') && e.type === 'keydown') {
+      if ((e.key === 'PageUp' || e.key === 'PageDown') && e.type === 'keydown') {
         if (cible?.closest('input, select, textarea, .tiroir, .cartel-scene, .temps')) return;
         e.preventDefault();
         interrompre();
-        decaler(e.key === 'ArrowRight' ? 1 : -1);
+        decaler(e.key === 'PageDown' ? 1 : -1);
         return;
       }
       if (e.key !== ' ' || !ouvert) return;
@@ -844,6 +851,13 @@ export function VisiteSeuil({
           )}
         </div>
         <div ref={anneau} className="anneau" />
+        {prete && dedans && !aMarche && !ouvert && (
+          <p className="scene__consigne cadre">
+            {tactile
+              ? 'Glisser pour regarder autour · toucher le sol pour y aller'
+              : '↑ ↓ avancer · ← → tourner · glisser pour regarder · clic sur le sol pour y aller'}
+          </p>
+        )}
       </div>
 
       {/* Dehors : le musée, ses baies et ses portes ; un bouton pour entrer. */}
