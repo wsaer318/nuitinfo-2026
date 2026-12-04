@@ -862,7 +862,9 @@ export function creerScene(o: OptionsScene): Scene {
     // Le sol renvoie une lumière dorée, pas grise : les plafonds et les murs restent chauds.
     // Avec les ombres, l'intérieur ne reçoit le soleil que par les fenêtres et la verrière :
     // le ciel l'éclaire d'autant plus.
-    const ciel = new HemisphereLight('#ffc282', '#94531f', physique ? AMBI : 1.0);
+    // Le sol de marbre renvoie une lumière claire : le dessous des volées et des balcons
+    // reste crème, comme sur les images, au lieu de virer au brun.
+    const ciel = new HemisphereLight('#ffc282', '#d2ab78', physique ? AMBI : 1.0);
     // Un soleil d'après-midi, bas, devant et à gauche : il dore la façade et entre en
     // flaques par les fenêtres de gauche, comme sur les images.
     const VERS_SOLEIL = new Vector3(-55, 55, 55);
@@ -1068,11 +1070,13 @@ export function creerScene(o: OptionsScene): Scene {
     const terre = matiere({ couleur: '#94442c', rugosite: 0.7, metallique: 0, lueur: '#2e1006' });
     /** Les contremarches des escaliers : le marbre, à l'ombre de la marche du dessus. */
     const contremarche = matiere({
-      couleur: '#c8b28c',
+      couleur: '#c4ab84',
       rugosite: 0.6,
       metallique: 0,
       mate: true,
     });
+    /** Le nez des marches : un marbre clair et lisse, qui dessine chaque marche d'un trait. */
+    const nez = matiere({ couleur: '#fbf3e3', rugosite: 0.35, metallique: 0 });
     /** Le vitrage des fenêtres feintes, dehors : sombre, il renvoie le ciel. */
     const vitreFeinte = matiere({
       couleur: '#7a8c9e',
@@ -1896,6 +1900,8 @@ export function creerScene(o: OptionsScene): Scene {
         // La contremarche, un ton plus sombre : le filet d'ombre qui dessine chaque marche.
         const yh = y0 + ((k + 1) * haut) / n;
         const monte = esc.zHaut < esc.zBas;
+        // Le nez de marche, qui déborde un peu et prend la lumière.
+        boite(nez, esc.x0, esc.x1, yh - 0.05, yh + 0.005, za + (monte ? 0.04 : -0.04), za);
         panneau(
           contremarche,
           monte ? 'z+' : 'z-',
@@ -1978,6 +1984,7 @@ export function creerScene(o: OptionsScene): Scene {
           const u1 = VOLEES.x0 + (course * (k + 1)) / nv;
           const yh = yp + ((k + 1) * montee) / nv;
           boite(marbre, s * u0, s * u1, yh - 0.6, yh, zp0, zp1);
+          boite(nez, s * (u0 - 0.04), s * u0, yh - 0.05, yh + 0.005, zp0, zp1);
           panneau(
             contremarche,
             s < 0 ? 'x+' : 'x-',
