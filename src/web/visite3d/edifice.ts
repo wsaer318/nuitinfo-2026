@@ -1800,17 +1800,16 @@ export function creerScene(o: OptionsScene): Scene {
     }
     {
       const y1 = ETAGE;
-      const zb = ESCALIER_HAUT.zBas;
-      for (const [de, a] of [
-        [-xr, ESCALIER_HAUT.x0],
-        [ESCALIER_HAUT.x1, xr],
-      ] as const)
-        rambardes.push({ long: 'x', c: zb, de, a, y: y1 });
+      // Les bords libres des passerelles.
+      const [p1, p2] = PASSERELLES;
+      rambardes.push({ long: 'x', c: p1.z0, de: -xr, a: xr, y: y1 });
       const y2 = 2 * ETAGE;
-      const zh = ESCALIER_HAUT.zHaut;
-      rambardes.push({ long: 'x', c: zh + 6, de: -xr, a: xr, y: y2 });
-      rambardes.push({ long: 'x', c: zh, de: -xr, a: ESCALIER_HAUT.x0, y: y2 });
-      rambardes.push({ long: 'x', c: zh, de: ESCALIER_HAUT.x1, a: xr, y: y2 });
+      for (const c of [p2.z0, p2.z1]) rambardes.push({ long: 'x', c, de: -xr, a: xr, y: y2 });
+      // Au second, autour de la trémie du second escalier, dans l'aile de droite.
+      const h = ESCALIER_HAUT;
+      for (const c of [h.x0 - 0.22, h.x1 + 0.22])
+        rambardes.push({ long: 'z', c, de: h.zHaut - 0.5, a: h.zBas - 0.22, y: y2 });
+      rambardes.push({ long: 'x', c: h.zBas - 0.22, de: h.x0 - 0.22, a: h.x1 + 0.22, y: y2 });
     }
     for (const ra of rambardes) {
       const [a0, a1] = [Math.min(ra.de, ra.a), Math.max(ra.de, ra.a)];
@@ -1827,17 +1826,26 @@ export function creerScene(o: OptionsScene): Scene {
       const y = etage * ETAGE;
       for (const s of [-1, 1]) {
         // Au premier, la trémie de la volée latérale : le plancher s'arrête autour d'elle.
-        const morceaux: [number, number, number][] =
+        // Au second, à droite, la trémie du second escalier.
+        const h = ESCALIER_HAUT;
+        const morceaux: [number, number, number, number][] =
           etage === 1
             ? [
-                [X_BALCON, Z_VESTIBULE, PALIER.z0],
-                [X_BALCON, PALIER.z1, Z_FOND],
-                [VOLEES.x1, PALIER.z0, PALIER.z1],
+                [X_BALCON, L, Z_VESTIBULE, PALIER.z0],
+                [X_BALCON, L, PALIER.z1, Z_FOND],
+                [VOLEES.x1, L, PALIER.z0, PALIER.z1],
               ]
-            : [[X_BALCON, Z_VESTIBULE, Z_FOND]];
-        for (const [xb, za, zb] of morceaux) {
-          boite(dallage, s * L, s * xb, y - 0.6, y, za, zb);
-          panneau(plafond, 'y-', s * L, s * xb, za, zb, y - 0.66);
+            : s > 0
+              ? [
+                  [X_BALCON, L, Z_VESTIBULE, h.zHaut],
+                  [X_BALCON, L, h.zBas, Z_FOND],
+                  [X_BALCON, h.x0, h.zHaut, h.zBas],
+                  [h.x1, L, h.zHaut, h.zBas],
+                ]
+              : [[X_BALCON, L, Z_VESTIBULE, Z_FOND]];
+        for (const [xa, xb, za, zb] of morceaux) {
+          boite(dallage, s * xa, s * xb, y - 0.6, y, za, zb);
+          panneau(plafond, 'y-', s * xa, s * xb, za, zb, y - 0.66);
         }
       }
     }
@@ -2441,7 +2449,8 @@ export function creerScene(o: OptionsScene): Scene {
     for (let etage = 0; etage < 3; etage++) {
       const y = etage * ETAGE;
       for (const s of [-1, 1]) {
-        const xi = s * (X_ATRIUM + 1.6);
+        // Au second, à droite, les cadres commencent après la trémie du second escalier.
+        const xi = s * (etage === 2 && s > 0 ? ESCALIER_HAUT.x1 + 0.6 : X_ATRIUM + 1.6);
         const xe = s * (L - 3.6);
         const [x0, x1] = [Math.min(xi, xe), Math.max(xi, xe)];
         // Trois cadres par salle, séparés là où il n'y a pas de banc.

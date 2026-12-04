@@ -50,16 +50,21 @@ export const PALIER = { y: 8.4, z0: -61, z1: -65 } as const;
  * entre les colonnes de l'arcade ; elles passent sous le balcon, ouvert au-dessus d'elles.
  */
 export const VOLEES = { x0: 3.5, x1: 10 } as const;
-/** Le second escalier, du premier au second : il revient vers l'entrée. */
-export const ESCALIER_HAUT = { x0: 0.5, x1: 5, zBas: -68, zHaut: -48 } as const;
+/**
+ * Le second escalier, du premier au second : dans l'aile de droite, derrière la colonnade,
+ * il revient vers l'entrée. Hors de l'atrium, il ne coupe pas la vue depuis le hall.
+ */
+export const ESCALIER_HAUT = { x0: 12.4, x1: 15.9, zBas: -68, zHaut: -48 } as const;
+/** Sous le bas du second escalier, au premier : trop bas pour y passer. */
+const SOUS_ESCALIER = { z0: -62, z1: ESCALIER_HAUT.zBas } as const;
 /** Le mur du vestibule, aux étages : il ferme les ailes du côté de l'entrée. */
 export const MUR_VESTIBULE = 0.6;
 /** La rambarde des balcons, de |x| = X_BALCON à X_BALCON + RAMBARDE : on ne s'y tient pas. */
 export const RAMBARDE = 0.5;
 /** Les passerelles : où elles rejoignent les balcons, la rambarde s'ouvre. */
 export const PASSERELLES = [
-  { etage: 1, z0: ESCALIER_HAUT.zBas, z1: Z_FOND + 1 },
-  { etage: 2, z0: ESCALIER_HAUT.zHaut + 6, z1: ESCALIER_HAUT.zHaut },
+  { etage: 1, z0: PALIER.z1 - 3, z1: Z_FOND + 1 },
+  { etage: 2, z0: -78.5, z1: -83.5 },
 ] as const;
 /** Les colonnes entre l'atrium et les ailes, tous les six mètres. */
 export const PAS_COLONNES = 6;
@@ -86,6 +91,8 @@ export interface Surface {
   y1?: number;
   /** Ne compte que portes ouvertes. */
   porte?: boolean;
+  /** Des trous dans la surface : une trémie, le dessous d'un escalier. */
+  sauf?: { x0: number; x1: number; z0: number; z1: number }[];
 }
 
 function rect(x0: number, x1: number, z0: number, z1: number, y: number): Surface {
@@ -121,6 +128,10 @@ export function surfaces(): Surface[] {
   }
   const f = ESCALIER_HAUT;
   s.push({ x0: f.x0, x1: f.x1, z0: f.zBas, z1: f.zHaut, y0: ETAGE, y1: 2 * ETAGE });
+  // À droite, au premier, on ne passe pas sous le bas du second escalier ; au second, sa
+  // trémie s'ouvre dans le plancher.
+  const sousEscalier = [{ x0: f.x0, x1: f.x1, ...SOUS_ESCALIER }];
+  const tremie = [{ x0: f.x0, x1: f.x1, z0: f.zBas, z1: f.zHaut }];
   // Le mur du vestibule ferme les ailes : on s'arrête un pas avant lui.
   const zMur = Z_VESTIBULE - MUR_VESTIBULE - 0.3;
   for (const etage of [1, 2]) {
@@ -129,15 +140,16 @@ export function surfaces(): Surface[] {
       // L'aile et son balcon, jusqu'à la rambarde ; au premier, le balcon s'ouvre sur
       // la volée latérale qui passe dessous.
       const xr = signe * (X_BALCON + RAMBARDE);
+      const sauf = signe > 0 ? (etage === 1 ? sousEscalier : tremie) : [];
       if (etage === 1) {
-        s.push(rect(signe * L, xr, zMur, PALIER.z0, y));
-        s.push(rect(signe * L, xr, PALIER.z1, Z_FOND + 1, y));
-        s.push(rect(signe * L, signe * VOLEES.x1, PALIER.z0, PALIER.z1, y));
-      } else s.push(rect(signe * L, xr, zMur, Z_FOND + 1, y));
+        s.push({ ...rect(signe * L, xr, zMur, PALIER.z0, y), sauf });
+        s.push({ ...rect(signe * L, xr, PALIER.z1, Z_FOND + 1, y), sauf });
+        s.push({ ...rect(signe * L, signe * VOLEES.x1, PALIER.z0, PALIER.z1, y), sauf });
+      } else s.push({ ...rect(signe * L, xr, zMur, Z_FOND + 1, y), sauf });
     }
   }
   // Les passerelles traversent l'atrium là où la rambarde s'ouvre : au premier, au fond,
-  // entre les deux escaliers ; au second, au débouché du second escalier.
+  // derrière le palier ; au second, au fond, entre deux colonnes.
   for (const p of PASSERELLES) {
     const xp = X_BALCON + RAMBARDE;
     s.push(rect(-xp, xp, p.z0, p.z1, p.etage * ETAGE));
@@ -147,10 +159,14 @@ export function surfaces(): Surface[] {
 
 const SURFACES = surfaces();
 
+function dans(r: { x0: number; x1: number; z0: number; z1: number }, x: number, z: number) {
+  const z0 = Math.min(r.z0, r.z1);
+  const z1 = Math.max(r.z0, r.z1);
+  return x >= r.x0 && x <= r.x1 && z >= z0 && z <= z1;
+}
+
 function dedans(s: Surface, x: number, z: number): boolean {
-  const z0 = Math.min(s.z0, s.z1);
-  const z1 = Math.max(s.z0, s.z1);
-  return x >= s.x0 && x <= s.x1 && z >= z0 && z <= z1;
+  return dans(s, x, z) && !(s.sauf ?? []).some((t) => dans(t, x, z));
 }
 
 function hauteur(s: Surface, x: number, z: number): number {
