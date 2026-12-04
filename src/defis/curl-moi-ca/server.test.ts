@@ -107,15 +107,16 @@ test('un identifiant inconnu n’est jamais recopié dans la commande proposée'
 });
 
 test('trop de ravivages dans la minute répond 429', async () => {
-  const serveur = await app();
-  const raviver = (visiteur: number) =>
-    serveur.request('/souvenirs/onde-gravitationnelle-2015/raviver', {
-      method: 'POST',
-      headers: { ...CURL, 'X-Forwarded-For': `visiteur-${visiteur}` },
-    });
-  // Le musée accepte 30 ravivages par minute, toutes sessions confondues.
-  for (let i = 0; i < 30; i++) expect((await raviver(i)).status).toBe(200);
-  const sature = await raviver(30);
+  const musee = creerMusee(journalEnMemoire(), { ouvertLe: 0, horloge: () => 10 });
+  const serveur = await creerApp([{ nom: 'curl-moi-ca', brancher }], musee);
+  const raviver = (id: string) =>
+    serveur.request(`/souvenirs/${id}/raviver`, { method: 'POST', headers: CURL });
+  // Le musée accepte 30 ravivages par minute, toutes sessions confondues : une seule
+  // session ravive ici 31 souvenirs différents.
+  const ids = musee.souvenirs.slice(0, 31).map((s) => s.id);
+  expect(ids).toHaveLength(31);
+  for (const id of ids.slice(0, 30)) expect((await raviver(id)).status).toBe(200);
+  const sature = await raviver(ids[30] ?? '');
   expect(sature.status).toBe(429);
   expect(await sature.text()).toContain('reprend son souffle');
 });
@@ -155,4 +156,51 @@ test('un navigateur ne reçoit pas la réponse du terminal sur raviver', async (
     headers: NAVIGATEUR,
   });
   expect(await reponse.text()).not.toContain('requête POST');
+});
+
+/** Ce que @hono/node-server fournit au serveur : la connexion et son adresse. */
+const depuis = (adresse: string) => ({ incoming: { socket: { remoteAddress: adresse } } });
+
+async function ravivages(serveur: Awaited<ReturnType<typeof app>>, id: string): Promise<number> {
+  const memoire = (await (await serveur.request('/api/memoire')).json()) as {
+    souvenirs: Record<string, { ravivages: number }>;
+  };
+  return memoire.souvenirs[id]?.ravivages ?? 0;
+}
+
+test('un faux X-Forwarded-For ne fait pas un nouveau visiteur', async () => {
+  const serveur = await app();
+  const raviver = (faux: string) =>
+    serveur.request(
+      '/souvenirs/onde-gravitationnelle-2015/raviver',
+      { method: 'POST', headers: { ...CURL, 'X-Forwarded-For': faux } },
+      depuis('203.0.113.50'),
+    );
+  expect(await (await raviver('198.51.100.1')).text()).toContain('de nouveau net');
+  expect(await (await raviver('198.51.100.2')).text()).toContain('déjà net');
+  expect(await ravivages(serveur, 'onde-gravitationnelle-2015')).toBe(1);
+});
+
+test('X-Real-IP n’est cru que de nginx', async () => {
+  const serveur = await app();
+  const raviver = (id: string, reelle: string, connexion: string) =>
+    serveur.request(
+      `/souvenirs/${id}/raviver`,
+      { method: 'POST', headers: { ...CURL, 'X-Real-IP': reelle } },
+      depuis(connexion),
+    );
+  // Derrière nginx (adresse privée), deux vrais visiteurs.
+  const ID = 'onde-gravitationnelle-2015';
+  expect(await (await raviver(ID, '203.0.113.1', '172.17.0.1')).text()).toContain('de nouveau net');
+  expect(await (await raviver(ID, '203.0.113.2', '172.17.0.1')).text()).toContain('de nouveau net');
+  expect(await ravivages(serveur, ID)).toBe(2);
+  // Un client venu d'Internet qui envoie X-Real-IP n'en tire rien.
+  const AUTRE = 'expresso-espace-2015';
+  expect(await (await raviver(AUTRE, '198.51.100.9', '203.0.113.50')).text()).toContain(
+    'de nouveau net',
+  );
+  expect(await (await raviver(AUTRE, '198.51.100.10', '203.0.113.50')).text()).toContain(
+    'déjà net',
+  );
+  expect(await ravivages(serveur, AUTRE)).toBe(1);
 });

@@ -1,3 +1,4 @@
+import { getConnInfo } from '@hono/node-server/conninfo';
 import type { Context } from 'hono';
 import type { DefiServeur } from '../types.ts';
 import { estTerminal } from './client.ts';
@@ -18,6 +19,36 @@ export function adresse(c: Context): string {
   const protocole = c.req.header('X-Forwarded-Proto') ?? url.protocol.replace(':', '');
   const hote = c.req.header('X-Forwarded-Host') ?? c.req.header('Host') ?? url.host;
   return `${protocole}://${hote}`;
+}
+
+/** Ramène une adresse IPv4 vue en IPv6 (`::ffff:192.0.2.1`) à sa forme courte. */
+function adresseCourte(ip: string): string {
+  return ip.startsWith('::ffff:') ? ip.slice(7) : ip;
+}
+
+/** Une adresse locale ou privée : celle de nginx ou de la passerelle Docker, jamais un client d'Internet. */
+function estMandataire(ip: string): boolean {
+  const v4 = /^(\d{1,3})\.(\d{1,3})\.\d{1,3}\.\d{1,3}$/.exec(ip);
+  if (v4) {
+    const a = Number(v4[1]);
+    const b = Number(v4[2]);
+    return a === 127 || a === 10 || (a === 172 && b >= 16 && b <= 31) || (a === 192 && b === 168);
+  }
+  return ip === '::1' || /^f[cd][0-9a-f]{2}:/i.test(ip);
+}
+
+/**
+ * La session d'un terminal : l'adresse de sa connexion. Derrière nginx, celle que nginx
+ * transmet dans `X-Real-IP`. Aucun en-tête envoyé par le client lui-même n'est cru.
+ */
+export function sessionTerminal(c: Context): string {
+  const brute = c.env?.incoming ? getConnInfo(c).remote.address : undefined;
+  const connexion = brute === undefined ? undefined : adresseCourte(brute);
+  const relayee =
+    connexion !== undefined && estMandataire(connexion)
+      ? c.req.header('X-Real-IP')?.trim()
+      : undefined;
+  return `terminal:${relayee || connexion || 'adresse inconnue'}`;
 }
 
 const brancher: DefiServeur = (app, _nom, musee) => {
@@ -112,7 +143,7 @@ Les salles : curl -sL ${base}/salles
       return;
     }
     const id = c.req.param('id');
-    const session = `terminal:${c.req.header('X-Forwarded-For') ?? c.req.header('User-Agent') ?? 'inconnu'}`;
+    const session = sessionTerminal(c);
     const reponse = musee.raviver(id, { session, provenance: 'terminal' });
     const statut = reponse.resultat === 'inconnu' ? 404 : reponse.resultat === 'sature' ? 429 : 200;
     return texte(c, ravivage(musee, id, reponse.resultat, adresse(c)), statut);
