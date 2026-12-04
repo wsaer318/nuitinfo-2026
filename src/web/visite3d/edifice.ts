@@ -1943,14 +1943,56 @@ export function creerScene(o: OptionsScene): Scene {
     }
     {
       // Les colonnes intérieures, de marbre blanc cannelé, à chapiteau d'or.
-      const [fut, chap] = colonne(COLONNADE - 0.14, 0.75, niveau === 'diorama' ? 12 : 20);
+      const cote = niveau === 'diorama' ? 12 : 20;
+      const [fut, chap] = colonne(COLONNADE - 0.14, 0.75, cote);
       const places: Vector3[] = [];
-      for (let etage = 0; etage < 3; etage++) {
+      for (let etage = 1; etage < 3; etage++) {
         for (const c of placesColonnes()) places.push(new Vector3(c.x, etage * ETAGE, c.z));
       }
       instances(fut, marbre, places);
       instances(chap, or, places);
       colonnesAuSol.push(...places);
+      // Au rez-de-chaussée, comme sur les images : une arcade. Des colonnes plus courtes,
+      // et sur leurs chapiteaux des arcs en plein cintre qui portent l'entablement.
+      const ARC = 7.6;
+      const [futBas, chapBas] = colonne(ARC, 0.75, cote);
+      const bas = placesColonnes().map((c) => new Vector3(c.x, 0, c.z));
+      instances(futBas, marbre, bas);
+      instances(chapBas, or, bas);
+      colonnesAuSol.push(...bas);
+      const haut = COLONNADE - 0.14;
+      const ep = 1.2;
+      for (const s of [-1, 1]) {
+        const zs = bas.filter((p) => Math.sign(p.x) === s).map((p) => p.z);
+        for (let i = 1; i < zs.length; i++) {
+          const z1 = zs[i - 1] ?? 0;
+          const z2 = zs[i] ?? 0;
+          // Dans le plan de l'arcade, u = −z : l'arc tourné d'un quart de tour tombe en place.
+          const u1 = -z1;
+          const u2 = -z2;
+          const m = (u1 + u2) / 2;
+          const rayon = (u2 - u1) / 2 - 1.07;
+          const f = new Shape();
+          f.moveTo(u1, ARC);
+          f.lineTo(m - rayon, ARC);
+          f.absarc(m, ARC, rayon, Math.PI, 0, true);
+          f.lineTo(u2, ARC);
+          f.lineTo(u2, haut);
+          f.lineTo(u1, haut);
+          f.closePath();
+          ajouter(
+            marbre,
+            new ExtrudeGeometry(f, { depth: ep, bevelEnabled: false, curveSegments: 14 })
+              .rotateY(Math.PI / 2)
+              .translate(s * X_ATRIUM - ep / 2, 0, 0),
+          );
+        }
+        const xa = s * X_ATRIUM;
+        const premier = zs[0] ?? zMur;
+        const dernier = zs[zs.length - 1] ?? Z_FOND;
+        boite(marbre, xa - ep / 2, xa + ep / 2, ARC, haut, premier, zMur);
+        boite(marbre, xa - ep / 2, xa + ep / 2, ARC, haut, Z_FOND, dernier);
+      }
     }
     if (r.decor) {
       // Les balustres, sous chaque main courante.
