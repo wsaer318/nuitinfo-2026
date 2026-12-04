@@ -49,6 +49,7 @@ import {
   SphereGeometry,
   type Texture,
   TubeGeometry,
+  UnsignedByteType,
   Vector2,
   Vector3,
   Vector4,
@@ -344,7 +345,7 @@ const FRAGMENT_AJOUT = /* glsl */ `
   void main() {
     // La courbe resserre le halo : les traînes pâles s'éteignent, le pied reste vif.
     vec3 c = texture2D(carte, vUv).rgb;
-    gl_FragColor = vec4(pow(c, vec3(1.45)) * force, 1.0);
+    gl_FragColor = vec4(pow(max(c, vec3(0.0)), vec3(1.45)) * force, 1.0);
     #include <colorspace_fragment>
   }
 `;
@@ -392,11 +393,14 @@ const FRAGMENT_NEBULEUSE = /* glsl */ `
     float n2 = fbm(d * 3.6 + 11.0);
     float n3 = fbm(d * 7.0 + 5.0);
     // Une bande pâle en travers du ciel, comme une voie lactée.
-    float bande = exp(-pow(dot(d, normalize(vec3(0.35, 0.62, -0.7))) / 0.3, 2.0));
+    // pow() est indéfini sur une base négative : on élève au carré à la main.
+    float travers = dot(d, normalize(vec3(0.35, 0.62, -0.7))) / 0.3;
+    float bande = exp(-travers * travers);
     float nuage = smoothstep(0.42, 0.85, n1);
     vec3 c = vec3(0.16, 0.05, 0.30) * nuage * nuage * 0.9;
     c += vec3(0.03, 0.10, 0.26) * smoothstep(0.45, 0.9, n2) * 0.8;
-    c += vec3(0.28, 0.06, 0.22) * pow(smoothstep(0.5, 0.9, n1 * n2 * 1.6), 2.0) * 0.7;
+    float rose = smoothstep(0.5, 0.9, n1 * n2 * 1.6);
+    c += vec3(0.28, 0.06, 0.22) * rose * rose * 0.7;
     c += vec3(0.18, 0.17, 0.24) * bande * (0.25 + 0.75 * smoothstep(0.35, 0.8, n3)) * 0.55;
     // Des voiles sombres qui découpent les nuages.
     c *= 0.55 + 0.45 * smoothstep(0.3, 0.6, n3);
@@ -495,7 +499,8 @@ const SOMMET_POUSSIERE = /* glsl */ `
       vec2 ecart = p.xz - o.xy;
       float d = length(ecart);
       // L'anneau qui s'éloigne, à la vitesse de l'onde au sol.
-      float anneau = exp(-pow((d - o.z * 8.0) / 1.4, 2.0)) * o.w;
+      float front = (d - o.z * 8.0) / 1.4;
+      float anneau = exp(-front * front) * o.w;
       // Près du souvenir : la poussière s'approche et s'élève, puis repart.
       float pres = exp(-d * d / 18.0) * o.w;
       float aller = sin(min(o.z, 3.1415926));
@@ -506,7 +511,8 @@ const SOMMET_POUSSIERE = /* glsl */ `
     vec4 vue = modelViewMatrix * vec4(p, 1.0);
     float distance = max(0.5, -vue.z);
     float scintille = 0.75 + 0.25 * sin(horloge * (0.8 + phase * 1.7) + ph * 11.0);
-    float voile = exp(-pow(brume * distance, 2.0));
+    float epaisseur = brume * distance;
+    float voile = exp(-epaisseur * epaisseur);
     vec3 c = mix(or, cyan, smoothstep(0.35, 0.65, temps));
     c = mix(c, vec3(1.0, 0.97, 0.9), clamp(reveil * 0.4, 0.0, 0.6));
     vTeinte = c * eclat * scintille * voile * lumiere * (1.0 + reveil * 2.5);
@@ -590,7 +596,7 @@ export function creerScene(o: OptionsScene): Scene {
   const reduit = o.mouvementReduit;
   const grand = niveau === 'grand';
   const diorama = niveau === 'diorama';
-  // Pour les essais (`?mesure=1&couper=halo,bloom,ciel,galaxie,poussiere,trainee,reflets,aa,adapte`) : retirer un
+  // Pour les essais (`?mesure=1&couper=halo,bloom,flottant,ciel,galaxie,poussiere,trainee,reflets,aa,adapte`) : retirer un
   // élément à la fois pour en lire le coût.
   const couper = new Set(
     elements.compteur
@@ -753,14 +759,67 @@ export function creerScene(o: OptionsScene): Scene {
 
     // ---------- Le bloom : tout ce qui brille rayonne (grand spectacle et fluide) ----------
 
+    // Le bloom et la nébuleuse travaillent en demi-flottants. Rendre dans une telle image est
+    // une option de la carte graphique, et l'anticrénelage dessus aussi : on vérifie avant.
+    // three.js 0.187 ne démarre qu'en WebGL 2 (voir niveau.ts).
+    const gl = renderer.getContext() as WebGL2RenderingContext;
+    // `couper=flottant` simule une carte sans images flottantes, pour essayer le repli.
+    const flottant =
+      !couper.has('flottant') &&
+      (renderer.extensions.has('EXT_color_buffer_float') ||
+        renderer.extensions.has('EXT_color_buffer_half_float'));
+
+    /** La carte accepte-t-elle de dessiner dans cette image ? */
+    function cibleComplete(cible: WebGLRenderTarget): boolean {
+      try {
+        renderer.setRenderTarget(cible);
+        let complete = gl.checkFramebufferStatus(gl.FRAMEBUFFER) === gl.FRAMEBUFFER_COMPLETE;
+        // Avec l'anticrénelage, l'image est ensuite résolue dans une seconde : elle aussi.
+        const resolution = (
+          renderer.properties.get(cible) as { __webglFramebuffer?: WebGLFramebuffer }
+        ).__webglFramebuffer;
+        if (complete && cible.samples > 0 && resolution) {
+          gl.bindFramebuffer(gl.FRAMEBUFFER, resolution);
+          complete = gl.checkFramebufferStatus(gl.FRAMEBUFFER) === gl.FRAMEBUFFER_COMPLETE;
+        }
+        return complete;
+      } catch {
+        return false;
+      } finally {
+        renderer.setRenderTarget(null);
+      }
+    }
+
+    /** Le plus d'échantillons d'anticrénelage permis en demi-flottant, sans dépasser `voulu`. */
+    function echantillonsPermis(voulu: number): number {
+      if (voulu <= 0) return 0;
+      try {
+        const permis = gl.getInternalformatParameter(gl.RENDERBUFFER, gl.RGBA16F, gl.SAMPLES);
+        for (const n of (permis as Int32Array | null) ?? []) if (n <= voulu) return n;
+      } catch {
+        // Question refusée : pas d'anticrénelage.
+      }
+      return 0;
+    }
+
+    /** L'image de la scène pour le bloom : avec anticrénelage si possible, sinon sans, sinon rien. */
+    function cibleBloom(): WebGLRenderTarget | null {
+      if (!flottant) return null;
+      const voulu = couper.has('aa') ? 0 : grand ? 4 : 2;
+      for (const samples of new Set([echantillonsPermis(voulu), 0])) {
+        const essai = new WebGLRenderTarget(1, 1, { type: HalfFloatType, samples });
+        if (cibleComplete(essai)) return essai;
+        essai.dispose();
+      }
+      return null;
+    }
+
     const reglesBloom = couper.has('bloom') ? null : ambiance.bloom;
     let composeur: EffectComposer | null = null;
-    if (reglesBloom) {
+    // Sans image flottante complète, pas de bloom : la scène se rend comme en diorama.
+    const cibleScene = reglesBloom ? cibleBloom() : null;
+    if (reglesBloom && cibleScene) {
       // L'image de la scène garde l'anticrénelage : les traits fins ne doivent pas scintiller.
-      const cibleScene = new WebGLRenderTarget(1, 1, {
-        type: HalfFloatType,
-        samples: couper.has('aa') ? 0 : grand ? 4 : 2,
-      });
       composeur = garder(new EffectComposer(renderer, cibleScene));
       const passeScene = new Pass();
       passeScene.needsSwap = false;
@@ -781,6 +840,8 @@ export function creerScene(o: OptionsScene): Scene {
         bloom.setSize = (largeur, hauteur) =>
           tailler(Math.max(2, largeur / diviseur), Math.max(2, hauteur / diviseur));
       }
+      // three 0.187 oublie ce matériau en libérant le bloom.
+      garder({ dispose: () => bloom.materialHighPassFilter.dispose() });
       composeur.addPass(bloom);
       composeur.addPass(garder(new OutputPass()));
     }
@@ -796,14 +857,22 @@ export function creerScene(o: OptionsScene): Scene {
 
     const sansCiel = couper.has('ciel');
     // La nébuleuse est peinte une fois, sur le processeur graphique, dans une image.
-    const cibleNebuleuse = garder(
+    // En demi-flottant contre les aplats en escalier ; en octets si la carte ne le permet pas.
+    const nouvelleNebuleuse = (type: typeof HalfFloatType | typeof UnsignedByteType) =>
       new WebGLRenderTarget(diorama ? 512 : 1024, diorama ? 256 : 512, {
-        type: HalfFloatType,
+        type,
         minFilter: LinearFilter,
         magFilter: LinearFilter,
         depthBuffer: false,
-      }),
-    );
+      });
+    let essaiNebuleuse: WebGLRenderTarget | null = flottant
+      ? nouvelleNebuleuse(HalfFloatType)
+      : null;
+    if (essaiNebuleuse && !cibleComplete(essaiNebuleuse)) {
+      essaiNebuleuse.dispose();
+      essaiNebuleuse = null;
+    }
+    const cibleNebuleuse = garder(essaiNebuleuse ?? nouvelleNebuleuse(UnsignedByteType));
     if (!sansCiel) {
       const peintre = new ShaderMaterial({
         vertexShader: SOMMET_PLEIN_ECRAN,
@@ -1857,6 +1926,7 @@ export function creerScene(o: OptionsScene): Scene {
       rappels.porte(true);
     }
 
+    let tailleComposeur = { l: 0, h: 0, ratio: 0 };
     function ajuster(): void {
       ({ l, h } = dimensions());
       camera.aspect = l / h;
@@ -1871,8 +1941,11 @@ export function creerScene(o: OptionsScene): Scene {
       cibleHalo.setSize(lh, hh);
       cibleFlou.setSize(lh, hh);
       if (composeur) {
-        composeur.setPixelRatio(ratio);
-        composeur.setSize(l, h);
+        // setPixelRatio redimensionne déjà : on ne refait que ce qui a changé.
+        const tailleChangee = l !== tailleComposeur.l || h !== tailleComposeur.h;
+        if (tailleChangee) composeur.setSize(l, h);
+        if (ratio !== tailleComposeur.ratio) composeur.setPixelRatio(ratio);
+        tailleComposeur = { l, h, ratio };
       }
       uEtoiles.ratio.value = ratio;
       // Taille d'un grain de poussière : sa taille dans la scène, ramenée en pixels.
@@ -3103,7 +3176,14 @@ export function creerScene(o: OptionsScene): Scene {
         sceneHalo,
         renderer,
         banc,
+        // Ce que la carte a permis : bloom, anticrénelage, nébuleuse en demi-flottants.
+        rendu: {
+          bloom: composeur !== null,
+          echantillons: cibleScene?.samples ?? 0,
+          nebuleuse: cibleNebuleuse.texture.type === HalfFloatType ? 'demi-flottant' : 'octets',
+        },
         onde: (id: string) => api.onde(id),
+        parts: (parts: Readonly<Record<string, number>>) => api.parts(parts),
       };
     }
 
