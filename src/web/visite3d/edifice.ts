@@ -12,6 +12,7 @@
  * Chargé à la demande (`import('./edifice.ts')`) : three.js n'entre pas dans le lot initial.
  */
 import {
+  ACESFilmicToneMapping,
   AdditiveBlending,
   BackSide,
   BoxGeometry,
@@ -258,8 +259,14 @@ const FOND_CAISSON = '#faf5ea';
 const IVOIRE = '#efe3c8';
 const CREME = '#f4ead4';
 const OCRE = '#c39a5c';
-const LAPIS = '#1d4fa6';
-const CRAMOISI = '#a8262c';
+const LAPIS = '#33308c';
+// L'éclairage des images : un soleil doré franc, une lumière d'ambiance retenue, un rendu
+// photographique (ACES) qui garde le contraste entre flaques de soleil et ombres chaudes.
+const EXPO = 1.4;
+const AMBI = 0.6;
+const AMBI_ENV = 0.18;
+const FORCE_SOLEIL = 3.8;
+const CRAMOISI = '#8c1b26';
 /** Sur les toiles, la teinte des parties dorées. */
 const DORURE = '#d9a640';
 
@@ -609,9 +616,11 @@ const FRAGMENT_CIEL = /* glsl */ `
   void main() {
     vec3 d = normalize(vDir);
     float h = d.y;
-    vec3 zenith = vec3(0.47, 0.64, 0.86);
-    vec3 horizon = vec3(1.0, 0.84, 0.55);
-    vec3 c = mix(horizon, zenith, smoothstep(0.0, 0.6, h));
+    // Un ciel clair d'après-midi, comme sur les images : bleu franc en haut, pâle et à
+    // peine doré à l'horizon.
+    vec3 zenith = vec3(0.36, 0.58, 0.88);
+    vec3 horizon = vec3(0.86, 0.88, 0.86);
+    vec3 c = mix(horizon, zenith, smoothstep(0.0, 0.4, h));
     float s = max(dot(d, soleil), 0.0);
     float angle = atan(d.z, d.x);
     float rayons = 0.5 + 0.5 * sin(angle * 31.0 + sin(angle * 5.0) * 2.0);
@@ -823,7 +832,7 @@ export function creerScene(o: OptionsScene): Scene {
     hote.appendChild(toileGl);
 
     const scene = new SceneThree();
-    scene.fog = new FogExp2(0xf6e8cc, 0.0035);
+    scene.fog = new FogExp2(0xe9e3d6, 0.0035);
     // Le plan proche à 30 cm : trois fois plus de précision au loin, et l'on ne colle
     // jamais son nez à un cartel.
     const camera = new PerspectiveCamera(62, l / h, 0.3, 500);
@@ -835,23 +844,24 @@ export function creerScene(o: OptionsScene): Scene {
     // ici même (aucun fichier), une exposition neutre qui garde les couleurs. Le diorama,
     // pour les petites machines, garde des matières simples, sans reflets.
     const physique = niveau !== 'diorama';
-    renderer.toneMapping = NeutralToneMapping;
+    renderer.toneMapping = physique ? ACESFilmicToneMapping : NeutralToneMapping;
+    renderer.toneMappingExposure = physique ? EXPO : 1;
     if (physique) {
       const pmrem = new PMREMGenerator(renderer);
       const piece = new RoomEnvironment();
       scene.environment = garder(pmrem.fromScene(piece, 0.04).texture);
-      scene.environmentIntensity = 0.7;
+      scene.environmentIntensity = AMBI_ENV;
       piece.dispose();
       pmrem.dispose();
     }
     // Le sol renvoie une lumière dorée, pas grise : les plafonds et les murs restent chauds.
     // Avec les ombres, l'intérieur ne reçoit le soleil que par les fenêtres et la verrière :
     // le ciel l'éclaire d'autant plus.
-    const ciel = new HemisphereLight('#fff6e8', '#e0bb88', physique ? 1.15 : 1.0);
+    const ciel = new HemisphereLight('#ffc282', '#94531f', physique ? AMBI : 1.0);
     // Un soleil d'après-midi, bas, devant et à gauche : il dore la façade et entre en
     // flaques par les fenêtres de gauche, comme sur les images.
     const VERS_SOLEIL = new Vector3(-55, 55, 55);
-    const soleil = new DirectionalLight('#ffe2b0', physique ? 2.7 : 0.85);
+    const soleil = new DirectionalLight('#ffc67c', physique ? FORCE_SOLEIL : 0.85);
     soleil.position.copy(VERS_SOLEIL).add(new Vector3(0, 10, -20));
     soleil.target.position.set(0, 10, -20);
     scene.add(ciel, soleil, soleil.target);
@@ -928,7 +938,7 @@ export function creerScene(o: OptionsScene): Scene {
               normalMap: physique ? (o.relief ?? null) : null,
               emissive: o.map ? '#ffffff' : (o.lueur ?? '#000000'),
               emissiveMap: o.map ?? null,
-              emissiveIntensity: o.map ? 0.16 : 1,
+              emissiveIntensity: o.map ? (physique ? 0.05 : 0.16) : 1,
             }),
       );
 
