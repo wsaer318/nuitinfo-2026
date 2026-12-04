@@ -66,6 +66,9 @@ function Pied() {
           <li>
             <LienVue to="/defis">Les défis</LienVue>
           </li>
+          <li>
+            <LienVue to="/sortie">Sortie et livre d'or</LienVue>
+          </li>
         </ul>
       </nav>
       <p className="pied__mention">

@@ -111,8 +111,8 @@ son test. L'interface se vérifie dans le navigateur avec `quickstart.md`.
 
 ## Phase 9: User Story 6 - Sortie et livre d'or (P6)
 
-- [ ] T042 [US6] Ajouter `promettre()` et `promesses()` au musée (`src/core/musee.ts`) et les routes `/api/promesses` (`src/server/routes-musee.ts`), avec leurs tests
-- [ ] T043 [US6] Écrire la page de sortie (souvenirs ravivés pendant la visite, traits réunis, promesse, compteurs) dans `src/web/pages/Sortie.tsx` et sa route
+- [x] T042 [US6] Ajouter `promettre()` et `promesses()` au musée (`src/core/musee.ts`) et les routes `/api/promesses` (`src/server/routes-musee.ts`), avec leurs tests
+- [x] T043 [US6] Écrire la page de sortie (souvenirs ravivés pendant la visite, traits réunis, promesse, compteurs) dans `src/web/pages/Sortie.tsx` et sa route
 
 ## Phase 10: Finitions
 
