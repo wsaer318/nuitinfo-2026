@@ -52,6 +52,8 @@ son dossier parent et l’analyse du skill relève les lignes du fichier demand�
 | 4 | Le coefficient d’amortissement de la présence est recalculé pour chaque trait dans une même image (`src/web/visite3d/scene.ts`). | **corrigé**. Le coefficient est calculé une seule fois par image. |
 | 5 | Le journal écrit chaque entrée sur le fil principal avec `appendFileSync` (`src/server/journal.ts`). | **écarté par le relecteur**. Risque élevé sur l’ordre du journal commun. |
 
+**Depuis 02h29, la visite 3D charge `edifice.ts`.** Le palais à trois étages (commit `b19196e`) a remplacé la scène de `scene.ts`, qui ne sert plus que pour ses types. Les corrections 2 et 4 restent dans `scene.ts`, mais le visiteur ne les exécute plus ; `edifice.ts` n’a ni distance aux arches ni amortissement de la présence, il n’y avait donc rien à y reporter. La correction 1, côté serveur, est toujours active.
+
 [Rapport d’analyse et décisions de relecture](rapport.md).
 
 ## 5. Les mesures
@@ -84,5 +86,6 @@ node specs/006-greenskill/greenskill-analyser/scripts/mesurer.mjs
 Le script relève des tailles de fichiers JS et CSS et compte des occurrences dans le code. Il ne
 mesure ni la consommation électrique réelle, ni le temps de calcul côté client, ni les allocations
 effectives ou le nombre de lectures disque pendant une visite. Le déplacement d’un appel hors
-d’une boucle ou d’une route HTTP peut laisser son compte statique identique. Un autre membre de
-l’équipe doit encore reproduire les mesures.
+d’une boucle ou d’une route HTTP peut laisser son compte statique identique. Les mesures de la
+version corrigée ont été reproduites à l’identique, à partir des commits 71d75ea et d2ba6bb (poids,
+poids compressé et compte de chaque motif).
