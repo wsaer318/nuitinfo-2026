@@ -661,7 +661,32 @@ function colonne(hauteur: number, r: number, cote: number): [BufferGeometry, Buf
     hauteur - hChap * 0.19,
     0,
   );
-  return [fusionner([plinthe, tore, fut]), fusionner([corbeille, abaque])];
+  // Le chapiteau corinthien des images, en raccourci : une couronne de feuilles d'acanthe
+  // autour de la corbeille, et une volute à chaque angle sous l'abaque. Pas en diorama.
+  const ornements: BufferGeometry[] = [];
+  if (cote >= 16) {
+    for (let k = 0; k < 8; k++) {
+      const a = (k / 8) * Math.PI * 2 + Math.PI / 8;
+      ornements.push(
+        new SphereGeometry(1, 4, 3)
+          .scale(0.3 * r, hChap * 0.34, 0.14 * r)
+          .rotateX(0.35)
+          .translate(0, 0, r * 1.02)
+          .rotateY(a)
+          .translate(0, hauteur - hChap * 0.62, 0),
+      );
+    }
+    for (let k = 0; k < 4; k++) {
+      const a = (k / 4) * Math.PI * 2 + Math.PI / 4;
+      ornements.push(
+        new TorusGeometry(0.24 * r, 0.08 * r, 4, 8)
+          .translate(0, 0, r * 1.45)
+          .rotateY(a)
+          .translate(0, hauteur - hChap * 0.42, 0),
+      );
+    }
+  }
+  return [fusionner([plinthe, tore, fut]), fusionner([corbeille, abaque, ...ornements])];
 }
 
 /** Fusionne des géométries, indexées ou non, et libère les morceaux. */
@@ -1074,6 +1099,8 @@ export function creerScene(o: OptionsScene): Scene {
       boite(marbre, x - 2.5, x + 2.5, Y_PARVIS - 3, 1, Z_PARVIS, Z_MARCHES);
     // ---------- Les murs, percés de grandes fenêtres cintrées ----------
 
+    const balustresFacade: Vector3[] = [];
+
     const E = 1;
     const disposition = disposer(o.souvenirs, o.salles);
     /** Une fenêtre : son milieu le long du mur, son appui, sa largeur, sa hauteur droite. */
@@ -1140,23 +1167,27 @@ export function creerScene(o: OptionsScene): Scene {
       boite(m, x0, x1, y0, y1, z0, z1);
     };
     /** Les meneaux, l'appui, le chambranle et l'archivolte d'une fenêtre. */
-    const fenetre = (rep: Repere, lateral: boolean, b: Baie) => {
+    const fenetre = (rep: Repere, lateral: boolean, b: Baie, meneaux = true) => {
       const r = b.l / 2;
       const ys = b.y0 + b.h;
       const e = 0.08;
-      for (const k of [-1, 0, 1]) {
-        const a = b.a + (k * b.l) / 4;
-        const haut = ys + r * Math.sqrt(1 - (k * k) / 4) - 0.05;
-        morceau(marbre, rep, a - e / 2, a + e / 2, b.y0, haut, E * 0.45, E * 0.55);
+      if (meneaux) {
+        for (const k of [-1, 0, 1]) {
+          const a = b.a + (k * b.l) / 4;
+          const haut = ys + r * Math.sqrt(1 - (k * k) / 4) - 0.05;
+          morceau(marbre, rep, a - e / 2, a + e / 2, b.y0, haut, E * 0.45, E * 0.55);
+        }
+        for (const yy of [b.y0 + b.h / 2, ys])
+          morceau(marbre, rep, b.a - r, b.a + r, yy - e / 2, yy + e / 2, E * 0.45, E * 0.55);
+        morceau(marbre, rep, b.a - r - 0.3, b.a + r + 0.3, b.y0 - 0.18, b.y0, -0.3, 0);
       }
-      for (const yy of [b.y0 + b.h / 2, ys])
-        morceau(marbre, rep, b.a - r, b.a + r, yy - e / 2, yy + e / 2, E * 0.45, E * 0.55);
-      morceau(marbre, rep, b.a - r - 0.3, b.a + r + 0.3, b.y0 - 0.18, b.y0, -0.3, 0);
       morceau(marbre, rep, b.a - r - 0.3, b.a + r + 0.3, b.y0 - 0.18, b.y0, E, E + 0.25);
-      for (const [d0, d1] of [
-        [E, E + 0.12],
-        [-0.14, -0.02],
-      ] as const) {
+      for (const [d0, d1] of meneaux
+        ? ([
+            [E, E + 0.12],
+            [-0.14, -0.02],
+          ] as const)
+        : ([[E, E + 0.12]] as const)) {
         for (const sg of [-1, 1])
           morceau(marbre, rep, b.a + sg * (r + 0.02), b.a + sg * (r + 0.28), b.y0, ys, d0, d1);
         const [x, z] = rep(b.a, (d0 + d1) / 2);
@@ -1164,6 +1195,8 @@ export function creerScene(o: OptionsScene): Scene {
         if (lateral) g.rotateY(Math.PI / 2);
         ajouter(marbre, g.translate(x, ys, z));
       }
+      // La clé de l'arc, dehors : un claveau saillant au sommet de l'archivolte.
+      morceau(marbre, rep, b.a - 0.2, b.a + 0.2, ys + r - 0.05, ys + r + 0.5, E, E + 0.2);
     };
     const extruder = (f: Shape) =>
       new ExtrudeGeometry(f, { depth: E, bevelEnabled: false, curveSegments: 12 });
@@ -1246,7 +1279,7 @@ export function creerScene(o: OptionsScene): Scene {
           etage * ETAGE,
         );
       }
-      for (const x of [9.75, 18, 24])
+      for (const x of [9.75, 18, 26.5])
         for (const s of [-1, 1]) {
           const a = s * x;
           rai(
@@ -1313,11 +1346,16 @@ export function creerScene(o: OptionsScene): Scene {
       const rep: Repere = (a, d) => [a, Z_FOND - d];
       for (const b of baies) fenetre(rep, false, b);
     }
-    // La façade : la porte cintrée, et deux rangs de fenêtres de part et d'autre du portique.
+    // La façade, comme sur les images : la porte cintrée au milieu, trois rangs de fenêtres
+    // à balcons, des pilastres à chapiteau d'or, un bandeau à chaque étage, et aux deux angles
+    // un pavillon en saillie, percé des mêmes fenêtres.
     {
+      const P0 = 22;
+      const P1 = L + E;
+      const PV = 1.2;
       const baies: Baie[] = [];
       for (let etage = 0; etage < 3; etage++) {
-        const xs = etage < 2 ? [9.75, 18, 24] : [18, 24];
+        const xs = etage < 2 ? [9.75, 18, 26.5] : [18, 26.5];
         for (const x of xs)
           for (const s of [-1, 1])
             baies.push({ a: s * x, y0: etage * ETAGE + 1.6, l: 3, h: etage < 2 ? 5 : 4 });
@@ -1331,6 +1369,77 @@ export function creerScene(o: OptionsScene): Scene {
       );
       const rep: Repere = (a, d) => [a, d];
       for (const b of baies) fenetre(rep, false, b);
+      const auPavillon = (a: number) => Math.abs(a) > P0;
+      const repPavillon: Repere = (a, d) => [a, d + PV];
+      for (const s of [-1, 1]) {
+        const siennes = baies.filter((b) => Math.sign(b.a) === s && auPavillon(b.a));
+        ajouter(
+          pierre,
+          new ExtrudeGeometry(contour(s * P0, s * P1, -0.5, HAUT - 0.2, siennes, 1), {
+            depth: PV,
+            bevelEnabled: false,
+            curveSegments: 12,
+          }).translate(0, 0, E),
+        );
+        for (const b of siennes) fenetre(repPavillon, false, b, false);
+        // Sa corniche, sa frise, son attique et son socle, en avant de ceux du corps.
+        boite(marbre, s * (P0 - 0.3), s * (P1 + 0.4), HAUT - 0.2, HAUT + 0.6, E, E + PV + 0.4);
+        boite(frise, s * P0, s * P1, HAUT - 1.6, HAUT - 0.8, E, E + PV + 0.2);
+        boite(marbre, s * P0, s * (P1 + 0.2), HAUT + 0.6, HAUT + 1.6, E, E + PV + 0.2);
+        boite(marbre, s * (P0 - 0.1), s * (P1 + 0.1), -0.5, 0.6, E, E + PV + 0.15);
+      }
+      // Les bandeaux d'étage : sur la façade, le pavillon, les côtés et le fond.
+      for (const y of [ETAGE, 2 * ETAGE]) {
+        for (const s of [-1, 1]) {
+          boite(marbre, s * 5.9, s * P0, y - 0.25, y + 0.25, E, E + 0.3);
+          boite(marbre, s * P0, s * (P1 + 0.1), y - 0.25, y + 0.25, E + PV, E + PV + 0.3);
+          boite(marbre, s * (L + E), s * (L + E + 0.3), y - 0.25, y + 0.25, 0, Z_FOND - E);
+        }
+        boite(marbre, -L - E, L + E, y - 0.25, y + 0.25, Z_FOND - E - 0.3, Z_FOND - E);
+      }
+      // Les pilastres de la façade, à chaque étage : entre les fenêtres et aux angles des
+      // pavillons ; fût de pierre, base de marbre, chapiteau d'or.
+      const pilastreDehors = (a: number, zf: number, y: number) => {
+        boite(marbre, a - 0.45, a + 0.45, y + 0.25, y + 0.6, zf, zf + 0.33);
+        boite(pierre, a - 0.35, a + 0.35, y + 0.6, y + 10.1, zf, zf + 0.25);
+        boite(or, a - 0.45, a + 0.45, y + 10.1, y + 10.5, zf, zf + 0.35);
+      };
+      for (let etage = 0; etage < 3; etage++)
+        for (const s of [-1, 1]) {
+          const y = etage * ETAGE;
+          pilastreDehors(s * 14, E, y);
+          pilastreDehors(s * (P0 + 0.5), E + PV, y);
+          pilastreDehors(s * (P1 - 0.5), E + PV, y);
+        }
+      // Les balcons sous les fenêtres des étages : une dalle, des balustres, une main courante.
+      if (r.decor)
+        for (const b of baies) {
+          if (b.y0 < ETAGE) continue;
+          const rb = b.l / 2;
+          const zf = auPavillon(b.a) ? E + PV : E;
+          boite(marbre, b.a - rb - 0.4, b.a + rb + 0.4, b.y0 - 0.6, b.y0 - 0.35, zf, zf + 0.85);
+          for (let k = -3; k <= 3; k++)
+            balustresFacade.push(new Vector3(b.a + k * 0.5, b.y0 - 0.35, zf + 0.68));
+          boite(
+            marbre,
+            b.a - rb - 0.4,
+            b.a + rb + 0.4,
+            b.y0 + 0.65,
+            b.y0 + 0.8,
+            zf + 0.55,
+            zf + 0.85,
+          );
+          for (const sg of [-1, 1])
+            boite(
+              marbre,
+              b.a + sg * (rb + 0.25),
+              b.a + sg * (rb + 0.4),
+              b.y0 - 0.35,
+              b.y0 + 0.8,
+              zf,
+              zf + 0.85,
+            );
+        }
       // L'imposte au-dessus des battants : des rayons d'or dans le demi-cercle.
       for (let k = 1; k < 6; k++) {
         const a = (k / 6) * Math.PI;
@@ -1790,7 +1899,7 @@ export function creerScene(o: OptionsScene): Scene {
         for (let z = zb; z > Z_FOND - E; z -= 6)
           boite(marbre, s * (xb - 0.25), s * (xb + 0.25), yt, yt + 1.35, z - 0.25, z + 0.25);
       }
-      places.push(...balustresEscaliers);
+      places.push(...balustresEscaliers, ...balustresFacade);
       instances(g, marbre, places);
     }
 
@@ -2081,15 +2190,16 @@ export function creerScene(o: OptionsScene): Scene {
         }
       }
     }
-    // Sur la façade, entre les fenêtres : le bleu près du portique, le rouge aux angles.
-    for (const [x, teinte] of [
-      [21, LAPIS],
-      [28.4, CRAMOISI],
+    // Sur la façade : le bleu entre les fenêtres près du portique, le rouge devant les
+    // fenêtres des pavillons, comme sur les images.
+    for (const [x, teinte, zt] of [
+      [20.9, LAPIS, E + 0.2],
+      [26.5, CRAMOISI, E + 1.2 + 0.9],
     ] as const) {
       for (const s of [-1, 1]) {
         const t = tenture(teinte);
         t.scale.x = 0.82;
-        t.position.set(s * x, 2 * ETAGE - 1 - HT / 2, E + 0.2);
+        t.position.set(s * x, 2 * ETAGE - 1 - HT / 2, zt);
         t.receiveShadow = ombres;
         scene.add(t);
       }
@@ -2294,28 +2404,44 @@ export function creerScene(o: OptionsScene): Scene {
     );
     const geoLueur = garder(new PlaneGeometry(1.7, 0.06).rotateX(Math.PI / 2));
     const lueurLampe = garder(new MeshBasicMaterial({ color: '#fff1c4' }));
+    // Les socles, cadres, fonds et lampes ne bougent jamais : un maillage par matière pour
+    // tous les tableaux, au lieu de cinq par tableau.
+    const pieces = new Map<Material, BufferGeometry[]>();
+    const poser = (m: Material, g: BufferGeometry) => {
+      const liste = pieces.get(m) ?? [];
+      liste.push(g);
+      pieces.set(m, liste);
+    };
     for (const s of o.souvenirs) {
       const e = disposition.expositions.get(s.id);
       if (!e || s.trait.length < 2) continue;
       const cote = e.x < 0 ? -1 : 1;
       // Le socle, et derrière, un cadre d'or sur un fond bleu nuit : le trait s'y détache.
-      const socle = new Mesh(geoSocle, marbre);
-      socle.position.set(e.x - cote * 0.2, e.etage * ETAGE, e.z);
-      const cadre = new Mesh(geoCadre, or);
-      cadre.position.set(cote * (L - 0.15), e.y, e.z);
-      const fond = new Mesh(geoFond, fondCadre);
-      fond.position.set(cote * (L - 0.12), e.y, e.z);
-      fond.rotation.y = cote < 0 ? Math.PI / 2 : -Math.PI / 2;
-      const lampe = new Mesh(geoLampe, or);
-      const lueur = new Mesh(geoLueur, lueurLampe);
-      lueur.position.set(-0.45, -0.075, 0);
-      lampe.add(lueur);
-      lampe.position.set(cote * L, e.y + 2.15, e.z);
-      lampe.rotation.y = cote < 0 ? Math.PI : 0;
-      socle.castShadow = ombres;
-      socle.receiveShadow = ombres;
-      cadre.receiveShadow = ombres;
-      scene.add(socle, cadre, fond, lampe);
+      poser(marbre, geoSocle.clone().translate(e.x - cote * 0.2, e.etage * ETAGE, e.z));
+      poser(or, geoCadre.clone().translate(cote * (L - 0.15), e.y, e.z));
+      poser(
+        fondCadre,
+        geoFond
+          .clone()
+          .rotateY(cote < 0 ? Math.PI / 2 : -Math.PI / 2)
+          .translate(cote * (L - 0.12), e.y, e.z),
+      );
+      const tourne = cote < 0 ? Math.PI : 0;
+      poser(
+        or,
+        geoLampe
+          .clone()
+          .rotateY(tourne)
+          .translate(cote * L, e.y + 2.15, e.z),
+      );
+      poser(
+        lueurLampe,
+        geoLueur
+          .clone()
+          .translate(-0.45, -0.075, 0)
+          .rotateY(tourne)
+          .translate(cote * L, e.y + 2.15, e.z),
+      );
 
       const points = s.trait.map(([x, y, z]) => new Vector3(x, y, z));
       const courbe = new CatmullRomCurve3(points, false, 'centripetal');
@@ -2372,6 +2498,13 @@ export function creerScene(o: OptionsScene): Scene {
         regard: e.regard,
         lacet: e.lacet,
       });
+    }
+    for (const [m, morceaux] of pieces) {
+      const maille = new Mesh(garder(fusionner(morceaux)), m);
+      maille.matrixAutoUpdate = false;
+      maille.castShadow = ombres && m === marbre;
+      maille.receiveShadow = ombres && m !== fondCadre && m !== lueurLampe;
+      scene.add(maille);
     }
     const teinter = (t: Trace) => t.couleur.copy(t.base).lerp(REMANENCE, (1 - t.partReelle) * 0.5);
     for (const t of traces.values()) teinter(t);
