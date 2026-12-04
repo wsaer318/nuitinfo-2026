@@ -85,7 +85,9 @@ export function FicheSouvenir() {
       </header>
 
       <div className={`fiche__vitrine${souvenir.image ? '' : ' fiche__vitrine--seule'}`}>
-        {souvenir.image && <ImageVoilee image={souvenir.image} nettete={nettete} />}
+        {souvenir.image && (
+          <ImageVoilee key={souvenir.id} image={souvenir.image} nettete={nettete} />
+        )}
         <figure className="fiche__trait">
           <Trait
             souvenir={souvenir}
