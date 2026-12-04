@@ -1,4 +1,4 @@
-import { type Acces, avecAdresse, DEFIS_PRESENTES } from '../catalogueDefis.ts';
+import { type Acces, adresseDocument, avecAdresse, DEFIS_PRESENTES } from '../catalogueDefis.ts';
 import type { DefiMonte } from '../defis.ts';
 import { useTitre } from '../titre.ts';
 import { LienVue } from '../transitions.tsx';
@@ -83,6 +83,20 @@ export function PageDefis({ charges }: { charges: readonly DefiMonte[] | null })
             <p className="defi__porteur">Proposé par {defi.porteur}</p>
             <p className="defi__resume">{defi.resume}</p>
             <Essayer acces={defi.acces} dossier={defi.dossier} charges={charges} />
+            {defi.documents.length > 0 && (
+              <div className="defi__documents">
+                <p className="defi__consigne">Documents, sur le dépôt public :</p>
+                <ul>
+                  {defi.documents.map((document) => (
+                    <li key={document.chemin}>
+                      <a href={adresseDocument(document)} rel="noopener">
+                        {document.libelle}
+                      </a>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
           </li>
         ))}
       </ul>

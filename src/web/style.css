@@ -3352,6 +3352,23 @@ html:not(.polices-pretes) .seuil__titre .logo circle {
   color: var(--texte-2);
 }
 
+/* Les documents du jury : une ligne de liens, chacun assez grand pour le doigt. */
+.defi__documents ul {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 1.25rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.defi__documents a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 2.75rem;
+  font-weight: 600;
+}
+
 /* La commande se copie d'un bloc : un triple clic la sélectionne entière. */
 .defi__commande {
   padding: 0.6rem 0.8rem;
