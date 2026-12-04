@@ -2443,6 +2443,84 @@ export function creerScene(o: OptionsScene): Scene {
       ajouter(cypres, new CylinderGeometry(0.05, 1.15, 8.5, 10).translate(x, Y_PARVIS + 5.25, z));
       ajouter(cypres, new CylinderGeometry(1.15, 0.9, 1.2, 10).translate(x, Y_PARVIS + 0.6, z));
     }
+    // Le paysage : le musée n'est pas posé au milieu de nulle part. Une avenue de cyprès
+    // prolonge le parvis, des bosquets parsèment la pelouse, des collines puis des monts
+    // ferment l'horizon, voilés par la brume. Tirés d'un hasard fixe : le même pour tous.
+    {
+      let graine = 20462006;
+      const hasard = () => {
+        graine = (graine * 1664525 + 1013904223) % 4294967296;
+        return graine / 4294967296;
+      };
+      const sol0 = Y_PARVIS - 0.15;
+      // L'avenue, dallée, bordée de cyprès, jusqu'au loin.
+      panneau(dallage, 'y+', -7, 7, Z_FIN_PARVIS, 230, Y_PARVIS - 0.05);
+      for (const s of [-1, 1])
+        for (let z = Z_FIN_PARVIS + 6; z < 230; z += 9) {
+          const x = s * 10;
+          ajouter(cypres, new CylinderGeometry(0.05, 1.1, 8, 8).translate(x, sol0 + 5, z));
+          ajouter(cypres, new CylinderGeometry(1.1, 0.85, 1.1, 8).translate(x, sol0 + 0.55, z));
+        }
+      // Des bosquets d'arbres ronds sur la pelouse, hors de l'avenue et loin des murs.
+      const tronc = matiere({ couleur: '#6b5038', rugosite: 0.95, metallique: 0, mate: true });
+      const arbre = (x: number, z: number, t: number) => {
+        ajouter(
+          tronc,
+          new CylinderGeometry(0.22 * t, 0.32 * t, 3 * t, 6).translate(x, sol0 + 1.5 * t, z),
+        );
+        ajouter(
+          feuillage,
+          new SphereGeometry(2.4 * t, 9, 6).scale(1, 0.85, 1).translate(x, sol0 + 4.6 * t, z),
+        );
+        ajouter(
+          feuillage,
+          new SphereGeometry(1.7 * t, 8, 5).translate(x + 1.3 * t, sol0 + 3.8 * t, z + 0.6 * t),
+        );
+      };
+      const nBosquets = r.decor ? 26 : 12;
+      for (let b = 0; b < nBosquets; b++) {
+        const angle = hasard() * Math.PI * 2;
+        const rayon = 75 + hasard() * 110;
+        const cx = Math.sin(angle) * rayon;
+        const cz = -40 + Math.cos(angle) * rayon;
+        for (let k = 0; k < 4; k++) {
+          const x = cx + (hasard() - 0.5) * 16;
+          const z = cz + (hasard() - 0.5) * 16;
+          // Ni sur l'avenue ni sur le parvis, ni contre l'édifice et ses allées.
+          if (Math.abs(x) < 16 && z > Z_PARVIS - 5) continue;
+          if (Math.abs(x) < L + E + 20 && z > Z_FOND - 25 && z < Z_FIN_PARVIS) continue;
+          arbre(x, z, 0.8 + hasard() * 0.7);
+        }
+      }
+      // Les collines, puis les monts : des dômes aplatis, à demi enfouis, de plus en plus pâles.
+      const colline = matiere({ couleur: '#7e9258', rugosite: 1, metallique: 0, mate: true });
+      const mont = matiere({ couleur: '#9aa6a0', rugosite: 1, metallique: 0, mate: true });
+      for (let i = 0; i < 30; i++) {
+        const angle = (i / 30) * Math.PI * 2 + hasard() * 0.15;
+        const rayon = 215 + hasard() * 40;
+        const largeur = 45 + hasard() * 35;
+        ajouter(
+          colline,
+          new SphereGeometry(1, 14, 6, 0, Math.PI * 2, 0, Math.PI / 2)
+            .scale(largeur, 12 + hasard() * 16, largeur * 0.7)
+            .rotateY(-angle)
+            .translate(Math.sin(angle) * rayon, sol0 - 1, -40 + Math.cos(angle) * rayon),
+        );
+      }
+      for (let i = 0; i < 22; i++) {
+        const angle = (i / 22) * Math.PI * 2 + hasard() * 0.2;
+        const rayon = 330 + hasard() * 50;
+        const haut = 40 + hasard() * 45;
+        ajouter(
+          mont,
+          new CylinderGeometry(12, 50 + hasard() * 30, haut, 12).translate(
+            Math.sin(angle) * rayon,
+            sol0 + haut / 2 - 3,
+            -40 + Math.cos(angle) * rayon,
+          ),
+        );
+      }
+    }
     // Le fond de l'atrium : une statue face à l'entrée.
     statue(0, 0, Z_FOND + 6);
 
