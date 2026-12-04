@@ -129,6 +129,8 @@ export interface RappelsScene {
   poseInterrompue(): void;
   /** La scène est entrée d'elle-même : approche de la caméra, ou une demande de l'intérieur. */
   porte(dedans: boolean): void;
+  /** Le visiteur marche ou tourne la tête de lui-même : la visite guidée se met en pause. */
+  deplacement?(): void;
 }
 
 export interface OptionsScene {

@@ -574,6 +574,10 @@ export function VisiteSeuil({
     porte: (estDedans) => {
       if (estDedans && !dedansCourant.current) devenirDedans(null);
     },
+    deplacement: () => {
+      onInteraction();
+      if (guideCourant.current.statut === 'en_cours') interrompre();
+    },
     poseInterrompue: () =>
       annoncer(
         "Lâché trop tôt. Gardez l'appui jusqu'au bout du trait, ou faites un simple clic sur « Maintenir pour raviver ».",
@@ -588,7 +592,7 @@ export function VisiteSeuil({
     if (!element) return;
     let annule = false;
     let instance: Scene | null = null;
-    import('./scene.ts')
+    import('./edifice.ts')
       .then(({ creerScene }) => {
         if (annule) return;
         const r = () => rappels.current as RappelsScene;
@@ -610,6 +614,7 @@ export function VisiteSeuil({
             fond: () => r().fond(),
             poseInterrompue: () => r().poseInterrompue(),
             porte: (estDedans) => r().porte(estDedans),
+            deplacement: () => r().deplacement?.(),
           },
           dehors: !dedansCourant.current,
         });
@@ -848,7 +853,7 @@ export function VisiteSeuil({
             Le musée Rémanence
           </h2>
           <p className="seuil-entree__texte">
-            {SOUVENIRS.length} souvenirs vous attendent derrière les vitres.
+            {SOUVENIRS.length} souvenirs vous attendent derrière les portes.
           </p>
           <button
             ref={boutonEntrer}
