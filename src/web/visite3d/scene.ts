@@ -34,6 +34,7 @@ import {
   LinearFilter,
   LineBasicMaterial,
   LineSegments,
+  type Material,
   Mesh,
   MeshBasicMaterial,
   OrthographicCamera,
@@ -61,6 +62,20 @@ import { Pass } from 'three/examples/jsm/postprocessing/Pass.js';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
 import { natureDe, type Salle, type Souvenir } from '../../core/index.ts';
 import { flottantes, type Grain, galaxie, reglagesAmbiance } from './ambiance.ts';
+import {
+  APOTHEME,
+  anglesFaces,
+  type DepartPorte,
+  ENTREE,
+  entree as etatEntree,
+  sortie as etatSortie,
+  faceEntree,
+  HAUTEUR_MUR,
+  HAUTEUR_PORTE,
+  LARGEUR_PORTE,
+  LONGUEUR_FACE,
+  RAYON_SOMMET,
+} from './batiment.ts';
 import {
   borner,
   course,
@@ -112,6 +127,8 @@ export interface RappelsScene {
   fond(): void;
   /** L'appui a été relâché avant que le trait ne soit redessiné jusqu'au bout. */
   poseInterrompue(): void;
+  /** La scène est entrée d'elle-même : approche de la caméra, ou une demande de l'intérieur. */
+  porte(dedans: boolean): void;
 }
 
 export interface OptionsScene {
@@ -124,6 +141,8 @@ export interface OptionsScene {
   mouvementReduit: boolean;
   /** La salle au premier plan d'abord. */
   salle: string | null;
+  /** Commencer devant le musée, dehors. */
+  dehors?: boolean;
   elements: ElementsScene;
   rappels: RappelsScene;
 }
@@ -164,6 +183,14 @@ export interface Scene {
   visible(v: boolean): void;
   /** Compile les shaders et rend une première image, avant que la scène ne se montre. */
   preparer(): Promise<void>;
+  /**
+   * Entre dans le musée : les portes s'ouvrent et la caméra les franchit, ou, en coupe
+   * directe (`coupe`, ou moins d'animations), on se retrouve dedans. Déjà entré, `coupe`
+   * rend la caméra à l'intérieur si elle franchissait encore la porte.
+   */
+  entrer(coupe: boolean): void;
+  /** Ressort devant le musée ; les portes se referment. */
+  sortir(): void;
   detruire(): void;
 }
 
@@ -1596,6 +1623,336 @@ export function creerScene(o: OptionsScene): Scene {
       decalage: 0,
     };
 
+    // ---------- Le bâtiment, vu du dehors ----------
+
+    let dehors = o.dehors === true;
+    /**
+     * L'entrée ou la sortie en cours : son début (secondes) et l'état d'où elle part, pour
+     * qu'un demi-tour reprenne les portes et les vitres là où elles sont.
+     */
+    let transition: { sens: 'entree' | 'sortie'; debut: number; depart: DepartPorte } | null = null;
+    /** La caméra franchit la porte ; une autre demande (visite, salle, souvenir) l'en libère. */
+    let passage = -1;
+    let portes = dehors ? 0 : 1;
+    let coque = dehors ? 1 : 0;
+    /** Dehors, s'approcher rapproche la caméra des portes ; assez près, on entre. */
+    let zoomDehors = 1;
+    /** La caméra saute à son objectif à la prochaine image : la coupe directe. */
+    let sauter = false;
+    // La porte est du côté où la caméra arrive : on entre face à la salle de départ.
+    const angleEntree = faceEntree((alleeDe(salleCourante)?.angle ?? 0) - 0.3 - Math.PI / 2);
+
+    const musee = new Group();
+    musee.name = 'musee';
+    scene.add(musee);
+    const matieresMusee: { matiere: Material; pleine: number }[] = [];
+    const suivreMusee = <T extends Material>(matiere: T, pleine: number): T => {
+      matieresMusee.push({ matiere, pleine });
+      matiere.transparent = true;
+      return garder(matiere);
+    };
+    const verre = suivreMusee(
+      new MeshBasicMaterial({ color: '#86a8ff', depthWrite: false, side: DoubleSide }),
+      0.07,
+    );
+    const pierre = suivreMusee(new MeshBasicMaterial({ color: 0x0b1026 }), 1);
+    const filet = suivreMusee(
+      new LineBasicMaterial({ color: '#e6cf98', blending: AdditiveBlending, depthWrite: false }),
+      0.5,
+    );
+    const lanterne = suivreMusee(
+      new MeshBasicMaterial({
+        color: LUEUR.clone(),
+        blending: AdditiveBlending,
+        depthWrite: false,
+      }),
+      1,
+    );
+    const geoLanterne = garder(new SphereGeometry(0.14, 10, 6));
+    const L = LONGUEUR_FACE;
+    const H = HAUTEUR_MUR;
+    const W = LARGEUR_PORTE;
+    const HP = HAUTEUR_PORTE;
+    const SOCLE = 0.6;
+    /** Un panneau de verre dans le plan de la face (x = APOTHEME), de z0 à z1 et de y0 à y1. */
+    const vitre = (z0: number, z1: number, y0: number, y1: number, x = APOTHEME): Mesh => {
+      const m = new Mesh(garder(new PlaneGeometry(z1 - z0, y1 - y0)), verre);
+      m.rotation.y = Math.PI / 2;
+      m.position.set(x, (y0 + y1) / 2, (z0 + z1) / 2);
+      m.renderOrder = 6;
+      return m;
+    };
+    const geoPlinthe = garder(new BoxGeometry(0.5, SOCLE, L));
+    const geoCorniche = garder(new BoxGeometry(0.8, 0.8, L + 0.7));
+    const geoPilier = garder(new BoxGeometry(0.7, H + 0.8, 0.7));
+    let battantGauche: Group | null = null;
+    let battantDroit: Group | null = null;
+    // En diorama, le pavillon s'allège : les baies se lisent à leurs meneaux, sans grands
+    // panneaux transparents à mélanger ; seules la façade de la porte et ses lanternes restent.
+    for (const f of anglesFaces()) {
+      const porte = Math.abs(f - angleEntree) < 1e-6;
+      const face = new Group();
+      face.rotation.y = f;
+      musee.add(face);
+      if (porte) {
+        face.add(vitre(-L / 2, -W / 2, SOCLE, H), vitre(W / 2, L / 2, SOCLE, H));
+        face.add(vitre(-W / 2, W / 2, HP, H));
+      } else if (!diorama) {
+        face.add(vitre(-L / 2, L / 2, SOCLE, H));
+      }
+      const plinthe = new Mesh(geoPlinthe, pierre);
+      plinthe.position.set(APOTHEME, SOCLE / 2, 0);
+      if (porte) {
+        // La plinthe s'interrompt sous la porte.
+        plinthe.scale.z = 1;
+        const gauche = new Mesh(geoPlinthe, pierre);
+        const part = (L / 2 - W / 2) / L;
+        gauche.scale.z = part;
+        gauche.position.set(APOTHEME, SOCLE / 2, -L / 2 + (L * part) / 2);
+        const droite = gauche.clone();
+        droite.position.z = -gauche.position.z;
+        face.add(gauche, droite);
+      } else {
+        face.add(plinthe);
+      }
+      const corniche = new Mesh(geoCorniche, pierre);
+      corniche.position.set(APOTHEME, H + 0.4, 0);
+      face.add(corniche);
+      const pilier = new Mesh(geoPilier, pierre);
+      pilier.position.set(APOTHEME, (H + 0.8) / 2, L / 2);
+      face.add(pilier);
+      if (!diorama) {
+        const feu = new Mesh(geoLanterne, lanterne);
+        feu.position.set(APOTHEME + 0.2, H + 1.05, L / 2);
+        face.add(feu);
+      }
+
+      // Les meneaux : des filets de lumière pâle qui découpent les baies.
+      const traits: number[] = [];
+      const segment = (z0: number, y0: number, z1: number, y1: number) =>
+        traits.push(APOTHEME + 0.03, y0, z0, APOTHEME + 0.03, y1, z1);
+      for (let k = 1; k < 8; k++) {
+        const z = -L / 2 + (k * L) / 8;
+        if (porte && Math.abs(z) < W / 2 + 0.2) {
+          segment(z, HP, z, H);
+        } else {
+          segment(z, SOCLE, z, H);
+        }
+      }
+      segment(-L / 2, H, L / 2, H);
+      segment(-L / 2, 5.2, L / 2, 5.2);
+      if (porte) {
+        segment(-L / 2, SOCLE, -W / 2, SOCLE);
+        segment(W / 2, SOCLE, L / 2, SOCLE);
+        segment(-W / 2, HP, W / 2, HP);
+        segment(-W / 2, 0, -W / 2, HP);
+        segment(W / 2, 0, W / 2, HP);
+      } else {
+        segment(-L / 2, SOCLE, L / 2, SOCLE);
+      }
+      const geoTraits = garder(new BufferGeometry());
+      geoTraits.setAttribute('position', new BufferAttribute(new Float32Array(traits), 3));
+      const meneaux = new LineSegments(geoTraits, filet);
+      meneaux.renderOrder = 7;
+      face.add(meneaux);
+
+      if (!porte) continue;
+      // Les deux battants : une vitre cerclée d'or, qui coulisse derrière le mur.
+      const geoBattant = garder(new PlaneGeometry(W / 2, HP));
+      const cadre = garder(new BufferGeometry());
+      cadre.setAttribute(
+        'position',
+        new BufferAttribute(
+          new Float32Array([
+            0,
+            0,
+            -W / 4,
+            0,
+            HP,
+            -W / 4,
+            0,
+            HP,
+            -W / 4,
+            0,
+            HP,
+            W / 4,
+            0,
+            HP,
+            W / 4,
+            0,
+            0,
+            W / 4,
+            0,
+            0,
+            W / 4,
+            0,
+            0,
+            -W / 4,
+            0,
+            1.1,
+            -0.15,
+            0,
+            2.3,
+            -0.15,
+          ]),
+          3,
+        ),
+      );
+      const battant = (sens: 1 | -1): Group => {
+        const g = new Group();
+        const v = new Mesh(geoBattant, verre);
+        v.rotation.y = Math.PI / 2;
+        v.position.y = HP / 2;
+        v.renderOrder = 6;
+        const bord = new LineSegments(cadre, filet);
+        bord.scale.z = sens;
+        bord.renderOrder = 7;
+        g.add(v, bord);
+        g.position.set(APOTHEME + 0.12, 0, (sens * W) / 4);
+        face.add(g);
+        return g;
+      };
+      battantGauche = battant(-1);
+      battantDroit = battant(1);
+      // De chaque côté de la porte, une lanterne ; au-dessus, le nom du musée.
+      for (const z of [-W / 2 - 0.5, W / 2 + 0.5]) {
+        const l = new Mesh(geoLanterne, lanterne);
+        l.position.set(APOTHEME + 0.35, HP - 0.3, z);
+        l.scale.setScalar(1.3);
+        face.add(l);
+      }
+      const { texture, rapport } = texteGrave('RÉMANENCE', SERIF, 18);
+      garder(texture);
+      const enseigne = new Mesh(
+        geoPlan,
+        suivreMusee(
+          new MeshBasicMaterial({
+            map: texture,
+            color: BLANC.clone(),
+            blending: AdditiveBlending,
+            depthWrite: false,
+          }),
+          0.95,
+        ),
+      );
+      enseigne.scale.set(0.6 * rapport, 0.6, 1);
+      enseigne.rotation.y = Math.PI / 2;
+      enseigne.position.set(APOTHEME + 0.45, H + 0.4, 0);
+      enseigne.renderOrder = 8;
+      face.add(enseigne);
+      // Le parvis : deux filets d'or mènent à la porte, et une flaque de lumière au seuil.
+      const parvis = garder(new BufferGeometry());
+      parvis.setAttribute(
+        'position',
+        new BufferAttribute(
+          new Float32Array([
+            APOTHEME,
+            0.02,
+            -W / 2,
+            APOTHEME + 12,
+            0.02,
+            -W * 1.2,
+            APOTHEME,
+            0.02,
+            W / 2,
+            APOTHEME + 12,
+            0.02,
+            W * 1.2,
+          ]),
+          3,
+        ),
+      );
+      face.add(new LineSegments(parvis, filet));
+      const seuil = new Mesh(
+        geoPlan,
+        suivreMusee(
+          new MeshBasicMaterial({
+            map: ronde,
+            color: LUEUR.clone(),
+            blending: AdditiveBlending,
+            depthWrite: false,
+          }),
+          0.35,
+        ),
+      );
+      seuil.rotation.x = -Math.PI / 2;
+      seuil.position.set(APOTHEME + 2, 0.03, 0);
+      seuil.scale.set(6, 5, 1);
+      seuil.renderOrder = 2;
+      face.add(seuil);
+    }
+    {
+      // La verrière : six nervures courbes qui montent des angles vers un faîte.
+      const n = 16;
+      const pts: number[] = [];
+      for (let k = 0; k < 6; k++) {
+        const a = (k * Math.PI) / 3;
+        for (let i = 0; i < n; i++) {
+          for (const s of [i / n, (i + 1) / n]) {
+            const r = RAYON_SOMMET * (1 - s);
+            pts.push(Math.cos(a) * r, H + 0.8 + 5 * Math.sin((s * Math.PI) / 2), -Math.sin(a) * r);
+          }
+        }
+      }
+      const geoVerriere = garder(new BufferGeometry());
+      geoVerriere.setAttribute('position', new BufferAttribute(new Float32Array(pts), 3));
+      const verriere = new LineSegments(geoVerriere, filet);
+      verriere.renderOrder = 7;
+      musee.add(verriere);
+    }
+
+    function appliquerMusee(): void {
+      musee.visible = coque > 0.005;
+      if (!musee.visible) return;
+      for (const { matiere, pleine } of matieresMusee) matiere.opacity = pleine * coque;
+      const ouvert = (portes * W) / 2;
+      if (battantGauche) battantGauche.position.z = -W / 4 - ouvert;
+      if (battantDroit) battantDroit.position.z = W / 4 + ouvert;
+    }
+    appliquerMusee();
+
+    function entrerDans(coupe: boolean): void {
+      if (!dehors) {
+        // Déjà entré, la caméra encore dans la porte : une coupe la rend à l'intérieur.
+        if (coupe) couperPassage();
+        return;
+      }
+      dehors = false;
+      lacetUtil = 0;
+      tangageUtil = 0;
+      zoomDehors = 1;
+      if (coupe || reduit) {
+        transition = null;
+        passage = -1;
+        portes = 1;
+        coque = 0;
+        sauter = true;
+        appliquerMusee();
+      } else {
+        const debut = performance.now() / 1000;
+        transition = { sens: 'entree', debut, depart: { portes, coque } };
+        passage = debut;
+      }
+    }
+
+    /**
+     * Une demande de l'intérieur arrive pendant le travelling : la caméra la suit tout de
+     * suite ; les portes et les vitres finissent de s'effacer sans saut.
+     */
+    function couperPassage(): void {
+      passage = -1;
+    }
+
+    /** Une demande de l'intérieur (une salle, un souvenir, le temps) fait entrer sans détour. */
+    function entrerSeul(): void {
+      if (!dehors) {
+        couperPassage();
+        return;
+      }
+      entrerDans(true);
+      rappels.porte(true);
+    }
+
     let tailleComposeur = { l: 0, h: 0, ratio: 0 };
     function ajuster(): void {
       ({ l, h } = dimensions());
@@ -1651,6 +2008,31 @@ export function creerScene(o: OptionsScene): Scene {
         const tour = 2 * Math.PI;
         return angle + tour * Math.round((cam.lacet - local - angle) / tour) + local;
       };
+
+      const age = !dehors && passage >= 0 ? t - passage : -1;
+      if (dehors || age >= 0) {
+        const haut = zoneBas > zoneHaut + 40 ? zoneHaut : 0;
+        const bas = zoneBas > zoneHaut + 40 ? zoneBas : h;
+        objectif.lacet = regarder(angleEntree + Math.PI / 2, dehors ? lacetUtil : 0);
+        if (dehors || age < ENTREE.attente) {
+          // Dehors : tout le pavillon tient à l'écran, vu d'un peu plus haut que la corniche.
+          const tanZ = tanH * ((bas - haut) / h);
+          const demi = portrait ? 22 : 30;
+          const ajuste = Math.max(demi / (tanH * aspect), 11 / Math.max(0.05, tanZ)) + 24;
+          objectif.distance = ajuste * (dehors ? zoomDehors : 1);
+          objectif.tangage = limiter(0.14 + tangageUtil * 0.5, 0.02, 0.7);
+          objectif.cible.set(0, 3.2, 0);
+          objectif.decalage = (haut + bas) / 2 - h / 2;
+        } else {
+          // Le passage : la caméra franchit la porte, à hauteur d'homme.
+          const r = APOTHEME * 0.55;
+          objectif.distance = 6;
+          objectif.tangage = 0.05;
+          objectif.cible.set(Math.cos(angleEntree) * r, 2, -Math.sin(angleEntree) * r);
+          objectif.decalage = 0;
+        }
+        return;
+      }
 
       if (vise) {
         const trace = traces.get(vise);
@@ -1742,6 +2124,8 @@ export function creerScene(o: OptionsScene): Scene {
     function viserAuPointeur(x: number, y: number): string | null {
       const rect = toile.getBoundingClientRect();
       if (rect.width === 0 || rect.height === 0) return null;
+      // Dehors, les traits se devinent à travers les vitres : on ne les vise pas.
+      if (dehors || passage >= 0) return null;
       ndc.set(((x - rect.left) / rect.width) * 2 - 1, -((y - rect.top) / rect.height) * 2 + 1);
       lanceur.setFromCamera(ndc, camera);
       const rayon = lanceur.ray;
@@ -2198,7 +2582,30 @@ export function creerScene(o: OptionsScene): Scene {
       // La caméra.
       defilLisse += (defil - defilLisse) * (reduit ? 1 : amortir(6, dt));
       zoomLisse += (zoom - zoomLisse) * (reduit ? 1 : amortir(6, dt));
+      // Les portes et le bâtiment, pendant l'entrée ou la sortie.
+      if (transition) {
+        const age = t - transition.debut;
+        const e =
+          transition.sens === 'entree'
+            ? etatEntree(age, transition.depart)
+            : etatSortie(age, transition.depart);
+        portes = e.portes;
+        coque = e.coque;
+        if (e.fini) {
+          transition = null;
+          passage = -1;
+        }
+        appliquerMusee();
+      }
       viserObjectif(t);
+      if (sauter) {
+        sauter = false;
+        cam.cible.copy(objectif.cible);
+        cam.distance = objectif.distance;
+        cam.tangage = objectif.tangage;
+        cam.lacet = objectif.lacet;
+        cam.decalage = objectif.decalage;
+      }
       if (!fige) {
         cam.cible.lerp(objectif.cible, a);
         cam.distance += (objectif.distance - cam.distance) * a;
@@ -2576,6 +2983,8 @@ export function creerScene(o: OptionsScene): Scene {
       },
       viser(id) {
         fige = false;
+        // Dehors, le souvenir attend : l'adresse fait entrer, et la caméra le rejoint alors.
+        if (id) couperPassage();
         if (pose && pose.id !== id && pose.phase === 'monte') pose.phase = 'retour';
         const trace = id ? traces.get(id) : undefined;
         if (trace) {
@@ -2589,6 +2998,7 @@ export function creerScene(o: OptionsScene): Scene {
       salle(id) {
         fige = false;
         if (!rangs.has(id)) return;
+        couperPassage();
         if (pose && pose.phase === 'monte') pose.phase = 'retour';
         // Une autre salle repart toujours du cadrage propre, même au milieu d'un geste.
         if (id !== salleCourante) api.recadrer();
@@ -2597,6 +3007,7 @@ export function creerScene(o: OptionsScene): Scene {
       },
       recadrer() {
         fige = false;
+        couperPassage();
         // Retour de face par le plus court chemin, même après plusieurs tours.
         cam.lacet += raccourcir(lacetUtil) - lacetUtil;
         lacetUtil = 0;
@@ -2604,19 +3015,32 @@ export function creerScene(o: OptionsScene): Scene {
         vitesseVoyage = 0;
         voyage = 0;
         zoom = 1;
+        zoomDehors = 1;
       },
       zoomer(pas) {
         fige = false;
+        if (dehors) {
+          // Dehors, s'approcher mène aux portes ; tout près, elles s'ouvrent.
+          zoomDehors = limiter(zoomDehors * (1 + pas), 0.3, 1.5);
+          if (zoomDehors < 0.5) {
+            entrerDans(false);
+            rappels.porte(true);
+          }
+          return;
+        }
+        couperPassage();
         zoom = limiter(zoom * (1 + pas), ZOOM_MIN, ZOOM_MAX);
       },
       allerA(annee) {
         fige = false;
+        entrerSeul();
         const allee = dispo.allees.find((a) => a.salle === salleCourante);
         if (!allee || allee.souvenirs.length === 0) return;
         voyage = abscisse(annee) - (allee.xMin + allee.xMax) / 2;
       },
       voyager(annees) {
         fige = false;
+        entrerSeul();
         voyage += annees * UNITE_ANNEE;
       },
       poser(actif) {
@@ -2682,6 +3106,33 @@ export function creerScene(o: OptionsScene): Scene {
       },
       figer(actif) {
         fige = actif;
+      },
+      entrer(coupe) {
+        fige = false;
+        entrerDans(coupe);
+      },
+      sortir() {
+        if (dehors) return;
+        fige = false;
+        dehors = true;
+        passage = -1;
+        vise = null;
+        lacetUtil = 0;
+        tangageUtil = 0;
+        zoomDehors = 1;
+        if (reduit) {
+          transition = null;
+          portes = 0;
+          coque = 1;
+          sauter = true;
+          appliquerMusee();
+        } else {
+          transition = {
+            sens: 'sortie',
+            debut: performance.now() / 1000,
+            depart: { portes, coque },
+          };
+        }
       },
       zone(haut, bas) {
         zoneHaut = haut;
