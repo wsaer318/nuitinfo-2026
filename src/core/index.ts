@@ -9,6 +9,7 @@ export { SALLES } from './catalogue/salles.ts';
 export { SOUVENIRS } from './catalogue/souvenirs.ts';
 export { NB_POINTS } from './catalogue/traits.ts';
 export { plusMenaces } from './classement.ts';
+export { licenceLibre, problemesImage } from './images.ts';
 export { creerMusee, journalEnMemoire } from './musee.ts';
 export { etatDe, natureDe, partDessinee, situationDe } from './nettete.ts';
 export { deciderRavivage } from './ravivage.ts';

@@ -29,8 +29,9 @@ const musee = creerMusee(journalSurFichier(), { ouvertLe });
 const app = await creerApp(undefined, musee);
 
 if (!apiSeule) {
+  const index = await readFile(`${racineWeb}/index.html`, 'utf8');
   app.use('*', serveStatic({ root: racineWeb }));
-  app.get('*', async (c) => c.html(await readFile(`${racineWeb}/index.html`, 'utf8')));
+  app.get('*', (c) => c.html(index));
 }
 
 serve({ fetch: app.fetch, port }, (info) => {

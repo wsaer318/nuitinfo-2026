@@ -53,7 +53,7 @@
 .bug-enquete__formulaire button {
   cursor: pointer;
   color: var(--nuit);
-  background: var(--accent);
+  background: var(--dore);
   border-color: var(--accent);
   font-weight: 700;
 }

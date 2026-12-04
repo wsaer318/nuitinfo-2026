@@ -106,8 +106,8 @@ son test. L'interface se vérifie dans le navigateur avec `quickstart.md`.
 
 ## Phase 8: User Story 4 - Visite guidée (P4)
 
-- [ ] T040 [US4] Écrire la caméra sur rails avec pause, reprise, suivant, sortie dans `src/web/visite3d/guide.ts`
-- [ ] T041 [US4] Écrire la visite guidée en pages dans `src/web/pages/Guidee.tsx` et sa route
+- [x] T040 [US4] Écrire la caméra sur rails avec pause, reprise, suivant, sortie dans `src/web/visite3d/guide.ts`
+- [x] T041 [US4] Écrire la visite guidée en pages dans `src/web/pages/Guidee.tsx` et sa route
 
 ## Phase 9: User Story 6 - Sortie et livre d'or (P6)
 

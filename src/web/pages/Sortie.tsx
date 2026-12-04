@@ -176,14 +176,19 @@ export function PageSortie() {
       <div
         className="sortie__dessin"
         role="img"
-        aria-label={`Les traits de vos ${compte(retenus.length)}, réunis`}
+        aria-label={
+          retenus.length > 1
+            ? `Les traits de vos ${compte(retenus.length)}, réunis`
+            : 'Le trait du souvenir ravivé'
+        }
       >
         {retenus.map((s) => (
           <Trait key={s.id} souvenir={s} part={1} taille="grand" decoratif />
         ))}
       </div>
 
-      <ul className="sortie__liste">
+      {/* biome-ignore lint/a11y/noRedundantRoles: sans puces, Safari ne l'annonce plus comme une liste. */}
+      <ul className="sortie__liste" role="list">
         {retenus.map((s) => (
           <li key={s.id}>
             <Trait souvenir={s} part={1} taille="petit" decoratif />
