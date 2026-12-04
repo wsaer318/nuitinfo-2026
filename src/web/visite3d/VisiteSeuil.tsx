@@ -82,7 +82,8 @@ let guideGarde: {
 
 /**
  * Entré une fois, on reste dedans : la Scène recréée (autre niveau de rendu) ou revue
- * après une fiche reprend à l'intérieur. « Sortir du musée » remet ce drapeau à faux.
+ * après une fiche reprend à l'intérieur, et l'adresse reprend sa salle. « Sortir du musée »
+ * remet ce drapeau à faux.
  */
 let dejaEntre = false;
 
@@ -138,6 +139,22 @@ function adresse(params: URLSearchParams, cle: 'salle' | 'souvenir', valeur: str
   }
   suite.set(cle, valeur);
   return `/?${suite.toString()}`;
+}
+
+/** Devant le musée : l'adresse ne désigne plus ni salle ni souvenir. */
+function adresseDehors(params: URLSearchParams): string {
+  const suite = new URLSearchParams();
+  for (const garde of ['mesure', 'couper']) {
+    const v = params.get(garde);
+    if (v) suite.set(garde, v);
+  }
+  const texte = suite.toString();
+  return texte ? `/?${texte}` : '/';
+}
+
+/** L'adresse désigne-t-elle l'intérieur du musée ? */
+function designeInterieur(params: URLSearchParams): boolean {
+  return params.has('salle') || params.has('souvenir');
 }
 
 export function VisiteSeuil({
@@ -295,9 +312,8 @@ export function VisiteSeuil({
   // ---------- Dehors ou dedans ----------
 
   // Un lien vers une salle ou un souvenir, ou une visite en cours, mène droit à l'intérieur.
-  const [dedans, setDedans] = useState(
-    () => dejaEntre || params.has('souvenir') || params.has('salle') || guideActif,
-  );
+  const interieur = designeInterieur(params);
+  const [dedans, setDedans] = useState(() => dejaEntre || interieur || guideActif);
   const dedansCourant = useRef(dedans);
   dedansCourant.current = dedans;
   const boutonEntrer = useRef<HTMLButtonElement>(null);
@@ -305,17 +321,36 @@ export function VisiteSeuil({
   /** Où mettre le focus quand le bouton qui l'avait disparaît. */
   const focusApres = useRef<'entrer' | 'sortir' | null>(null);
 
+  /** Dedans, l'adresse désigne la salle : un rechargement ou un lien copié y ramène. */
+  const marquerAdresse = useCallback(
+    (remplacer: boolean) => {
+      const p = paramsCourants.current;
+      if (designeInterieur(p)) return;
+      navigate(adresse(p, 'salle', salleCourante.current), { replace: remplacer });
+    },
+    [navigate],
+  );
+
+  /** Passe dedans côté interface ; `scene` dit s'il faut encore le demander à la Scène. */
+  const devenirDedans = useCallback(
+    (coupe: boolean | null) => {
+      dejaEntre = true;
+      dedansCourant.current = true;
+      setDedans(true);
+      if (coupe !== null) scene.current?.entrer(coupe);
+      annoncer('Vous entrez dans le musée.', true);
+      marquerAdresse(false);
+    },
+    [annoncer, marquerAdresse],
+  );
+
   const entrer = useCallback(
     (coupe: boolean) => {
       if (dedansCourant.current) return;
       onInteraction();
-      dejaEntre = true;
-      dedansCourant.current = true;
-      setDedans(true);
-      scene.current?.entrer(coupe);
-      annoncer('Vous entrez dans le musée.', true);
+      devenirDedans(coupe);
     },
-    [onInteraction, annoncer],
+    [onInteraction, devenirDedans],
   );
   const guideActifCourant = useRef(guideActif);
   guideActifCourant.current = guideActif;
@@ -410,19 +445,43 @@ export function VisiteSeuil({
     entrer(false);
   };
 
-  /** Ressortir devant le musée : la visite et le souvenir ouvert se referment. */
-  const sortir = () => {
+  /**
+   * Ressortir devant le musée : la visite et le souvenir ouvert se referment, et l'adresse
+   * ne désigne plus l'intérieur. `parAdresse` : l'adresse a déjà changé (retour arrière).
+   */
+  const sortirDu = (parAdresse: boolean) => {
     if (!dedansCourant.current) return;
-    if (guideActifCourant.current) quitterGuide();
+    if (guideCourant.current.statut !== 'arretee') quitterGuide();
     setListe(false);
-    if (ouvertCourant.current) fermer();
     dejaEntre = false;
     dedansCourant.current = false;
-    focusApres.current = 'entrer';
     setDedans(false);
+    scene.current?.viser(null);
     scene.current?.sortir();
     annoncer('Vous êtes devant le musée. Le bouton « Entrer » vous ramène à l’intérieur.', true);
+    if (!parAdresse) navigate(adresseDehors(paramsCourants.current));
   };
+  const sortir = () => {
+    onInteraction();
+    focusApres.current = 'entrer';
+    sortirDu(false);
+  };
+
+  // L'adresse commande l'entrée : un lien, un rechargement ou le retour arrière vers une
+  // salle font entrer, même dans la salle déjà affichée ; revenir à l'adresse nue fait sortir.
+  const suivreAdresse = useRef<(dedansVoulu: boolean, avant: boolean) => void>(() => {});
+  suivreAdresse.current = (dedansVoulu, avant) => {
+    if (dedansVoulu) entrer(true);
+    else if (avant) sortirDu(true);
+    // Entré avant cette adresse (une fiche, puis l'accueil) : l'adresse reprend la salle.
+    else if (dedansCourant.current) marquerAdresse(true);
+  };
+  const interieurAvant = useRef(interieur);
+  useEffect(() => {
+    const avant = interieurAvant.current;
+    interieurAvant.current = interieur;
+    suivreAdresse.current(interieur, avant);
+  }, [interieur]);
 
   // Le bouton qui avait le focus disparaît : le focus passe à son pendant.
   useEffect(() => {
@@ -430,8 +489,13 @@ export function VisiteSeuil({
     // « Sortir » n'existe que dedans, « Entrer » que dehors.
     if (!voulu || dedans !== (voulu === 'sortir')) return;
     focusApres.current = null;
-    const bouton = voulu === 'entrer' ? boutonEntrer.current : boutonSortir.current;
-    requestAnimationFrame(() => bouton?.focus({ preventScroll: true }));
+    requestAnimationFrame(() => {
+      // La Scène encore en chargement n'a pas de « Sortir » : le rail garde le focus.
+      const bouton =
+        (voulu === 'entrer' ? boutonEntrer.current : boutonSortir.current) ??
+        rail.current?.querySelector('button');
+      bouton?.focus({ preventScroll: true });
+    });
   }, [dedans]);
 
   const etapeGuide = ETAPES[guide.rang];
@@ -506,11 +570,9 @@ export function VisiteSeuil({
       if (liste) setListe(false);
       else if (ouvertCourant.current) fermer();
     },
+    // La Scène est entrée d'elle-même (s'approcher, voyager dans le temps).
     porte: (estDedans) => {
-      dejaEntre = estDedans;
-      dedansCourant.current = estDedans;
-      setDedans(estDedans);
-      if (estDedans) annoncer('Vous entrez dans le musée.', true);
+      if (estDedans && !dedansCourant.current) devenirDedans(null);
     },
     poseInterrompue: () =>
       annoncer(
@@ -1024,6 +1086,17 @@ export function VisiteSeuil({
                   <span aria-hidden="true">×</span>{' '}
                   {guide.statut === 'finie' ? 'Fermer' : 'Quitter'}
                 </button>
+                {/* Sortir reste là pendant la visite : il l'arrête et ramène devant le musée. */}
+                {dedans && (
+                  <button
+                    ref={boutonSortir}
+                    type="button"
+                    className="rail__bouton"
+                    onClick={sortir}
+                  >
+                    <span aria-hidden="true">↩</span> Sortir du musée
+                  </button>
+                )}
               </div>
             </>
           )}

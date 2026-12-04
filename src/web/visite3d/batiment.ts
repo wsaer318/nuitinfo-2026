@@ -84,26 +84,42 @@ export interface EtatPorte {
   fini: boolean;
 }
 
-/** Où en est l'entrée, `age` secondes après le bouton « Entrer ». */
-export function entree(age: number): EtatPorte {
+/** Ce que voit le visiteur au moment où une entrée ou une sortie commence. */
+export type DepartPorte = Pick<EtatPorte, 'portes' | 'coque'>;
+
+/** Dehors, portes closes : le départ d'une entrée ordinaire. */
+export const FERME: DepartPorte = { portes: 0, coque: 1 };
+/** Dedans, bâtiment effacé : le départ d'une sortie ordinaire. */
+export const OUVERT: DepartPorte = { portes: 1, coque: 0 };
+
+function mi(a: number, b: number, v: number): number {
+  return a + (b - a) * v;
+}
+
+/**
+ * Où en est l'entrée, `age` secondes après le bouton « Entrer ». Une sortie interrompue
+ * laisse les portes et les vitres à mi-course : l'entrée repart de là, sans saut.
+ */
+export function entree(age: number, depart: DepartPorte = FERME): EtatPorte {
+  const ouverture = adoucir(borne((age - ENTREE.attente) / ENTREE.ouverture));
+  const effacement = adoucir(
+    borne((age - ENTREE.effacementDebut) / (ENTREE.effacementFin - ENTREE.effacementDebut)),
+  );
   return {
-    portes: adoucir(borne((age - ENTREE.attente) / ENTREE.ouverture)),
-    coque:
-      1 -
-      adoucir(
-        borne((age - ENTREE.effacementDebut) / (ENTREE.effacementFin - ENTREE.effacementDebut)),
-      ),
+    portes: mi(depart.portes, 1, ouverture),
+    coque: depart.coque * (1 - effacement),
     fini: age >= ENTREE.effacementFin,
   };
 }
 
-/** Où en est la sortie, `age` secondes après le bouton « Sortir ». */
-export function sortie(age: number): EtatPorte {
+/** Où en est la sortie, `age` secondes après le bouton « Sortir » ; elle aussi repart de l'état courant. */
+export function sortie(age: number, depart: DepartPorte = OUVERT): EtatPorte {
+  const fermeture = adoucir(
+    borne((age - SORTIE.fermetureDebut) / (SORTIE.fermetureFin - SORTIE.fermetureDebut)),
+  );
   return {
-    portes:
-      1 -
-      adoucir(borne((age - SORTIE.fermetureDebut) / (SORTIE.fermetureFin - SORTIE.fermetureDebut))),
-    coque: adoucir(borne(age / SORTIE.apparition)),
+    portes: depart.portes * (1 - fermeture),
+    coque: mi(depart.coque, 1, adoucir(borne(age / SORTIE.apparition))),
     fini: age >= SORTIE.fermetureFin,
   };
 }

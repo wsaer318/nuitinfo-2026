@@ -9,6 +9,7 @@ import {
   HAUTEUR_PORTE,
   LARGEUR_PORTE,
   LONGUEUR_FACE,
+  SORTIE,
   sortie,
 } from './batiment.ts';
 import { angleGalerie, DEMI_CHEMIN, FIN_GALERIE } from './disposition.ts';
@@ -61,5 +62,21 @@ describe("l'entrée et la sortie", () => {
     expect(sortie(1).coque).toBe(1);
     expect(sortie(1).portes).toBe(1);
     expect(sortie(2)).toEqual({ portes: 0, coque: 1, fini: true });
+  });
+
+  it('repart de l’état courant quand on change d’avis en chemin', () => {
+    // Sortie interrompue : vitres à moitié revenues, portes encore ouvertes.
+    const miSortie = sortie(SORTIE.apparition / 2);
+    const retour = entree(0, miSortie);
+    expect(retour.portes).toBeCloseTo(miSortie.portes);
+    expect(retour.coque).toBeCloseTo(miSortie.coque);
+    expect(entree(ENTREE.effacementFin, miSortie)).toEqual({ portes: 1, coque: 0, fini: true });
+
+    // Entrée interrompue : portes entrouvertes, bâtiment encore là.
+    const miEntree = entree(ENTREE.attente + ENTREE.ouverture / 2);
+    const demiTour = sortie(0, miEntree);
+    expect(demiTour.portes).toBeCloseTo(miEntree.portes);
+    expect(demiTour.coque).toBeCloseTo(miEntree.coque);
+    expect(sortie(SORTIE.fermetureFin, miEntree)).toEqual({ portes: 0, coque: 1, fini: true });
   });
 });
