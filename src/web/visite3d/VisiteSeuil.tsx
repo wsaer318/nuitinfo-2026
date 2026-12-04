@@ -195,6 +195,8 @@ export function VisiteSeuil({
   const [eclat, setEclat] = useState(0);
   // Le rappel des commandes de marche reste jusqu'au premier pas du visiteur.
   const [aMarche, setAMarche] = useState(false);
+  // Dehors, au premier pas, le cartouche d'accueil se replie en un bouton au bas de l'écran.
+  const [enPromenade, setEnPromenade] = useState(false);
   const [tactile] = useState(
     () => typeof window !== 'undefined' && window.matchMedia?.('(pointer: coarse)').matches,
   );
@@ -502,6 +504,7 @@ export function VisiteSeuil({
     dejaEntre = false;
     dedansCourant.current = false;
     setDedans(false);
+    setEnPromenade(false);
     scene.current?.viser(null);
     scene.current?.sortir();
     annoncer('Vous êtes devant le musée. Le bouton « Entrer » vous ramène à l’intérieur.', true);
@@ -629,6 +632,7 @@ export function VisiteSeuil({
     },
     deplacement: () => {
       setAMarche(true);
+      if (!dedansCourant.current) setEnPromenade(true);
       onInteraction();
       if (guideCourant.current.statut === 'en_cours') interrompre();
     },
@@ -737,6 +741,9 @@ export function VisiteSeuil({
     const observateur =
       typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(() => mesurer());
     if (observateur && rail.current) observateur.observe(rail.current);
+    // Le cartouche « Entrer » se replie au premier pas dehors : le musée reprend la place.
+    const cartouche = document.querySelector('.seuil-entree');
+    if (observateur && cartouche) observateur.observe(cartouche);
     window.addEventListener('resize', mesurer);
     return () => {
       observateur?.disconnect();
@@ -910,7 +917,10 @@ export function VisiteSeuil({
 
       {/* Dehors : le musée, ses baies et ses portes ; un bouton pour entrer. */}
       {!dedans && (
-        <section className="seuil-entree cadre" aria-labelledby="seuil-entree-titre">
+        <section
+          className={`seuil-entree cadre${enPromenade ? ' seuil-entree--replie' : ''}`}
+          aria-labelledby="seuil-entree-titre"
+        >
           <h2 id="seuil-entree-titre" className="seuil-entree__titre">
             Le musée Rémanence
           </h2>
@@ -923,7 +933,7 @@ export function VisiteSeuil({
             className="seuil-entree__bouton"
             onClick={entrerParLaPorte}
           >
-            Entrer
+            {enPromenade ? 'Entrer dans le musée' : 'Entrer'}
           </button>
         </section>
       )}
@@ -931,7 +941,9 @@ export function VisiteSeuil({
       {/* Le rail : salle, puis temps, puis souvenir. */}
       <nav
         ref={rail}
-        className={`rail cadre${ouvert ? ' rail--discret' : ''}`}
+        // Dehors, et pendant l'arrivée de la visite guidée, les salles et le temps n'ont pas
+        // encore de sens : le rail s'efface et laisse voir le parvis et la façade.
+        className={`rail cadre${ouvert || !dedans || devantLeMusee ? ' rail--discret' : ''}`}
         aria-label="Salles et temps de la scène"
         onPointerDownCapture={interrompre}
         onClickCapture={interrompre}

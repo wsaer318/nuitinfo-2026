@@ -41,6 +41,16 @@ export const Y_PARVIS = -4;
 export const Z_MARCHES = 8;
 export const Z_PARVIS = 20;
 export const Z_FIN_PARVIS = 70;
+/**
+ * L'allée dallée qui fait le tour de l'édifice, au niveau du parvis : le long de chaque
+ * aile (x0 < |x| < x1), puis derrière le fond (z < zMur), jusqu'à zFin.
+ */
+export const ALLEE = {
+  x0: DEMI_LARGEUR + 1.9,
+  x1: DEMI_LARGEUR + 7.6,
+  zMur: Z_FOND - 2.3,
+  zFin: Z_FOND - 11.2,
+} as const;
 /** L'escalier d'honneur : la volée centrale monte vers le fond jusqu'au palier. */
 export const ESCALIER_BAS = { x0: -3.5, x1: 3.5, zBas: -48, zHaut: -61 } as const;
 /** Le palier, au haut de la volée centrale, d'un bord à l'autre de l'atrium (|x| < RETOURS.x1). */
@@ -107,7 +117,11 @@ export function surfaces(): Surface[] {
   const s: Surface[] = [];
   const L = DEMI_LARGEUR - 1;
   // Dehors : le parvis, l'escalier monumental (une rampe pour les pas), le portique.
-  s.push(rect(-L, L, Z_FIN_PARVIS, Z_PARVIS, Y_PARVIS));
+  const a = ALLEE;
+  s.push(rect(-a.x1, a.x1, Z_FIN_PARVIS, Z_PARVIS, Y_PARVIS));
+  // L'allée qui fait le tour : le long des ailes, puis derrière le fond.
+  for (const signe of [-1, 1]) s.push(rect(signe * a.x0, signe * a.x1, Z_PARVIS, a.zFin, Y_PARVIS));
+  s.push(rect(-a.x1, a.x1, a.zMur, a.zFin, Y_PARVIS));
   s.push({ x0: -14, x1: 14, z0: Z_PARVIS, z1: Z_MARCHES, y0: Y_PARVIS, y1: 0 });
   s.push(rect(-24, 24, Z_MARCHES, 0.6, 0));
   // Le seuil : on ne passe que portes ouvertes.
@@ -206,6 +220,30 @@ export function colonnes(): { x: number; z: number }[] {
 }
 const COLONNES = colonnes();
 
+/**
+ * Les cyprès des angles du parvis : sur la pelouse, au-delà de la haie, dans la file qui
+ * borde le jardin. Ils ne barrent pas l'entrée des allées.
+ */
+export const X_CYPRES_PARVIS = DEMI_LARGEUR + 13;
+export const CYPRES_PARVIS = [Z_PARVIS + 2, Z_PARVIS + 9] as const;
+/** Les bancs, le long des ailes. */
+export const X_BANCS_ALLEE = DEMI_LARGEUR + 8;
+export const BANCS_ALLEE = [-24, -48, -72] as const;
+
+/** Dehors, ce qu'on contourne : les bancs des allées. */
+export function obstaclesDehors(): { x: number; z: number; r: number }[] {
+  const o: { x: number; z: number; r: number }[] = [];
+  for (const signe of [-1, 1]) {
+    for (const z of BANCS_ALLEE) o.push({ x: signe * X_BANCS_ALLEE, z, r: 1.3 });
+  }
+  return o;
+}
+/** Tout ce qu'un pas contourne, dedans et dehors, avec son rayon. */
+const CONTOURNES = [
+  ...COLONNES.map((c) => ({ ...c, r: RAYON_COLONNE + 0.35 })),
+  ...obstaclesDehors(),
+];
+
 export interface Position {
   x: number;
   y: number;
@@ -214,7 +252,7 @@ export interface Position {
 
 /**
  * Un pas de `depuis` vers (x, z). Les pieds suivent le sol ; contre un mur, on glisse
- * le long ; contre une colonne, on la contourne.
+ * le long ; contre une colonne, un cyprès ou un banc, on le contourne.
  */
 export function marcher(depuis: Position, x: number, z: number, portesOuvertes: boolean): Position {
   // Un pas, pas un saut : au-delà d'un mètre, on se rapproche seulement.
@@ -222,11 +260,11 @@ export function marcher(depuis: Position, x: number, z: number, portesOuvertes: 
   const k = d > 1 ? 1 / d : 1;
   let cx = depuis.x + (x - depuis.x) * k;
   let cz = depuis.z + (z - depuis.z) * k;
-  for (const c of COLONNES) {
+  for (const c of CONTOURNES) {
     const dx = cx - c.x;
     const dz = cz - c.z;
     const d = Math.hypot(dx, dz);
-    const r = RAYON_COLONNE + 0.35;
+    const r = c.r;
     if (d < r && d > 1e-6) {
       cx = c.x + (dx / d) * r;
       cz = c.z + (dz / d) * r;

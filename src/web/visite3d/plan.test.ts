@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { SALLES, SOUVENIRS } from '../../core/index.ts';
 import {
+  ALLEE,
+  BANCS_ALLEE,
+  CYPRES_PARVIS,
   DEMI_LARGEUR,
   DEPART_DEDANS,
   DEPART_DEHORS,
@@ -9,6 +12,7 @@ import {
   ETAGE,
   MUR_VESTIBULE,
   marcher,
+  obstaclesDehors,
   PALIER,
   PASSERELLES,
   type Position,
@@ -17,6 +21,7 @@ import {
   sol,
   X_ATRIUM,
   X_BALCON,
+  X_CYPRES_PARVIS,
   Y_PARVIS,
   Z_FOND,
   Z_VESTIBULE,
@@ -113,6 +118,49 @@ describe("le plan de l'édifice", () => {
     for (const etage of [1, 2]) {
       const mur = trajet({ x: 15, y: etage * ETAGE, z: -30 }, 15, 5);
       expect(mur.z).toBeLessThan(Z_VESTIBULE - MUR_VESTIBULE);
+    }
+  });
+
+  it("fait le tour du musée par l'allée, sans entrer par les murs", () => {
+    const x = (ALLEE.x0 + ALLEE.x1) / 2;
+    const z = (ALLEE.zMur + ALLEE.zFin) / 2;
+    // Du parvis, le long de l'aile droite, derrière le fond, le long de l'aile gauche, et retour.
+    let p: Position = DEPART_DEHORS;
+    for (const [vx, vz] of [
+      [x, DEPART_DEHORS.z],
+      [x, z],
+      [-x, z],
+      [-x, DEPART_DEHORS.z],
+      [0, DEPART_DEHORS.z],
+    ] as const) {
+      p = trajet(p, vx, vz, false);
+      expect(Math.hypot(p.x - vx, p.z - vz)).toBeLessThan(1.5);
+      expect(p.y).toBe(Y_PARVIS);
+    }
+    // Depuis l'allée, ni l'aile ni le fond ne s'ouvrent.
+    expect(trajet({ x, y: Y_PARVIS, z: -30 }, 0, -30).x).toBeGreaterThan(DEMI_LARGEUR);
+    expect(trajet({ x: 0, y: Y_PARVIS, z }, 0, -30).z).toBeLessThan(Z_FOND);
+  });
+
+  it("laisse les cyprès des angles hors du chemin, et contourne les bancs de l'allée", () => {
+    // Les cyprès des angles du parvis, sur la pelouse : aucun pied de chemin sous eux.
+    expect(X_CYPRES_PARVIS - 1.2).toBeGreaterThan(ALLEE.x1);
+    for (const signe of [-1, 1]) {
+      for (const z of CYPRES_PARVIS) {
+        expect(sol(signe * X_CYPRES_PARVIS, z, Y_PARVIS, false)).toBeNull();
+      }
+    }
+    const banc = obstaclesDehors().find((o) => o.z === BANCS_ALLEE[0]);
+    if (!banc) throw new Error('pas de banc');
+    // Le long de l'allée, droit sur le banc : on le contourne et l'on passe.
+    const x = banc.x - Math.sign(banc.x);
+    const arrivee = trajet({ x, y: Y_PARVIS, z: banc.z + 6 }, x, banc.z - 6, false);
+    expect(arrivee.z).toBeCloseTo(banc.z - 6);
+    // Sur le chemin, jamais dans le banc.
+    let p: Position = { x, y: Y_PARVIS, z: banc.z + 6 };
+    for (let i = 0; i < 60; i++) {
+      p = marcher(p, x, p.z - 0.2, false);
+      expect(Math.hypot(p.x - banc.x, p.z - banc.z)).toBeGreaterThanOrEqual(banc.r - 1e-9);
     }
   });
 

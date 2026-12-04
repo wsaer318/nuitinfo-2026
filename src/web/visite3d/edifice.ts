@@ -66,7 +66,9 @@ import { natureDe } from '../../core/index.ts';
 import { hacher } from './disposition.ts';
 import { APPUI_INTERROMPU, type NiveauScene } from './niveau.ts';
 import {
+  BANCS_ALLEE,
   COLONNADE,
+  CYPRES_PARVIS,
   DEMI_LARGEUR,
   DEMI_PORTE,
   DEPART_DEDANS,
@@ -88,6 +90,8 @@ import {
   TREMIE_RETOUR,
   X_ATRIUM,
   X_BALCON,
+  X_BANCS_ALLEE,
+  X_CYPRES_PARVIS,
   X_VITRINES,
   Y_PARVIS,
   YEUX,
@@ -2372,8 +2376,8 @@ export function creerScene(o: OptionsScene): Scene {
     };
     for (const s of [-1, 1]) {
       vasque(s * 20, 1, (Z_MARCHES + Z_PARVIS) / 2);
-      for (const z of [Z_PARVIS + 2, Z_PARVIS + 9]) {
-        const x = s * (L + 3.5);
+      for (const z of CYPRES_PARVIS) {
+        const x = s * X_CYPRES_PARVIS;
         ajouter(cypres, new CylinderGeometry(0.05, 1.15, 8.5, 10).translate(x, Y_PARVIS + 5.25, z));
         ajouter(cypres, new CylinderGeometry(1.15, 0.9, 1.2, 10).translate(x, Y_PARVIS + 0.6, z));
       }
@@ -2407,12 +2411,37 @@ export function creerScene(o: OptionsScene): Scene {
         Z_FOND - 12,
         Z_PARVIS - 2,
       );
-      if (r.decor) for (const z of [-24, -48, -72]) banc(s * (L + E + 7), Y_PARVIS, z);
+      if (r.decor) for (const z of BANCS_ALLEE) banc(s * X_BANCS_ALLEE, Y_PARVIS, z);
       for (let z = Z_PARVIS - 8; z > Z_FOND - 10; z -= 12) {
         const x = s * (L + E + 12);
         ajouter(cypres, new CylinderGeometry(0.05, 1.15, 8.5, 10).translate(x, Y_PARVIS + 5.25, z));
         ajouter(cypres, new CylinderGeometry(1.15, 0.9, 1.2, 10).translate(x, Y_PARVIS + 0.6, z));
       }
+    }
+    // Derrière le fond, l'allée fait le tour : son dallage, une haie qui ferme le jardin,
+    // et une file de cyprès au-delà.
+    panneau(
+      dallage,
+      'y+',
+      -L - E - 8.5,
+      L + E + 8.5,
+      Z_FOND - 12,
+      Z_FOND - E - 0.45,
+      Y_PARVIS - 0.02,
+    );
+    boite(
+      feuillage,
+      -L - E - 10.1,
+      L + E + 10.1,
+      Y_PARVIS - 0.1,
+      Y_PARVIS + 1.1,
+      Z_FOND - 13.2,
+      Z_FOND - 12,
+    );
+    for (let x = -36; x <= 36; x += 12) {
+      const z = Z_FOND - 16;
+      ajouter(cypres, new CylinderGeometry(0.05, 1.15, 8.5, 10).translate(x, Y_PARVIS + 5.25, z));
+      ajouter(cypres, new CylinderGeometry(1.15, 0.9, 1.2, 10).translate(x, Y_PARVIS + 0.6, z));
     }
     // Le fond de l'atrium : une statue face à l'entrée.
     statue(0, 0, Z_FOND + 6);
@@ -2958,6 +2987,18 @@ export function creerScene(o: OptionsScene): Scene {
         portes = 1;
         voler(DEPART_DEDANS, 0, 0, 0);
       } else {
+        // Le vol va droit au vestibule. Le long d'une aile ou derrière le fond, il
+        // traverserait la façade : on reparaît d'abord en haut des marches, face aux portes.
+        const t = pos.z > 0.6 ? pos.z / (pos.z - DEPART_DEDANS.z) : 1;
+        const xPorte = pos.x + (DEPART_DEDANS.x - pos.x) * t;
+        if (pos.z <= 0.6 || Math.abs(xPorte) > DEMI_PORTE - 1) {
+          vol = null;
+          Object.assign(pos, { x: 0, y: 0, z: Z_MARCHES - 2 });
+          yYeux = pos.y + YEUX;
+          lacet = 0;
+          tangage = 0;
+          caler();
+        }
         // Les portes s'ouvrent d'abord ; on s'avance quand elles sont à demi ouvertes.
         entreeA = performance.now() / 1000 + 0.9;
       }
@@ -3553,12 +3594,12 @@ export function creerScene(o: OptionsScene): Scene {
       if (interrompre) interrompreVol();
       const d = Math.hypot(dx, dz);
       const n = Math.max(1, Math.ceil(d / 0.3));
-      const etaitDehors = pos.z > 0.6;
       for (let i = 0; i < n; i++) {
         const p = marcher(pos, pos.x + dx / n, pos.z + dz / n, portes > 0.6);
         Object.assign(pos, p);
       }
-      if (etaitDehors && pos.z < -1 && dehors) {
+      // Dedans, c'est sous le toit : le long des ailes ou derrière le fond, on reste dehors.
+      if (dehors && pos.z < -1 && Math.abs(pos.x) < DEMI_LARGEUR && pos.z > Z_FOND) {
         dehors = false;
         rappels.porte(true);
       }
@@ -3667,7 +3708,8 @@ export function creerScene(o: OptionsScene): Scene {
       zoomer(pas) {
         fige = false;
         interrompreVol();
-        if (dehors && pas < 0 && pos.z < 16) {
+        // Devant les portes, s'approcher fait entrer ; ailleurs autour du musée, on avance.
+        if (dehors && pas < 0 && pos.z < 16 && pos.z > 0 && Math.abs(pos.x) < 24) {
           entrerDans(false);
           rappels.porte(true);
           return;
