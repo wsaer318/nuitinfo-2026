@@ -80,6 +80,12 @@ let guideGarde: {
   quittee: number | null;
 } | null = null;
 
+/**
+ * Entré une fois, on reste dedans : la Scène recréée (autre niveau de rendu) ou revue
+ * après une fiche reprend à l'intérieur. « Sortir du musée » remet ce drapeau à faux.
+ */
+let dejaEntre = false;
+
 /** Les commandes de la visite guidée : en haut à gauche, sous la barre ou la phrase d'accueil. */
 const STYLE_GUIDE = {
   position: 'absolute',
@@ -285,6 +291,32 @@ export function VisiteSeuil({
     };
   }, [guide, niveau, mouvementReduit]);
   const guideActif = guide.statut === 'en_cours' || guide.statut === 'en_pause';
+
+  // ---------- Dehors ou dedans ----------
+
+  // Un lien vers une salle ou un souvenir, ou une visite en cours, mène droit à l'intérieur.
+  const [dedans, setDedans] = useState(
+    () => dejaEntre || params.has('souvenir') || params.has('salle') || guideActif,
+  );
+  const dedansCourant = useRef(dedans);
+  dedansCourant.current = dedans;
+  const boutonEntrer = useRef<HTMLButtonElement>(null);
+  const boutonSortir = useRef<HTMLButtonElement>(null);
+  /** Où mettre le focus quand le bouton qui l'avait disparaît. */
+  const focusApres = useRef<'entrer' | 'sortir' | null>(null);
+
+  const entrer = useCallback(
+    (coupe: boolean) => {
+      if (dedansCourant.current) return;
+      onInteraction();
+      dejaEntre = true;
+      dedansCourant.current = true;
+      setDedans(true);
+      scene.current?.entrer(coupe);
+      annoncer('Vous entrez dans le musée.', true);
+    },
+    [onInteraction, annoncer],
+  );
   const guideActifCourant = useRef(guideActif);
   guideActifCourant.current = guideActif;
   /** Quand la phase courante a commencé à courir : la pause garde le temps déjà passé. */
@@ -344,6 +376,7 @@ export function VisiteSeuil({
   }, [pauser]);
   const lancerGuide = () => {
     onInteraction();
+    entrer(true);
     setListe(false);
     scene.current?.figer(false);
     scene.current?.recadrer();
@@ -370,6 +403,36 @@ export function VisiteSeuil({
     scene.current?.figer(false);
     setGuide(quitter());
   };
+
+  /** Le bouton « Entrer » : les portes s'ouvrent, ou coupe directe en mouvement réduit. */
+  const entrerParLaPorte = () => {
+    focusApres.current = 'sortir';
+    entrer(false);
+  };
+
+  /** Ressortir devant le musée : la visite et le souvenir ouvert se referment. */
+  const sortir = () => {
+    if (!dedansCourant.current) return;
+    if (guideActifCourant.current) quitterGuide();
+    setListe(false);
+    if (ouvertCourant.current) fermer();
+    dejaEntre = false;
+    dedansCourant.current = false;
+    focusApres.current = 'entrer';
+    setDedans(false);
+    scene.current?.sortir();
+    annoncer('Vous êtes devant le musée. Le bouton « Entrer » vous ramène à l’intérieur.', true);
+  };
+
+  // Le bouton qui avait le focus disparaît : le focus passe à son pendant.
+  useEffect(() => {
+    const voulu = focusApres.current;
+    // « Sortir » n'existe que dedans, « Entrer » que dehors.
+    if (!voulu || dedans !== (voulu === 'sortir')) return;
+    focusApres.current = null;
+    const bouton = voulu === 'entrer' ? boutonEntrer.current : boutonSortir.current;
+    requestAnimationFrame(() => bouton?.focus({ preventScroll: true }));
+  }, [dedans]);
 
   const etapeGuide = ETAPES[guide.rang];
   let annonceGuide = '';
@@ -443,6 +506,12 @@ export function VisiteSeuil({
       if (liste) setListe(false);
       else if (ouvertCourant.current) fermer();
     },
+    porte: (estDedans) => {
+      dejaEntre = estDedans;
+      dedansCourant.current = estDedans;
+      setDedans(estDedans);
+      if (estDedans) annoncer('Vous entrez dans le musée.', true);
+    },
     poseInterrompue: () =>
       annoncer(
         "Lâché trop tôt. Gardez l'appui jusqu'au bout du trait, ou faites un simple clic sur « Maintenir pour raviver ».",
@@ -478,7 +547,9 @@ export function VisiteSeuil({
             perte: () => r().perte(),
             fond: () => r().fond(),
             poseInterrompue: () => r().poseInterrompue(),
+            porte: (estDedans) => r().porte(estDedans),
           },
+          dehors: !dedansCourant.current,
         });
         scene.current = instance;
         // Les shaders se compilent avant que la scène ne se montre : pas de saccade à l'arrivée.
@@ -528,7 +599,11 @@ export function VisiteSeuil({
         document.querySelector('.barre')?.getBoundingClientRect().bottom ??
         0;
       const cadreRail = rail.current?.getBoundingClientRect();
-      const dessous = cadreRail?.top ?? window.innerHeight;
+      // Dehors, le musée se pose au-dessus du cartouche « Entrer » : la porte reste visible.
+      const cartouche = dedans
+        ? undefined
+        : document.querySelector('.seuil-entree')?.getBoundingClientRect();
+      const dessous = cartouche?.top ?? cadreRail?.top ?? window.innerHeight;
       // La pastille et le tiroir se posent juste au-dessus du rail, quelle que soit sa hauteur.
       if (cadreRail) {
         document.documentElement.style.setProperty('--rail-h', `${Math.round(cadreRail.height)}px`);
@@ -546,7 +621,7 @@ export function VisiteSeuil({
       observateur?.disconnect();
       window.removeEventListener('resize', mesurer);
     };
-  }, [prete, haut]);
+  }, [prete, haut, dedans]);
 
   // Le tiroir : le focus y entre à l'ouverture et revient au bouton à la fermeture.
   const tiroirOuvert = useRef(false);
@@ -704,6 +779,26 @@ export function VisiteSeuil({
         <div ref={anneau} className="anneau" />
       </div>
 
+      {/* Dehors : le musée, ses baies et ses portes ; un bouton pour entrer. */}
+      {!dedans && (
+        <section className="seuil-entree cadre" aria-labelledby="seuil-entree-titre">
+          <h2 id="seuil-entree-titre" className="seuil-entree__titre">
+            Le musée Rémanence
+          </h2>
+          <p className="seuil-entree__texte">
+            {SOUVENIRS.length} souvenirs vous attendent derrière les vitres.
+          </p>
+          <button
+            ref={boutonEntrer}
+            type="button"
+            className="seuil-entree__bouton"
+            onClick={entrerParLaPorte}
+          >
+            Entrer
+          </button>
+        </section>
+      )}
+
       {/* Le rail : salle, puis temps, puis souvenir. */}
       <nav
         ref={rail}
@@ -848,7 +943,7 @@ export function VisiteSeuil({
         </div>
       </nav>
 
-      {fragile && !ouvert && !liste && !guideActif && (
+      {fragile && dedans && !ouvert && !liste && !guideActif && (
         <button type="button" className="pastille cadre" onClick={() => ouvrir(fragile.id)}>
           <span className="pastille__lueur" aria-hidden="true" />
           <span>
@@ -878,9 +973,16 @@ export function VisiteSeuil({
             {annonceGuide}
           </p>
           {guide.statut === 'arretee' ? (
-            <button type="button" className="rail__bouton" onClick={lancerGuide}>
-              <span aria-hidden="true">▶</span> Visite guidée
-            </button>
+            <div style={STYLE_GUIDE_BOUTONS}>
+              <button type="button" className="rail__bouton" onClick={lancerGuide}>
+                <span aria-hidden="true">▶</span> Visite guidée
+              </button>
+              {dedans && (
+                <button ref={boutonSortir} type="button" className="rail__bouton" onClick={sortir}>
+                  <span aria-hidden="true">↩</span> Sortir du musée
+                </button>
+              )}
+            </div>
           ) : (
             <>
               <p style={STYLE_GUIDE_TEXTE}>

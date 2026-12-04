@@ -1226,6 +1226,61 @@ html.mode-scene main {
     transform 0.35s;
 }
 
+/* Dehors : le cartouche d'entrée, posé au-dessus du rail, devant les portes. */
+.seuil-entree {
+  position: absolute;
+  left: 50%;
+  bottom: calc(var(--rail-h, 6rem) + max(0.75rem, env(safe-area-inset-bottom)) + 1rem);
+  z-index: 4;
+  display: grid;
+  justify-items: center;
+  gap: 0.35rem;
+  width: min(22rem, calc(100% - 1.5rem));
+  padding: 0.9rem 1.25rem 1rem;
+  border-radius: 1.1rem;
+  text-align: center;
+  transform: translateX(-50%);
+}
+
+.seuil-entree__titre {
+  margin: 0;
+  font-family: var(--serif);
+  font-size: 1.35rem;
+  font-weight: 500;
+  color: var(--texte);
+}
+
+.seuil-entree__texte {
+  margin: 0;
+  font-size: 0.9375rem;
+  color: var(--texte-2);
+}
+
+.seuil-entree__bouton {
+  margin-top: 0.4rem;
+  min-width: 9rem;
+  min-height: 2.9rem;
+  padding: 0.55rem 1.6rem;
+  border: 0;
+  border-radius: 999px;
+  background: var(--accent);
+  color: var(--nuit);
+  font: inherit;
+  font-size: 1.1rem;
+  font-weight: 600;
+  cursor: pointer;
+  box-shadow: 0 0 1.2rem color-mix(in srgb, var(--accent) 45%, transparent);
+}
+
+.seuil-entree__bouton:hover {
+  box-shadow: 0 0 1.8rem color-mix(in srgb, var(--accent) 70%, transparent);
+}
+
+.seuil-entree__bouton:focus-visible {
+  outline: 3px solid var(--texte);
+  outline-offset: 3px;
+}
+
 .rail__haut {
   display: grid;
   grid-template-columns: 1fr auto 1fr;
