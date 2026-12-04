@@ -4,7 +4,7 @@ import { estTerminal } from './client.ts';
 import { accueil, ephemere, ravivage, salle, salles, souvenir } from './ecrans.ts';
 
 /** Répond en texte brut, jamais en HTML. */
-export function texte(c: Context, corps: string, statut: 200 | 404 | 429 = 200): Response {
+export function texte(c: Context, corps: string, statut: 200 | 404 | 405 | 429 = 200): Response {
   c.header('Vary', 'User-Agent, Accept');
   return c.text(corps, statut, { 'Content-Type': 'text/plain; charset=utf-8' });
 }
@@ -75,6 +75,35 @@ const brancher: DefiServeur = (app, _nom, musee) => {
       return;
     }
     return texte(c, ephemere(musee, adresse(c)));
+  });
+
+  // Un `GET` sur l'adresse de ravivage : le visiteur a oublié `-X POST`. On le lui dit en texte.
+  app.get('/souvenirs/:id/raviver', async (c, next) => {
+    if (!terminal(c)) {
+      await next();
+      c.res.headers.append('Vary', 'User-Agent, Accept');
+      return;
+    }
+    const base = adresse(c);
+    const id = c.req.param('id');
+    // On ne recopie jamais un identifiant inconnu dans une commande.
+    if (!musee.souvenirs.some((s) => s.id === id)) {
+      return texte(
+        c,
+        `Souvenir inconnu.
+Les salles : curl -sL ${base}/salles
+`,
+        404,
+      );
+    }
+    c.header('Allow', 'POST');
+    return texte(
+      c,
+      `Pour raviver ce souvenir, envoyez une requête POST :
+  curl -sL -X POST ${base}/souvenirs/${id}/raviver
+`,
+      405,
+    );
   });
 
   app.post('/souvenirs/:id/raviver', async (c, next) => {
