@@ -9,7 +9,7 @@ comme une visite, visible par tous sur le site.
 
 | Où | Adresse du serveur MCP |
 |---|---|
-| Site en ligne | À compléter au déploiement (ticket #15) : l'adresse publique du site, suivie de `/mcp` |
+| Site en ligne | `https://remanence.51.178.84.135.nip.io/mcp` |
 | Sur ton poste | `http://localhost:3000/mcp`, après `npm install` puis `npm run prod` |
 
 - Transport : **HTTP** (« Streamable HTTP »), sans état. Aucune authentification.
@@ -25,8 +25,12 @@ comme une visite, visible par tous sur le site.
 
 ## Brancher un client
 
-Les exemples utilisent l'adresse locale ; pour le site en ligne, remplace-la par l'adresse
-publique suivie de `/mcp`.
+Les exemples utilisent l'adresse locale ; pour le site en ligne, remplace-la par
+`https://remanence.51.178.84.135.nip.io/mcp`. Par exemple, avec Claude Code :
+
+```sh
+claude mcp add --transport http remanence https://remanence.51.178.84.135.nip.io/mcp
+```
 
 ### Claude Code
 
