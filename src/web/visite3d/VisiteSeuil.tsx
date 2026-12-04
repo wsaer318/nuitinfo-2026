@@ -574,6 +574,10 @@ export function VisiteSeuil({
     porte: (estDedans) => {
       if (estDedans && !dedansCourant.current) devenirDedans(null);
     },
+    deplacement: () => {
+      onInteraction();
+      if (guideCourant.current.statut === 'en_cours') interrompre();
+    },
     poseInterrompue: () =>
       annoncer(
         "Lâché trop tôt. Gardez l'appui jusqu'au bout du trait, ou faites un simple clic sur « Maintenir pour raviver ».",
@@ -610,6 +614,7 @@ export function VisiteSeuil({
             fond: () => r().fond(),
             poseInterrompue: () => r().poseInterrompue(),
             porte: (estDedans) => r().porte(estDedans),
+            deplacement: () => r().deplacement?.(),
           },
           dehors: !dedansCourant.current,
         });

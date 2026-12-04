@@ -14,8 +14,10 @@
  */
 import type { Salle, Souvenir } from '../../core/index.ts';
 
-/** Hauteur d'un étage. */
-export const ETAGE = 9;
+/** Hauteur d'un étage : de quoi lever la tête, comme dans une galerie de palais. */
+export const ETAGE = 12;
+/** La hauteur des colonnes de chaque étage ; l'entablement (0,8 m) et le plancher suivent. */
+export const COLONNADE = ETAGE - 1.6;
 /** Hauteur des yeux au-dessus du sol. */
 export const YEUX = 1.7;
 /** Ce qu'un pas peut monter ou descendre d'un coup. */
@@ -32,20 +34,29 @@ export const X_BALCON = 6;
 export const Z_VESTIBULE = -15;
 /** Les portes, dans la façade. */
 export const DEMI_PORTE = 4.5;
-export const HAUTEUR_PORTE = 13;
+export const HAUTEUR_PORTE = 15;
 /** Le parvis, en contrebas du portique. */
 export const Y_PARVIS = -4;
 export const Z_MARCHES = 8;
 export const Z_PARVIS = 20;
 export const Z_FIN_PARVIS = 70;
 /** Les escaliers : le premier monte vers le fond, le second revient vers l'entrée. */
-export const ESCALIER_BAS = { x0: -5, x1: -0.5, zBas: -50, zHaut: -66 } as const;
-export const ESCALIER_HAUT = { x0: 0.5, x1: 5, zBas: -66, zHaut: -50 } as const;
+export const ESCALIER_BAS = { x0: -5, x1: -0.5, zBas: -48, zHaut: -68 } as const;
+export const ESCALIER_HAUT = { x0: 0.5, x1: 5, zBas: -68, zHaut: -48 } as const;
+/** Le mur du vestibule, aux étages : il ferme les ailes du côté de l'entrée. */
+export const MUR_VESTIBULE = 0.6;
+/** La rambarde des balcons, de |x| = X_BALCON à X_BALCON + RAMBARDE : on ne s'y tient pas. */
+export const RAMBARDE = 0.5;
+/** Les passerelles : où elles rejoignent les balcons, la rambarde s'ouvre. */
+export const PASSERELLES = [
+  { etage: 1, z0: ESCALIER_BAS.zHaut, z1: Z_FOND + 1 },
+  { etage: 2, z0: ESCALIER_HAUT.zHaut + 6, z1: ESCALIER_HAUT.zHaut },
+] as const;
 /** Les colonnes entre l'atrium et les ailes, tous les six mètres. */
 export const PAS_COLONNES = 6;
 export const RAYON_COLONNE = 0.7;
 /** Le mur où s'alignent les souvenirs, dans chaque aile. */
-export const X_VITRINES = 27;
+export const X_VITRINES = 28.4;
 /** La première et la dernière place, le long d'une aile. */
 const Z_PREMIERE = -21;
 const Z_DERNIERE = -83;
@@ -86,17 +97,21 @@ export function surfaces(): Surface[] {
   s.push({ x0: e.x0, x1: e.x1, z0: e.zBas, z1: e.zHaut, y0: 0, y1: ETAGE });
   const f = ESCALIER_HAUT;
   s.push({ x0: f.x0, x1: f.x1, z0: f.zBas, z1: f.zHaut, y0: ETAGE, y1: 2 * ETAGE });
+  // Le mur du vestibule ferme les ailes : on s'arrête un pas avant lui.
+  const zMur = Z_VESTIBULE - MUR_VESTIBULE - 0.3;
   for (const etage of [1, 2]) {
     const y = etage * ETAGE;
     for (const signe of [-1, 1]) {
-      // L'aile et son balcon sur l'atrium.
-      s.push(rect(signe * L, signe * X_BALCON, Z_VESTIBULE, Z_FOND + 1, y));
+      // L'aile et son balcon, jusqu'à la rambarde.
+      s.push(rect(signe * L, signe * (X_BALCON + RAMBARDE), zMur, Z_FOND + 1, y));
     }
   }
-  // Au premier, une passerelle au fond relie les balcons et les deux escaliers.
-  s.push(rect(-X_BALCON, X_BALCON, ESCALIER_BAS.zHaut, Z_FOND + 1, ETAGE));
-  // Au second, une passerelle au débouché du second escalier.
-  s.push(rect(-X_BALCON, X_BALCON, ESCALIER_HAUT.zHaut + 6, ESCALIER_HAUT.zHaut, 2 * ETAGE));
+  // Les passerelles traversent l'atrium là où la rambarde s'ouvre : au premier, au fond,
+  // entre les deux escaliers ; au second, au débouché du second escalier.
+  for (const p of PASSERELLES) {
+    const xp = X_BALCON + RAMBARDE;
+    s.push(rect(-xp, xp, p.z0, p.z1, p.etage * ETAGE));
+  }
   return s;
 }
 
@@ -153,16 +168,9 @@ export interface Position {
 export function marcher(depuis: Position, x: number, z: number, portesOuvertes: boolean): Position {
   // Un pas, pas un saut : au-delà d'un mètre, on se rapproche seulement.
   const d = Math.hypot(x - depuis.x, z - depuis.z);
-  if (d > 1) {
-    return marcher(
-      depuis,
-      depuis.x + (x - depuis.x) / d,
-      depuis.z + (z - depuis.z) / d,
-      portesOuvertes,
-    );
-  }
-  let cx = x;
-  let cz = z;
+  const k = d > 1 ? 1 / d : 1;
+  let cx = depuis.x + (x - depuis.x) * k;
+  let cz = depuis.z + (z - depuis.z) * k;
   for (const c of COLONNES) {
     const dx = cx - c.x;
     const dz = cz - c.z;

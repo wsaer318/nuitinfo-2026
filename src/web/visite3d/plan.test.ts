@@ -8,12 +8,16 @@ import {
   ESCALIER_BAS,
   ESCALIER_HAUT,
   ETAGE,
+  MUR_VESTIBULE,
   marcher,
+  PASSERELLES,
   type Position,
+  RAMBARDE,
   sol,
   X_BALCON,
   Y_PARVIS,
   Z_FOND,
+  Z_VESTIBULE,
 } from './plan.ts';
 
 /** Marche en ligne droite, pas à pas, et rend où l'on arrive. */
@@ -68,6 +72,33 @@ describe("le plan de l'édifice", () => {
     const mur = trajet({ x: 0, y: 0, z: -30 }, DEMI_LARGEUR + 5, -30);
     expect(mur.x).toBeLessThan(DEMI_LARGEUR);
     expect(trajet({ x: 0, y: 0, z: -30 }, 0, Z_FOND - 5).z).toBeGreaterThan(Z_FOND);
+  });
+
+  it('ne traverse ni les rambardes ni le mur du vestibule, mais passe par les passerelles', () => {
+    // Au premier, la passerelle du fond mène aux deux ailes.
+    const droite = trajet({ x: 0, y: ETAGE, z: -75 }, 15, -75);
+    expect(droite.x).toBeCloseTo(15);
+    expect(droite.y).toBe(ETAGE);
+    const gauche = trajet({ x: 0, y: ETAGE, z: -75 }, -15, -75);
+    expect(gauche.x).toBeCloseTo(-15);
+    // Au second, la passerelle du débouché aussi ; ailleurs, la rambarde arrête.
+    const z2 = (PASSERELLES[1].z0 + PASSERELLES[1].z1) / 2;
+    expect(trajet({ x: 15, y: 2 * ETAGE, z: z2 }, 0, z2).x).toBeCloseTo(0);
+    expect(trajet({ x: 15, y: 2 * ETAGE, z: -30 }, 0, -30).x).toBeGreaterThanOrEqual(
+      X_BALCON + RAMBARDE,
+    );
+    // Le mur du vestibule ferme les ailes, aux étages.
+    for (const etage of [1, 2]) {
+      const mur = trajet({ x: 15, y: etage * ETAGE, z: -30 }, 15, 5);
+      expect(mur.z).toBeLessThan(Z_VESTIBULE - MUR_VESTIBULE);
+    }
+  });
+
+  it("borne un pas trop long à un mètre, sans s'emballer", () => {
+    const loin = marcher({ x: 0, y: 0, z: -30 }, 0, -30 - 1e9, true);
+    expect(Math.hypot(loin.x, loin.z + 30)).toBeLessThanOrEqual(1 + 1e-9);
+    const juste = marcher({ x: 0, y: 0, z: -30 }, 0, -31.0000000001, true);
+    expect(juste.z).toBeGreaterThanOrEqual(-31 - 1e-9);
   });
 
   it('expose chaque souvenir dans sa salle, sans chevauchement, et sait où se tenir', () => {

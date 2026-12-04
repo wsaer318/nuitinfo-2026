@@ -52,6 +52,7 @@ import { natureDe } from '../../core/index.ts';
 import { hacher } from './disposition.ts';
 import { APPUI_INTERROMPU, type NiveauScene } from './niveau.ts';
 import {
+  COLONNADE,
   DEMI_LARGEUR,
   DEMI_PORTE,
   DEPART_DEDANS,
@@ -62,9 +63,12 @@ import {
   ETAGE,
   HAUTEUR_PORTE,
   lacetVers,
+  MUR_VESTIBULE,
   marcher,
+  PASSERELLES,
   type Position,
   colonnes as placesColonnes,
+  sol,
   X_ATRIUM,
   X_BALCON,
   X_VITRINES,
@@ -83,7 +87,11 @@ const OR_TRAIT = new Color('#c27d06');
 const AZUR = new Color('#1f7cc4');
 const REMANENCE = new Color('#7c4ccf');
 const HAUT = 3 * ETAGE;
+/** La hauteur des colonnes du portique. */
+const HP = HAUT - 9;
 const VITESSE = 4.2;
+/** Sur le parvis, la tête levée : le fronton entre dans le cadre. */
+const TANGAGE_DEHORS = 0.2;
 
 interface Reglages {
   ratio: number;
@@ -117,123 +125,625 @@ function texture(t: HTMLCanvasElement): CanvasTexture {
   return tex;
 }
 
-function veines(ctx: CanvasRenderingContext2D, l: number, h: number, graine: string, n: number) {
+/** Une suite de nombres tirés d'une graine : les peintures sont les mêmes à chaque visite. */
+function alea(graine: string): () => number {
   let i = 0;
-  const r = () => hacher(`${graine}/${i++}`);
+  return () => hacher(`${graine}/${i++}`);
+}
+
+/**
+ * Une toile mesurée en mètres : (0, 0) en bas à gauche, y vers le haut, `k` pixels par
+ * mètre. Le bas de la toile est le bas du mur (ou le début du motif), comme dans `plaquer`.
+ */
+function toileMetres(
+  lm: number,
+  hm: number,
+  k: number,
+): [HTMLCanvasElement, CanvasRenderingContext2D | null] {
+  const [t, ctx] = toile(Math.round(lm * k), Math.round(hm * k));
+  ctx?.setTransform(t.width / lm, 0, 0, -t.height / hm, 0, t.height);
+  return [t, ctx];
+}
+
+function pave(
+  ctx: CanvasRenderingContext2D,
+  teinte: string,
+  x: number,
+  y: number,
+  l: number,
+  h: number,
+) {
+  ctx.fillStyle = teinte;
+  ctx.fillRect(x, y, l, h);
+}
+
+function disque(ctx: CanvasRenderingContext2D, teinte: string, x: number, y: number, r: number) {
+  ctx.fillStyle = teinte;
+  ctx.beginPath();
+  ctx.arc(x, y, r, 0, Math.PI * 2);
+  ctx.fill();
+}
+
+/** Des veines de marbre, en mètres, dans le rectangle donné. */
+function veines(
+  ctx: CanvasRenderingContext2D,
+  x0: number,
+  y0: number,
+  l: number,
+  h: number,
+  graine: string,
+  n: number,
+  teinte: string,
+  epaisseur: number,
+) {
+  const r = alea(graine);
+  ctx.save();
+  ctx.beginPath();
+  ctx.rect(x0, y0, l, h);
+  ctx.clip();
+  ctx.strokeStyle = teinte;
+  ctx.lineCap = 'round';
+  const pas = Math.max(l, h) / 60;
   for (let k = 0; k < n; k++) {
-    let x = r() * l;
-    let y = r() * h;
+    let x = x0 + r() * l;
+    let y = y0 + r() * h;
     let a = r() * Math.PI * 2;
-    ctx.strokeStyle = `rgba(120, 105, 85, ${0.05 + r() * 0.12})`;
-    ctx.lineWidth = 0.6 + r() * 2;
+    ctx.globalAlpha = 0.12 + r() * 0.3;
+    ctx.lineWidth = epaisseur * (0.3 + r());
     ctx.beginPath();
     ctx.moveTo(x, y);
-    for (let p = 0; p < 50; p++) {
-      a += (r() - 0.5) * 0.7;
-      x += Math.cos(a) * 6;
-      y += Math.sin(a) * 6;
+    for (let p = 0; p < 40; p++) {
+      a += (r() - 0.5) * 0.8;
+      x += Math.cos(a) * pas;
+      y += Math.sin(a) * pas;
       ctx.lineTo(x, y);
     }
     ctx.stroke();
   }
+  ctx.restore();
 }
 
-/** Marbre blanc veiné : murs extérieurs, colonnes, socles. */
-function texteMarbre(): CanvasTexture {
-  const [t, ctx] = toile(512, 512);
+/** Un anneau de petites tesselles alternées, comme les pavements cosmatesques. */
+function anneauMosaique(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  r0: number,
+  r1: number,
+  n: number,
+  teintes: readonly string[],
+) {
+  for (let i = 0; i < n; i++) {
+    const a0 = (i / n) * Math.PI * 2;
+    const a1 = ((i + 1) / n) * Math.PI * 2;
+    ctx.fillStyle = teintes[i % teintes.length] ?? '#fff';
+    ctx.beginPath();
+    // Des triangles tête-bêche : pointe dehors, puis pointe dedans.
+    if (i % 2) {
+      ctx.moveTo(x + Math.cos(a0) * r0, y + Math.sin(a0) * r0);
+      ctx.lineTo(x + Math.cos(a1) * r0, y + Math.sin(a1) * r0);
+      ctx.lineTo(x + Math.cos((a0 + a1) / 2) * r1, y + Math.sin((a0 + a1) / 2) * r1);
+    } else {
+      ctx.moveTo(x + Math.cos(a0) * r1, y + Math.sin(a0) * r1);
+      ctx.lineTo(x + Math.cos(a1) * r1, y + Math.sin(a1) * r1);
+      ctx.lineTo(x + Math.cos((a0 + a1) / 2) * r0, y + Math.sin((a0 + a1) / 2) * r0);
+    }
+    ctx.fill();
+  }
+}
+
+/** Une étoile à branches, pleine. */
+function etoile(
+  ctx: CanvasRenderingContext2D,
+  teinte: string,
+  x: number,
+  y: number,
+  r: number,
+  branches: number,
+  creux = 0.45,
+) {
+  ctx.fillStyle = teinte;
+  ctx.beginPath();
+  for (let i = 0; i < branches * 2; i++) {
+    const a = (i / (branches * 2)) * Math.PI * 2 + Math.PI / 2;
+    const rr = i % 2 ? r * creux : r;
+    if (i === 0) ctx.moveTo(x + Math.cos(a) * rr, y + Math.sin(a) * rr);
+    else ctx.lineTo(x + Math.cos(a) * rr, y + Math.sin(a) * rr);
+  }
+  ctx.closePath();
+  ctx.fill();
+}
+
+/** Un ciel peint : dégradé d'azur, soleil d'or, nuages. Pour les médaillons et la voûte. */
+function cielPeint(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  rx: number,
+  ry: number,
+  graine: string,
+) {
+  ctx.save();
+  ctx.beginPath();
+  ctx.ellipse(x, y, rx, ry, 0, 0, Math.PI * 2);
+  ctx.clip();
+  const g = ctx.createRadialGradient(x, y + ry * 0.2, 0, x, y, Math.max(rx, ry));
+  g.addColorStop(0, '#fff6cf');
+  g.addColorStop(0.3, '#ffe08a');
+  g.addColorStop(0.55, '#8ccaf2');
+  g.addColorStop(1, '#2c6cc6');
+  ctx.fillStyle = g;
+  ctx.fillRect(x - rx, y - ry, 2 * rx, 2 * ry);
+  // Des rayons d'or.
+  ctx.globalAlpha = 0.22;
+  ctx.fillStyle = '#fff0a8';
+  for (let i = 0; i < 24; i++) {
+    const a = (i / 24) * Math.PI * 2;
+    ctx.beginPath();
+    ctx.moveTo(x, y + ry * 0.2);
+    ctx.lineTo(x + Math.cos(a - 0.05) * rx * 2, y + Math.sin(a - 0.05) * ry * 2);
+    ctx.lineTo(x + Math.cos(a + 0.05) * rx * 2, y + Math.sin(a + 0.05) * ry * 2);
+    ctx.fill();
+  }
+  // Des nuages, sur le pourtour.
+  const r = alea(graine);
+  for (let i = 0; i < 26; i++) {
+    const a = r() * Math.PI * 2;
+    const d = 0.7 + r() * 0.3;
+    ctx.globalAlpha = 0.55 + r() * 0.35;
+    ctx.fillStyle = r() < 0.3 ? '#ffe9c2' : '#ffffff';
+    ctx.beginPath();
+    ctx.ellipse(
+      x + Math.cos(a) * rx * d,
+      y + Math.sin(a) * ry * d,
+      rx * (0.12 + r() * 0.14),
+      ry * (0.08 + r() * 0.1),
+      0,
+      0,
+      Math.PI * 2,
+    );
+    ctx.fill();
+  }
+  ctx.restore();
+}
+
+/** Un rinceau : une tige d'or qui ondule, des volutes à chaque crête. */
+function rinceau(
+  ctx: CanvasRenderingContext2D,
+  x0: number,
+  x1: number,
+  y: number,
+  amplitude: number,
+  periode: number,
+  teinte: string,
+  epaisseur: number,
+) {
+  ctx.strokeStyle = teinte;
+  ctx.lineWidth = epaisseur;
+  ctx.lineCap = 'round';
+  ctx.beginPath();
+  for (let x = x0; x <= x1 + 1e-6; x += periode / 24) {
+    const yy = y + amplitude * Math.sin(((x - x0) / periode) * Math.PI * 2);
+    if (x === x0) ctx.moveTo(x, yy);
+    else ctx.lineTo(x, yy);
+  }
+  ctx.stroke();
+  for (let x = x0 + periode / 4; x < x1; x += periode / 2) {
+    const haut = Math.round((x - x0 - periode / 4) / (periode / 2)) % 2 === 0;
+    const s = haut ? 1 : -1;
+    const cx = x + periode * 0.12;
+    const cy = y + s * amplitude * 0.35;
+    ctx.beginPath();
+    ctx.arc(cx, cy, amplitude * 0.55, 0, Math.PI * 1.6 * s, s < 0);
+    ctx.stroke();
+    disque(ctx, teinte, cx, cy, epaisseur * 1.3);
+  }
+}
+
+// La palette : des marbres de couleur franche et de l'or, jamais de gris.
+const LAPIS = '#1d4fa6';
+const AZUR_VIF = '#2f74cf';
+const CRAMOISI = '#b3242c';
+const CRAMOISI_CLAIR = '#d2473b';
+const EMERAUDE = '#1d7d52';
+const VERT_ANTIQUE = '#237652';
+const PORPHYRE = '#8a1c3e';
+const GIALLO = '#ecbd5f';
+const OR_VIF = '#e9b43d';
+const OR_CLAIR = '#f7d97a';
+const IVOIRE = '#fcf3df';
+
+/** Marbre blanc chaud : façade, marches, socles, statues. Veines d'or pâle et de rose. */
+function texteMarbre(k: number): CanvasTexture {
+  const [t, ctx] = toileMetres(4, 4, k);
   if (ctx) {
-    ctx.fillStyle = '#f3ede2';
-    ctx.fillRect(0, 0, 512, 512);
-    veines(ctx, 512, 512, 'marbre', 24);
+    pave(ctx, '#fbf2df', 0, 0, 4, 4);
+    veines(ctx, 0, 0, 4, 4, 'marbre/or', 26, '#c99a52', 0.025);
+    veines(ctx, 0, 0, 4, 4, 'marbre/rose', 10, '#d99a86', 0.02);
   }
   return texture(t);
 }
 
-/** Le dallage : un damier de marbre blanc et de serpentine verte, cerclé de porphyre. */
-function texteDallage(): CanvasTexture {
-  const [t, ctx] = toile(512, 512);
+/** Giallo antico : le marbre jaune des colonnes intérieures, veiné de rouge. */
+function texteGiallo(k: number): CanvasTexture {
+  const [t, ctx] = toileMetres(2, 4, k);
   if (ctx) {
-    const d = 256;
-    for (let i = 0; i < 2; i++) {
-      for (let j = 0; j < 2; j++) {
-        ctx.fillStyle = (i + j) % 2 ? '#2f5a48' : '#efe7d8';
-        ctx.fillRect(i * d, j * d, d, d);
-      }
-    }
-    veines(ctx, 512, 512, 'dallage', 30);
-    ctx.fillStyle = '#7a2f25';
-    for (const [x, y] of [
-      [256, 256],
-      [0, 0],
-      [512, 0],
-      [0, 512],
-      [512, 512],
-    ] as const) {
-      ctx.beginPath();
-      ctx.moveTo(x, y - 46);
-      ctx.lineTo(x + 46, y);
-      ctx.lineTo(x, y + 46);
-      ctx.lineTo(x - 46, y);
-      ctx.fill();
-    }
-    ctx.strokeStyle = '#c79a45';
-    ctx.lineWidth = 4;
-    ctx.strokeRect(2, 2, 508, 508);
+    const g = ctx.createLinearGradient(0, 0, 2, 0);
+    g.addColorStop(0, '#f1c766');
+    g.addColorStop(0.5, '#f8d887');
+    g.addColorStop(1, '#f1c766');
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, 2, 4);
+    veines(ctx, 0, 0, 2, 4, 'giallo/rouge', 22, '#b9542a', 0.02);
+    veines(ctx, 0, 0, 2, 4, 'giallo/clair', 14, '#fff1c4', 0.03);
   }
   return texture(t);
 }
 
 /**
- * Un pan de mur intérieur, six mètres de large et un étage de haut : une plinthe de
- * serpentine, un grand panneau de porphyre cerclé de marbre et d'or, une frise jaune.
+ * Le pavement, un carreau de six mètres : un grand disque de porphyre cerclé de mosaïque,
+ * des disques de lapis aux angles, reliés par des bandes de marbre blanc ; le fond est de
+ * giallo antico. Les carreaux voisins complètent les disques des angles.
  */
-function texteParoi(): CanvasTexture {
-  const [t, ctx] = toile(384, 576);
+function texteDallage(k: number): CanvasTexture {
+  const [t, ctx] = toileMetres(6, 6, k);
   if (ctx) {
-    const m = 576 / 9;
-    const y = (metres: number) => 576 - metres * m;
-    ctx.fillStyle = '#efe7d8';
-    ctx.fillRect(0, 0, 384, 576);
-    ctx.fillStyle = '#2f5a48';
-    ctx.fillRect(0, y(1.1), 384, 1.1 * m);
-    ctx.fillStyle = '#c79a45';
-    ctx.fillRect(0, y(1.2), 384, 0.1 * m);
-    // Le panneau de porphyre, et son filet d'or.
-    ctx.fillStyle = '#7a2f25';
-    ctx.fillRect(32, y(6.9), 320, 5.5 * m);
-    ctx.strokeStyle = '#d9a441';
-    ctx.lineWidth = 5;
-    ctx.strokeRect(46, y(6.75), 292, 5.2 * m);
-    // Une frise jaune à denticules, sous le plafond.
-    ctx.fillStyle = '#c9a050';
-    ctx.fillRect(0, y(8.6), 384, 1.1 * m);
-    ctx.fillStyle = '#8a6420';
-    for (let x = 6; x < 384; x += 24) ctx.fillRect(x, y(7.7), 12, 0.25 * m);
-    veines(ctx, 384, 576, 'paroi', 14);
+    pave(ctx, GIALLO, 0, 0, 6, 6);
+    veines(ctx, 0, 0, 6, 6, 'dallage/giallo', 30, '#b4652b', 0.025);
+    // Le bord : une bande de tesselles, partagée avec le carreau voisin.
+    for (const [x, y, l, h] of [
+      [0, 0, 6, 0.2],
+      [0, 5.8, 6, 0.2],
+      [0, 0, 0.2, 6],
+      [5.8, 0, 0.2, 6],
+    ] as const) {
+      pave(ctx, IVOIRE, x, y, l, h);
+    }
+    for (let i = 0; i < 30; i++) {
+      const c = i % 2 ? CRAMOISI : EMERAUDE;
+      for (const [x, y, horizontal] of [
+        [i * 0.2, 0, true],
+        [i * 0.2, 6, true],
+        [0, i * 0.2, false],
+        [6, i * 0.2, false],
+      ] as const) {
+        ctx.fillStyle = c;
+        ctx.beginPath();
+        if (horizontal) {
+          ctx.moveTo(x, y - 0.12);
+          ctx.lineTo(x + 0.2, y - 0.12);
+          ctx.lineTo(x + 0.1, y + 0.12);
+        } else {
+          ctx.moveTo(x - 0.12, y);
+          ctx.lineTo(x - 0.12, y + 0.2);
+          ctx.lineTo(x + 0.12, y + 0.1);
+        }
+        ctx.fill();
+      }
+    }
+    // Les bandes blanches qui relient le centre aux angles, filetées de rouge.
+    ctx.lineCap = 'butt';
+    for (const [x, y] of [
+      [0, 0],
+      [6, 0],
+      [0, 6],
+      [6, 6],
+    ] as const) {
+      for (const [teinte, e] of [
+        [IVOIRE, 0.34],
+        [CRAMOISI, 0.06],
+      ] as const) {
+        ctx.strokeStyle = teinte;
+        ctx.lineWidth = e;
+        ctx.beginPath();
+        ctx.moveTo(3, 3);
+        ctx.lineTo(x, y);
+        ctx.stroke();
+      }
+    }
+    // Le grand disque du centre.
+    disque(ctx, IVOIRE, 3, 3, 2.3);
+    anneauMosaique(ctx, 3, 3, 1.82, 2.18, 64, [CRAMOISI, OR_VIF, EMERAUDE, OR_VIF]);
+    disque(ctx, IVOIRE, 3, 3, 1.8);
+    disque(ctx, PORPHYRE, 3, 3, 1.62);
+    veines(ctx, 1.4, 1.4, 3.2, 3.2, 'dallage/porphyre', 14, '#c25a78', 0.02);
+    ctx.strokeStyle = OR_VIF;
+    ctx.lineWidth = 0.07;
+    ctx.beginPath();
+    ctx.arc(3, 3, 1.0, 0, Math.PI * 2);
+    ctx.stroke();
+    disque(ctx, VERT_ANTIQUE, 3, 3, 0.92);
+    etoile(ctx, OR_VIF, 3, 3, 0.82, 8, 0.55);
+    disque(ctx, CRAMOISI, 3, 3, 0.22);
+    // Les disques des angles, et ceux du milieu des bords.
+    for (const [x, y] of [
+      [0, 0],
+      [6, 0],
+      [0, 6],
+      [6, 6],
+    ] as const) {
+      disque(ctx, IVOIRE, x, y, 1.2);
+      anneauMosaique(ctx, x, y, 0.94, 1.14, 40, [LAPIS, OR_VIF]);
+      disque(ctx, LAPIS, x, y, 0.92);
+      etoile(ctx, OR_CLAIR, x, y, 0.6, 6, 0.5);
+      disque(ctx, IVOIRE, x, y, 0.16);
+    }
+    for (const [x, y] of [
+      [3, 0],
+      [3, 6],
+      [0, 3],
+      [6, 3],
+    ] as const) {
+      disque(ctx, IVOIRE, x, y, 0.46);
+      disque(ctx, PORPHYRE, x, y, 0.38);
+      disque(ctx, OR_VIF, x, y, 0.1);
+    }
   }
   return texture(t);
 }
 
-/** Les caissons du plafond : bleu nuit, cadres de marbre, rosette d'or. */
-function textePlafond(): CanvasTexture {
-  const [t, ctx] = toile(256, 256);
-  if (ctx) {
-    ctx.fillStyle = '#e9dfca';
-    ctx.fillRect(0, 0, 256, 256);
-    for (const [f, teinte] of [
-      [16, '#d2c2a0'],
-      [34, '#3f5f9e'],
-      [52, '#27427a'],
-    ] as const) {
-      ctx.fillStyle = teinte;
-      ctx.fillRect(f, f, 256 - 2 * f, 256 - 2 * f);
-    }
-    ctx.fillStyle = '#ecba50';
-    for (let k = 0; k < 8; k++) {
+/** Un candélabre peint : tige d'or, vases, volutes ; centré sur `cx`, de y0 à y1. */
+function candelabre(ctx: CanvasRenderingContext2D, cx: number, y0: number, y1: number) {
+  ctx.strokeStyle = OR_VIF;
+  ctx.lineWidth = 0.05;
+  ctx.beginPath();
+  ctx.moveTo(cx, y0);
+  ctx.lineTo(cx, y1);
+  ctx.stroke();
+  for (let y = y0 + 0.35; y < y1 - 0.3; y += 1.1) {
+    // Un vase d'or au ventre rouge.
+    ctx.fillStyle = OR_VIF;
+    ctx.beginPath();
+    ctx.ellipse(cx, y, 0.2, 0.15, 0, 0, Math.PI * 2);
+    ctx.fill();
+    pave(ctx, OR_VIF, cx - 0.12, y + 0.12, 0.24, 0.05);
+    ctx.fillStyle = CRAMOISI;
+    ctx.beginPath();
+    ctx.ellipse(cx, y, 0.1, 0.07, 0, 0, Math.PI * 2);
+    ctx.fill();
+    // Deux volutes, deux feuilles blanches.
+    ctx.lineWidth = 0.035;
+    for (const s of [-1, 1]) {
+      ctx.strokeStyle = OR_CLAIR;
       ctx.beginPath();
-      const a = (k / 8) * Math.PI * 2;
-      ctx.ellipse(128 + Math.cos(a) * 16, 128 + Math.sin(a) * 16, 14, 6, a, 0, Math.PI * 2);
+      ctx.moveTo(cx, y + 0.2);
+      ctx.quadraticCurveTo(cx + s * 0.32, y + 0.25, cx + s * 0.3, y + 0.52);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.arc(cx + s * 0.2, y + 0.52, 0.1, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.fillStyle = IVOIRE;
+      ctx.beginPath();
+      ctx.ellipse(cx + s * 0.22, y - 0.18, 0.13, 0.05, s * 0.6, 0, Math.PI * 2);
       ctx.fill();
+    }
+    disque(ctx, IVOIRE, cx, y + 0.72, 0.09);
+    disque(ctx, AZUR_VIF, cx, y + 0.72, 0.05);
+  }
+}
+
+/**
+ * Un pan de mur intérieur, six mètres de large et un étage de haut, peint comme une
+ * galerie de palais : soubassement de marbre vert et jaune, damas cramoisi entre deux
+ * pilastres de lapis à candélabres d'or, un médaillon de ciel, une frise de rinceaux sur
+ * fond d'émeraude, des denticules et une corniche dorée.
+ */
+function texteParoi(k: number): CanvasTexture {
+  const H = ETAGE;
+  const [t, ctx] = toileMetres(6, H, k);
+  if (ctx) {
+    // Le soubassement.
+    pave(ctx, PORPHYRE, 0, 0, 6, 0.25);
+    pave(ctx, VERT_ANTIQUE, 0, 0.25, 6, 1.05);
+    veines(ctx, 0, 0.25, 6, 1.05, 'paroi/vert', 10, '#7fc9a0', 0.015);
+    for (let i = 0; i < 4; i++) {
+      const x = i * 1.5;
+      pave(ctx, OR_VIF, x + 0.15, 0.4, 1.2, 0.75);
+      pave(ctx, GIALLO, x + 0.2, 0.45, 1.1, 0.65);
+      veines(ctx, x + 0.2, 0.45, 1.1, 0.65, `paroi/giallo/${i}`, 4, '#b4652b', 0.012);
+      disque(ctx, PORPHYRE, x + 0.75, 0.775, 0.22);
+      disque(ctx, OR_VIF, x + 0.75, 0.775, 0.06);
+    }
+    // La moulure : un rang de perles d'or.
+    pave(ctx, OR_VIF, 0, 1.3, 6, 0.16);
+    for (let x = 0.05; x < 6; x += 0.1) disque(ctx, OR_CLAIR, x, 1.38, 0.035);
+
+    // Le registre principal : damas cramoisi…
+    const yb = 1.46;
+    const yh = 8.6;
+    pave(ctx, CRAMOISI, 0, yb, 6, yh - yb);
+    ctx.strokeStyle = '#951a22';
+    ctx.lineWidth = 0.04;
+    for (let d = -12; d < 12; d += 0.6) {
+      ctx.beginPath();
+      ctx.moveTo(d, yb);
+      ctx.lineTo(d + (yh - yb), yh);
+      ctx.moveTo(d, yh);
+      ctx.lineTo(d + (yh - yb), yb);
+      ctx.stroke();
+    }
+    for (let i = 0; i < 10; i++) {
+      for (let j = 0; j < 12; j++) {
+        const x = 0.3 + i * 0.6;
+        const y = yb + 0.3 + j * 0.6;
+        if (y > yh - 0.1) continue;
+        etoile(ctx, CRAMOISI_CLAIR, x, y, 0.13, 4, 0.35);
+        disque(ctx, OR_VIF, x, y, 0.035);
+      }
+    }
+    // … un cadre d'or…
+    ctx.strokeStyle = OR_VIF;
+    ctx.lineWidth = 0.09;
+    ctx.strokeRect(0.75, yb + 0.15, 4.5, yh - yb - 0.3);
+    ctx.strokeStyle = IVOIRE;
+    ctx.lineWidth = 0.025;
+    ctx.strokeRect(0.86, yb + 0.26, 4.28, yh - yb - 0.52);
+    // … un médaillon de ciel en haut du panneau…
+    ctx.fillStyle = OR_VIF;
+    ctx.beginPath();
+    ctx.ellipse(3, 7.05, 1.62, 1.05, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = LAPIS;
+    ctx.beginPath();
+    ctx.ellipse(3, 7.05, 1.52, 0.96, 0, 0, Math.PI * 2);
+    ctx.fill();
+    cielPeint(ctx, 3, 7.05, 1.45, 0.89, 'paroi/ciel');
+    // … et les pilastres de lapis, à cheval sur deux pans.
+    for (const cx of [0, 6]) {
+      pave(ctx, LAPIS, cx - 0.6, yb, 1.2, yh - yb);
+      pave(ctx, OR_VIF, cx - 0.6, yb, 0.06, yh - yb);
+      pave(ctx, OR_VIF, cx + 0.54, yb, 0.06, yh - yb);
+      ctx.strokeStyle = OR_CLAIR;
+      ctx.lineWidth = 0.025;
+      ctx.strokeRect(cx - 0.45, yb + 0.12, 0.9, yh - yb - 0.24);
+      candelabre(ctx, cx, yb + 0.2, yh - 0.15);
+    }
+    // Oves et dards, en or.
+    pave(ctx, OR_VIF, 0, 8.6, 6, 0.3);
+    for (let x = 0.1; x < 6; x += 0.2) {
+      ctx.fillStyle = '#c9861f';
+      ctx.beginPath();
+      ctx.ellipse(x, 8.75, 0.07, 0.11, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = OR_CLAIR;
+      ctx.beginPath();
+      ctx.ellipse(x, 8.77, 0.045, 0.08, 0, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    // La frise de rinceaux, sur l'émeraude, ponctuée de médaillons.
+    pave(ctx, EMERAUDE, 0, 8.9, 6, 1.7);
+    pave(ctx, OR_VIF, 0, 8.9, 6, 0.05);
+    pave(ctx, OR_VIF, 0, 10.55, 6, 0.05);
+    rinceau(ctx, 0, 6, 9.75, 0.42, 1.5, OR_CLAIR, 0.05);
+    for (let x = 0; x <= 6; x += 0.75) {
+      disque(ctx, IVOIRE, x, 9.75, 0.16);
+      disque(ctx, x % 1.5 === 0 ? CRAMOISI : AZUR_VIF, x, 9.75, 0.12);
+    }
+    // Les denticules, la corniche.
+    pave(ctx, IVOIRE, 0, 10.6, 6, 0.4);
+    for (let x = 0.055; x < 6; x += 0.25) pave(ctx, OR_VIF, x, 10.66, 0.14, 0.28);
+    pave(ctx, LAPIS, 0, 11, 6, 0.08);
+    const c = ctx.createLinearGradient(0, 11.08, 0, H);
+    c.addColorStop(0, '#d9a23a');
+    c.addColorStop(1, OR_CLAIR);
+    ctx.fillStyle = c;
+    ctx.fillRect(0, 11.08, 6, H - 11.08);
+    for (let x = 0.5; x < 6; x += 1) disque(ctx, CRAMOISI, x, 11.5, 0.12);
+  }
+  return texture(t);
+}
+
+/**
+ * Un caisson de plafond, six mètres de côté : poutres d'or à fleurons bleus, un champ
+ * d'ivoire à grotesques, et au centre un ciel ouvert dans une couronne d'or ; des
+ * écoinçons de lapis aux angles.
+ */
+function textePlafond(k: number): CanvasTexture {
+  const [t, ctx] = toileMetres(6, 6, k);
+  if (ctx) {
+    // Les poutres.
+    pave(ctx, OR_VIF, 0, 0, 6, 6);
+    pave(ctx, IVOIRE, 0.45, 0.45, 5.1, 5.1);
+    for (const v of [0.12, 5.82]) {
+      pave(ctx, '#c9861f', v, 0, 0.06, 6);
+      pave(ctx, '#c9861f', 0, v, 6, 0.06);
+    }
+    for (let i = 0; i <= 6; i++) {
+      for (const [x, y] of [
+        [i, 0],
+        [i, 6],
+        [0, i],
+        [6, i],
+      ] as const) {
+        etoile(ctx, LAPIS, x, y, 0.2, 4, 0.4);
+        disque(ctx, CRAMOISI, x, y, 0.06);
+      }
+    }
+    ctx.strokeStyle = CRAMOISI;
+    ctx.lineWidth = 0.05;
+    ctx.strokeRect(0.55, 0.55, 4.9, 4.9);
+    // Les écoinçons de lapis, à fleuron d'or.
+    for (const [x, y] of [
+      [0.45, 0.45],
+      [5.55, 0.45],
+      [0.45, 5.55],
+      [5.55, 5.55],
+    ] as const) {
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(0.45, 0.45, 5.1, 5.1);
+      ctx.clip();
+      disque(ctx, OR_VIF, x, y, 1.12);
+      disque(ctx, LAPIS, x, y, 1.02);
+      etoile(ctx, OR_CLAIR, x, y, 0.75, 8, 0.4);
+      ctx.restore();
+    }
+    // Les grotesques : des volutes rouges et vertes entre les angles et le centre.
+    ctx.lineWidth = 0.045;
+    ctx.lineCap = 'round';
+    for (let q = 0; q < 4; q++) {
+      const a = (q / 4) * Math.PI * 2 + Math.PI / 4;
+      const dx = Math.cos(a);
+      const dy = Math.sin(a);
+      for (const s of [-1, 1]) {
+        const px = -dy * s;
+        const py = dx * s;
+        ctx.strokeStyle = s > 0 ? CRAMOISI : EMERAUDE;
+        ctx.beginPath();
+        ctx.moveTo(3 + dx * 2.35, 3 + dy * 2.35);
+        ctx.bezierCurveTo(
+          3 + dx * 2.6 + px * 0.6,
+          3 + dy * 2.6 + py * 0.6,
+          3 + dx * 2.9 + px * 0.1,
+          3 + dy * 2.9 + py * 0.1,
+          3 + dx * 2.75 + px * 0.45,
+          3 + dy * 2.75 + py * 0.45,
+        );
+        ctx.stroke();
+        disque(ctx, OR_VIF, 3 + dx * 2.75 + px * 0.45, 3 + dy * 2.75 + py * 0.45, 0.06);
+      }
+      // Sur les côtés, une palmette.
+      const b = (q / 4) * Math.PI * 2;
+      const mx = 3 + Math.cos(b) * 2.45;
+      const my = 3 + Math.sin(b) * 2.45;
+      for (let f = -2; f <= 2; f++) {
+        ctx.fillStyle = f % 2 ? EMERAUDE : CRAMOISI;
+        ctx.beginPath();
+        ctx.ellipse(
+          mx + Math.cos(b) * 0.12,
+          my + Math.sin(b) * 0.12,
+          0.26,
+          0.06,
+          b + f * 0.35,
+          0,
+          Math.PI * 2,
+        );
+        ctx.fill();
+      }
+      disque(ctx, OR_VIF, mx, my, 0.08);
+    }
+    // Le ciel du centre, dans sa couronne.
+    disque(ctx, AZUR_VIF, 3, 3, 2.25);
+    disque(ctx, OR_VIF, 3, 3, 2.17);
+    anneauMosaique(ctx, 3, 3, 1.93, 2.12, 48, ['#c9861f', OR_CLAIR]);
+    disque(ctx, CRAMOISI, 3, 3, 1.92);
+    cielPeint(ctx, 3, 3, 1.86, 1.86, 'plafond/ciel');
+  }
+  return texture(t);
+}
+
+/** La frise de l'entablement, quatre mètres sur 0,8 : rinceaux d'or sur lapis. */
+function texteFrise(k: number): CanvasTexture {
+  const [t, ctx] = toileMetres(4, 0.8, k);
+  if (ctx) {
+    pave(ctx, LAPIS, 0, 0, 4, 0.8);
+    pave(ctx, OR_VIF, 0, 0, 4, 0.1);
+    pave(ctx, OR_VIF, 0, 0.7, 4, 0.1);
+    for (let x = 0.05; x < 4; x += 0.1) disque(ctx, OR_CLAIR, x, 0.05, 0.03);
+    rinceau(ctx, 0, 4, 0.4, 0.17, 1, OR_CLAIR, 0.03);
+    for (let x = 0; x <= 4; x += 0.5) {
+      disque(ctx, IVOIRE, x, 0.4, 0.07);
+      disque(ctx, CRAMOISI, x, 0.4, 0.05);
     }
   }
   return texture(t);
@@ -522,6 +1032,8 @@ export function creerScene(o: OptionsScene): Scene {
     toileGl.remove();
     elements.bulle?.style.setProperty('opacity', '0');
     document.documentElement.style.removeProperty('--pose');
+    const w = window as unknown as { __scene3d?: { renderer?: unknown } };
+    if (w.__scene3d?.renderer === renderer) delete w.__scene3d;
   }
 
   try {
@@ -540,12 +1052,13 @@ export function creerScene(o: OptionsScene): Scene {
     hote.appendChild(toileGl);
 
     const scene = new SceneThree();
-    scene.fog = new FogExp2(0xf6e8cc, 0.0075);
+    scene.fog = new FogExp2(0xf6e8cc, 0.0055);
     const camera = new PerspectiveCamera(62, l / h, 0.1, 500);
     camera.rotation.order = 'YXZ';
 
-    const ciel = new HemisphereLight('#fff6e6', '#9a7a58', 1.15);
-    const soleil = new DirectionalLight('#ffe7bd', 1.0);
+    // Le sol renvoie une lumière dorée, pas grise : les plafonds et les murs restent chauds.
+    const ciel = new HemisphereLight('#fff4e0', '#e2b47a', 1.0);
+    const soleil = new DirectionalLight('#ffe7bd', 0.85);
     soleil.position.set(-40, 70, 60);
     scene.add(ciel, soleil);
 
@@ -569,22 +1082,42 @@ export function creerScene(o: OptionsScene): Scene {
 
     const lambert = (couleur: string, map: CanvasTexture | null, emissive = '#000000') =>
       garder(new MeshLambertMaterial({ color: couleur, map, emissive }));
-    const marbre = lambert('#ffffff', garder(texteMarbre()), '#1a150e');
-    const dallage = lambert('#ffffff', garder(texteDallage()), '#14100a');
-    const paroi = lambert('#ffffff', garder(texteParoi()), '#120c08');
-    const plafond = lambert('#ffffff', garder(textePlafond()), '#14100a');
-    const or = lambert('#e0aa45', null, '#5a3c0c');
-    const bronze = lambert('#8a5a26', null, '#22150a');
-    const terre = lambert('#b5582f', null, '#2a1208');
+    /**
+     * Une matière peinte qui garde ses couleurs à l'ombre : la peinture éclaire un peu
+     * d'elle-même (`emissiveMap`), sans quoi les murs tournés vers le sol tirent au gris.
+     */
+    const peinte = (map: CanvasTexture, eclat: number) =>
+      garder(
+        new MeshLambertMaterial({
+          color: '#ffffff',
+          map,
+          emissive: '#ffffff',
+          emissiveMap: map,
+          emissiveIntensity: eclat,
+        }),
+      );
+    // La définition des peintures suit le niveau : moitié moins de pixels en diorama.
+    const kp = niveau === 'diorama' ? 0.5 : 1;
+    const marbre = peinte(garder(texteMarbre(128 * kp)), 0.12);
+    const giallo = peinte(garder(texteGiallo(128 * kp)), 0.2);
+    const dallage = peinte(garder(texteDallage(170 * kp)), 0.08);
+    const paroi = peinte(garder(texteParoi(128 * kp)), 0.32);
+    const plafond = peinte(garder(textePlafond(170 * kp)), 0.45);
+    const frise = peinte(garder(texteFrise(128 * kp)), 0.3);
+    const or = lambert('#eab248', null, '#6a440c');
+    const bronze = lambert('#9a6428', null, '#2a180a');
+    const terre = lambert('#c45a2c', null, '#3a1608');
+    const lapis = lambert('#1d4fa6', null, '#0c2258');
     const verriere = garder(new MeshBasicMaterial({ map: garder(texteVerriere()), fog: false }));
 
     // Chaque matière reçoit ses morceaux ; à la fin, un seul maillage par matière.
     const lots = new Map<Material, BufferGeometry[]>();
     const echelles = new Map<Material, [number, number]>([
       [marbre, [4, 4]],
-      [dallage, [4, 4]],
-      [paroi, [6, 9]],
-      [plafond, [3, 3]],
+      [dallage, [6, 6]],
+      [paroi, [6, ETAGE]],
+      [plafond, [6, 6]],
+      [frise, [4, 0.8]],
       [verriere, [3, 3]],
     ]);
     const ajouter = (m: Material, g: BufferGeometry) => {
@@ -612,7 +1145,7 @@ export function creerScene(o: OptionsScene): Scene {
     /** Un panneau plat, face à la direction donnée. */
     const panneau = (
       m: Material,
-      face: 'x+' | 'x-' | 'z+' | 'z-' | 'y-',
+      face: 'x+' | 'x-' | 'z+' | 'z-' | 'y+' | 'y-',
       a0: number,
       a1: number,
       b0: number,
@@ -626,6 +1159,7 @@ export function creerScene(o: OptionsScene): Scene {
       else if (face === 'x-') g.rotateY(-Math.PI / 2).translate(c, mb, ma);
       else if (face === 'z+') g.translate(ma, mb, c);
       else if (face === 'z-') g.rotateY(Math.PI).translate(ma, mb, c);
+      else if (face === 'y+') g.rotateX(-Math.PI / 2).translate(ma, c, mb);
       else g.rotateX(Math.PI / 2).translate(ma, c, mb);
       ajouter(m, g);
     };
@@ -633,7 +1167,9 @@ export function creerScene(o: OptionsScene): Scene {
     const L = DEMI_LARGEUR;
     // ---------- Dehors : le parvis, l'escalier, le portique, la façade ----------
 
-    boite(marbre, -L - 6, L + 6, Y_PARVIS - 3, Y_PARVIS, Z_FIN_PARVIS, Z_PARVIS);
+    // Le parvis : le même pavement qu'à l'intérieur, cerclé de marbre.
+    boite(marbre, -L - 6, L + 6, Y_PARVIS - 3, Y_PARVIS - 0.02, Z_FIN_PARVIS, Z_PARVIS);
+    panneau(dallage, 'y+', -L - 6, L + 6, Z_PARVIS, Z_FIN_PARVIS, Y_PARVIS);
     const marches = 12;
     for (let k = 0; k < marches; k++) {
       const z0 = Z_PARVIS - ((Z_PARVIS - Z_MARCHES) * k) / marches;
@@ -659,6 +1195,8 @@ export function creerScene(o: OptionsScene): Scene {
     boite(marbre, DEMI_PORTE, L, -0.5, HAUT, E, 0);
     boite(marbre, -DEMI_PORTE, DEMI_PORTE, HAUTEUR_PORTE, HAUT, E, 0);
     boite(or, -L - E - 0.4, L + E + 0.4, HAUT - 0.2, HAUT + 0.6, E + 0.4, Z_FOND - E - 0.4);
+    // Sous la corniche, tout autour, une frise de lapis à rinceaux d'or.
+    boite(frise, -L - E - 0.2, L + E + 0.2, HAUT - 1.0, HAUT - 0.2, E + 0.2, Z_FOND - E - 0.2);
     boite(marbre, -L - E - 0.2, L + E + 0.2, HAUT + 0.6, HAUT + 1.6, E + 0.2, Z_FOND - E - 0.2);
     // Le toit, sauf au-dessus de l'atrium : la verrière y laisse entrer le ciel.
     boite(marbre, -L, -X_BALCON, HAUT, HAUT + 0.6, 0, Z_FOND);
@@ -673,67 +1211,110 @@ export function creerScene(o: OptionsScene): Scene {
     const XP = 24;
     const ZP0 = 1;
     const ZP1 = 7.6;
-    boite(marbre, -XP, XP, 22, 23.4, ZP1, ZP0);
-    boite(or, -XP - 0.3, XP + 0.3, 23.4, 23.8, ZP1 + 0.3, ZP0);
-    boite(marbre, -XP - 0.6, XP + 0.6, 23.8, 24.6, ZP1 + 0.6, ZP0);
+    boite(marbre, -XP, XP, HP, HP + 0.2, ZP1, ZP0);
+    boite(frise, -XP, XP, HP + 0.2, HP + 1.0, ZP1, ZP0);
+    boite(marbre, -XP, XP, HP + 1.0, HP + 1.4, ZP1, ZP0);
+    boite(or, -XP - 0.3, XP + 0.3, HP + 1.4, HP + 1.8, ZP1 + 0.3, ZP0);
+    boite(marbre, -XP - 0.6, XP + 0.6, HP + 1.8, HP + 2.6, ZP1 + 0.6, ZP0);
     {
       const forme = new Shape();
       forme.moveTo(-XP - 0.6, 0);
       forme.lineTo(XP + 0.6, 0);
-      forme.lineTo(0, 7.5);
+      forme.lineTo(0, 8.5);
       forme.closePath();
       ajouter(
         marbre,
         new ExtrudeGeometry(forme, { depth: ZP1 + 0.6 - ZP0, bevelEnabled: false }).translate(
           0,
-          24.6,
+          HP + 2.6,
           ZP0,
         ),
+      );
+      // Le tympan, en retrait : un fond de lapis où brille un soleil d'or.
+      const tympan = new Shape();
+      tympan.moveTo(-XP + 1.6, 0);
+      tympan.lineTo(XP - 1.6, 0);
+      tympan.lineTo(0, 7.2);
+      tympan.closePath();
+      ajouter(
+        lapis,
+        new ExtrudeGeometry(tympan, { depth: 0.1, bevelEnabled: false }).translate(
+          0,
+          HP + 2.9,
+          ZP1 + 0.6,
+        ),
+      );
+      ajouter(
+        or,
+        new CylinderGeometry(1.6, 1.6, 0.25, 32)
+          .rotateX(Math.PI / 2)
+          .translate(0, HP + 5.2, ZP1 + 0.75),
       );
     }
 
     // ---------- Dedans : sols, plafonds, parois ----------
 
     boite(dallage, -L, L, -0.6, 0, 0, Z_FOND);
+    // Les rambardes : le long des balcons, sauf où s'ouvrent les passerelles, et au bord des
+    // passerelles, sauf où arrivent les escaliers. Le plan (plan.ts) en tient le même compte.
+    const zMur = Z_VESTIBULE - MUR_VESTIBULE;
+    const xr = X_BALCON + 0.22;
+    const rambardes: { long: 'x' | 'z'; c: number; de: number; a: number; y: number }[] = [];
+    for (const p of PASSERELLES) {
+      const y = p.etage * ETAGE;
+      const zp0 = Math.max(p.z0, p.z1);
+      const zp1 = Math.min(p.z0, p.z1);
+      for (const s of [-1, 1]) {
+        rambardes.push({ long: 'z', c: s * xr, de: zMur, a: zp0, y });
+        if (zp1 > Z_FOND + 1) rambardes.push({ long: 'z', c: s * xr, de: zp1, a: Z_FOND, y });
+      }
+    }
+    {
+      const y1 = ETAGE;
+      const zb = ESCALIER_BAS.zHaut;
+      for (const [de, a] of [
+        [-xr, ESCALIER_BAS.x0],
+        [ESCALIER_BAS.x1, ESCALIER_HAUT.x0],
+        [ESCALIER_HAUT.x1, xr],
+      ] as const)
+        rambardes.push({ long: 'x', c: zb, de, a, y: y1 });
+      const y2 = 2 * ETAGE;
+      const zh = ESCALIER_HAUT.zHaut;
+      rambardes.push({ long: 'x', c: zh + 6, de: -xr, a: xr, y: y2 });
+      rambardes.push({ long: 'x', c: zh, de: -xr, a: ESCALIER_HAUT.x0, y: y2 });
+      rambardes.push({ long: 'x', c: zh, de: ESCALIER_HAUT.x1, a: xr, y: y2 });
+    }
+    for (const ra of rambardes) {
+      const [a0, a1] = [Math.min(ra.de, ra.a), Math.max(ra.de, ra.a)];
+      if (ra.long === 'z') {
+        boite(marbre, ra.c - 0.18, ra.c + 0.18, ra.y + 1.0, ra.y + 1.2, a1, a0);
+        boite(or, ra.c - 0.22, ra.c + 0.22, ra.y - 0.9, ra.y + 0.05, a1, a0);
+      } else {
+        boite(marbre, a0, a1, ra.y + 1.0, ra.y + 1.2, ra.c - 0.18, ra.c + 0.18);
+        boite(or, a0, a1, ra.y - 0.9, ra.y + 0.05, ra.c - 0.22, ra.c + 0.22);
+      }
+    }
     for (const etage of [1, 2]) {
       const y = etage * ETAGE;
       for (const s of [-1, 1]) {
         boite(dallage, s * L, s * X_BALCON, y - 0.6, y, Z_VESTIBULE, Z_FOND);
         panneau(plafond, 'y-', s * L, s * X_BALCON, Z_VESTIBULE, Z_FOND, y - 0.62);
-        // Le bord du balcon, doré.
-        boite(or, s * X_BALCON, s * (X_BALCON + 0.25), y - 0.9, y + 0.05, Z_VESTIBULE, Z_FOND);
-        // La rambarde : une main courante sur des balustres.
-        boite(
-          marbre,
-          s * (X_BALCON + 0.05),
-          s * (X_BALCON + 0.4),
-          y + 1.0,
-          y + 1.2,
-          Z_VESTIBULE,
-          Z_FOND,
-        );
       }
     }
-    boite(dallage, -X_BALCON, X_BALCON, ETAGE - 0.6, ETAGE, ESCALIER_BAS.zHaut, Z_FOND);
-    panneau(plafond, 'y-', -X_BALCON, X_BALCON, ESCALIER_BAS.zHaut, Z_FOND, ETAGE - 0.62);
-    boite(
-      dallage,
-      -X_BALCON,
-      X_BALCON,
-      2 * ETAGE - 0.6,
-      2 * ETAGE,
-      ESCALIER_HAUT.zHaut + 6,
-      ESCALIER_HAUT.zHaut,
-    );
+    for (const p of PASSERELLES) {
+      const y = p.etage * ETAGE;
+      boite(dallage, -X_BALCON, X_BALCON, y - 0.6, y, p.z0, p.z1);
+      panneau(plafond, 'y-', -X_BALCON, X_BALCON, p.z0, p.z1, y - 0.62);
+    }
     panneau(plafond, 'y-', -L, L, 0, Z_VESTIBULE, HAUT - 0.02);
     for (const s of [-1, 1])
       panneau(plafond, 'y-', s * L, s * X_BALCON, Z_VESTIBULE, Z_FOND, HAUT - 0.02);
-    // Les escaliers : seize marches chacun, et leur limon d'or.
+    // Les escaliers : vingt marches chacun, et leur limon d'or.
     for (const [esc, y0] of [
       [ESCALIER_BAS, 0],
       [ESCALIER_HAUT, ETAGE],
     ] as const) {
-      const n = 16;
+      const n = 20;
       for (let k = 0; k < n; k++) {
         const za = esc.zBas + ((esc.zHaut - esc.zBas) * k) / n;
         const zb = esc.zBas + ((esc.zHaut - esc.zBas) * (k + 1)) / n;
@@ -758,7 +1339,7 @@ export function creerScene(o: OptionsScene): Scene {
         ajouter(or, g);
       }
     }
-    // Les parois : un pan de porphyre par étage, tout autour.
+    // Les parois peintes, tout autour, un registre par étage.
     const R = 0.05;
     panneau(paroi, 'x+', 0, Z_FOND, 0, HAUT, -L + R);
     panneau(paroi, 'x-', 0, Z_FOND, 0, HAUT, L - R);
@@ -768,29 +1349,24 @@ export function creerScene(o: OptionsScene): Scene {
     panneau(paroi, 'z-', -DEMI_PORTE, DEMI_PORTE, HAUTEUR_PORTE, HAUT, -R);
     // Le mur du vestibule, aux étages : il ferme les ailes du côté de l'entrée.
     for (const s of [-1, 1]) {
-      boite(marbre, s * L, s * X_BALCON, ETAGE - 0.6, HAUT, Z_VESTIBULE, Z_VESTIBULE - 0.6);
-      panneau(paroi, 'z+', s * L, s * X_BALCON, ETAGE, HAUT, Z_VESTIBULE - 0.65);
+      boite(marbre, s * L, s * X_BALCON, ETAGE - 0.6, HAUT, Z_VESTIBULE, zMur);
+      panneau(paroi, 'z+', s * L, s * X_BALCON, ETAGE, HAUT, zMur - 0.05);
     }
-    // L'entablement au-dessus de chaque colonnade.
+    // L'entablement au-dessus de chaque colonnade : architrave d'or, frise de lapis, corniche.
     for (let etage = 0; etage < 3; etage++) {
       const y = etage * ETAGE;
       for (const s of [-1, 1]) {
-        boite(
-          marbre,
-          s * (X_ATRIUM - 0.8),
-          s * (X_ATRIUM + 0.8),
-          y + 7.6,
-          y + 8.4,
-          Z_VESTIBULE - 0.6,
-          Z_FOND,
-        );
+        const x0 = s * (X_ATRIUM - 0.8);
+        const x1 = s * (X_ATRIUM + 0.8);
+        boite(or, x0, x1, y + COLONNADE - 0.14, y + COLONNADE, zMur, Z_FOND);
+        boite(frise, x0, x1, y + COLONNADE, y + COLONNADE + 0.8, zMur, Z_FOND);
         boite(
           or,
-          s * (X_ATRIUM - 0.9),
-          s * (X_ATRIUM + 0.9),
-          y + 7.5,
-          y + 7.65,
-          Z_VESTIBULE - 0.6,
+          s * (X_ATRIUM - 0.95),
+          s * (X_ATRIUM + 0.95),
+          y + COLONNADE + 0.8,
+          y + ETAGE - 0.6,
+          zMur,
           Z_FOND,
         );
       }
@@ -810,23 +1386,24 @@ export function creerScene(o: OptionsScene): Scene {
       scene.add(im);
     };
     {
-      const [fut, chap] = colonne(22, 1.05, 24);
+      const [fut, chap] = colonne(HP, 1.25, 24);
       const places: Vector3[] = [];
       for (let k = 0; k < 8; k++) places.push(new Vector3(-21 + k * 6, 0, 6));
       instances(fut, marbre, places);
       instances(chap, or, places);
     }
     {
-      const [fut, chap] = colonne(7.6, 0.6, niveau === 'diorama' ? 12 : 20);
+      // Les colonnes intérieures, de giallo antico : du jaune veiné de rouge, pas du gris.
+      const [fut, chap] = colonne(COLONNADE - 0.14, 0.75, niveau === 'diorama' ? 12 : 20);
       const places: Vector3[] = [];
       for (let etage = 0; etage < 3; etage++) {
         for (const c of placesColonnes()) places.push(new Vector3(c.x, etage * ETAGE, c.z));
       }
-      instances(fut, marbre, places);
+      instances(fut, giallo, places);
       instances(chap, or, places);
     }
     if (r.decor) {
-      // Les balustres des balcons.
+      // Les balustres, sous chaque main courante.
       const g = profil(
         [
           [0.12, 0],
@@ -839,11 +1416,10 @@ export function creerScene(o: OptionsScene): Scene {
         8,
       );
       const places: Vector3[] = [];
-      for (const etage of [1, 2]) {
-        for (const s of [-1, 1]) {
-          for (let z = Z_VESTIBULE - 0.5; z > Z_FOND; z -= 0.6) {
-            places.push(new Vector3(s * (X_BALCON + 0.22), etage * ETAGE, z));
-          }
+      for (const ra of rambardes) {
+        const [a0, a1] = [Math.min(ra.de, ra.a), Math.max(ra.de, ra.a)];
+        for (let v = a0 + 0.3; v < a1 - 0.1; v += 0.6) {
+          places.push(ra.long === 'z' ? new Vector3(ra.c, ra.y, v) : new Vector3(v, ra.y, ra.c));
         }
       }
       instances(g, marbre, places);
@@ -965,35 +1541,34 @@ export function creerScene(o: OptionsScene): Scene {
       for (const z of [-24, -36, -78]) for (const x of [-8.5, 8.5]) statue(x, 0, z);
     }
 
-    // Les tentures qui tombent des balcons, et le nom de chaque salle.
-    const tentures: [string, number, number, number][] = [];
+    // Les tentures qui tombent des balcons : une géométrie, une matière par couleur.
+    const geoTenture = garder(new PlaneGeometry(2.6, ETAGE - 1.8));
+    const matTentures = new Map<string, MeshLambertMaterial>();
     for (const etage of [1, 2]) {
-      for (const s of [-1, 1]) {
-        for (const z of [-27, -45, -75])
-          tentures.push([etage % 2 ? '#24407a' : '#7a2f25', s, z, etage]);
-      }
-    }
-    const texTentures = new Map<string, CanvasTexture>();
-    for (const [teinte, s, z, etage] of tentures) {
-      let tex = texTentures.get(teinte);
-      if (!tex) {
-        tex = garder(texteTenture(teinte));
-        texTentures.set(teinte, tex);
-      }
-      const m = new Mesh(
-        garder(new PlaneGeometry(2.2, 8.4)),
-        garder(
+      const teinte = etage % 2 ? LAPIS : CRAMOISI;
+      let m = matTentures.get(teinte);
+      if (!m) {
+        m = garder(
           new MeshLambertMaterial({
-            map: tex,
+            map: garder(texteTenture(teinte)),
             transparent: true,
             alphaTest: 0.5,
             side: DoubleSide,
+            emissive: '#ffffff',
+            emissiveIntensity: 0.25,
           }),
-        ),
-      );
-      m.position.set(s * (X_BALCON + 0.3), etage * ETAGE - 4.4, z);
-      m.rotation.y = s > 0 ? -Math.PI / 2 : Math.PI / 2;
-      scene.add(m);
+        );
+        if (m.map) m.emissiveMap = m.map;
+        matTentures.set(teinte, m);
+      }
+      for (const s of [-1, 1]) {
+        for (const z of [-27, -37, -57]) {
+          const t = new Mesh(geoTenture, m);
+          t.position.set(s * (X_BALCON - 0.05), etage * ETAGE - 0.9 - (ETAGE - 1.8) / 2, z);
+          t.rotation.y = s > 0 ? -Math.PI / 2 : Math.PI / 2;
+          scene.add(t);
+        }
+      }
     }
     const plaque = (
       texte: string,
@@ -1021,12 +1596,21 @@ export function creerScene(o: OptionsScene): Scene {
       m.rotation.y = lacet;
       scene.add(m);
     };
-    plaque('RÉMANENCE', 0, 22.7, ZP1 + 0.02, 0, 1.15, '#24407a', '#ecba50');
-    plaque('MVSÉE · DES · RÉVSSITES · DE · L’HVMANITÉ', 0, 18.5, E + 0.02, 0, 0.9, null, '#9a6a14');
+    plaque('RÉMANENCE', 0, HP + 0.6, ZP1 + 0.02, 0, 1.15, '#1d4fa6', '#f7d97a');
+    plaque(
+      'MVSÉE · DES · RÉVSSITES · DE · L’HVMANITÉ',
+      0,
+      HAUTEUR_PORTE + 4,
+      E + 0.02,
+      0,
+      1.0,
+      null,
+      '#9a6a14',
+    );
     for (const aile of disposition.ailes) {
       const salle = o.salles.find((x) => x.id === aile.salle);
       if (!salle) continue;
-      const y = aile.etage * ETAGE + 8;
+      const y = aile.etage * ETAGE + COLONNADE + 0.4;
       const s = aile.cote;
       // Sur l'entablement, côté atrium : on lit le nom de la salle depuis les balcons d'en face.
       plaque(
@@ -1036,19 +1620,19 @@ export function creerScene(o: OptionsScene): Scene {
         -42,
         s > 0 ? -Math.PI / 2 : Math.PI / 2,
         0.62,
-        '#24407a',
-        '#ecba50',
+        IVOIRE,
+        LAPIS,
       );
       // Et dans la salle, à l'entrée.
       plaque(
         salle.nom.toUpperCase(),
         s * (L - 0.1),
-        aile.etage * ETAGE + 6.2,
+        aile.etage * ETAGE + 9.75,
         -19,
         s > 0 ? -Math.PI / 2 : Math.PI / 2,
-        0.75,
-        '#efe7d8',
-        '#7a2f25',
+        0.9,
+        IVOIRE,
+        CRAMOISI,
       );
     }
 
@@ -1224,10 +1808,26 @@ export function creerScene(o: OptionsScene): Scene {
     let portes = dehors ? 0 : 1;
     let portesVoulues = portes;
     const pos: Position = { ...(dehors ? DEPART_DEHORS : DEPART_DEDANS) };
+    /** Où le visiteur veut regarder ; la caméra (lacetVu, tangageVu) l'y rejoint en douceur. */
     let lacet = 0;
-    let tangage = dehors ? 0.13 : 0;
+    let tangage = dehors ? TANGAGE_DEHORS : 0;
+    let lacetVu = lacet;
+    let tangageVu = tangage;
+    /** La vitesse de marche (m/s), qui monte et retombe au lieu de sauter. */
+    const vitesse = { x: 0, z: 0 };
+    /** Ce qu'il reste à parcourir après la molette ou les boutons + et −. */
+    const elan = { x: 0, z: 0 };
+    /** Un saut (coupe, sortie, arrivée) : la caméra y est tout de suite, sans glisser. */
+    const caler = () => {
+      lacetVu = lacet;
+      tangageVu = tangage;
+      vitesse.x = vitesse.z = 0;
+      elan.x = elan.z = 0;
+    };
     let yYeux = pos.y + YEUX;
     let vol: Vol | null = null;
+    /** Après « Entrer », quand s'avancer : les portes s'ouvrent d'abord. 0 : rien en attente. */
+    let entreeA = 0;
     let fige = false;
     let vise: string | null = null;
     let survolId: string | null = null;
@@ -1246,12 +1846,15 @@ export function creerScene(o: OptionsScene): Scene {
         Object.assign(pos, a.arrivee);
         lacet = a.lacet;
         yYeux = pos.y + YEUX;
+        caler();
       }
     }
 
     function voler(vers: Position, lacetFin: number, tangageFin = 0, duree = 1.6): void {
       fige = false;
       sale = true;
+      // Toute destination demandée remplace l'avancée vers le vestibule.
+      entreeA = 0;
       // Changer d'étage, ou un visiteur qui demande moins d'animations : on y est tout de suite.
       const autreEtage = Math.abs(vers.y - pos.y) > ETAGE / 2;
       if (reduit || autreEtage || duree <= 0) {
@@ -1259,6 +1862,7 @@ export function creerScene(o: OptionsScene): Scene {
         Object.assign(pos, vers);
         lacet = lacetFin;
         tangage = tangageFin;
+        caler();
         yYeux = pos.y + YEUX;
         return;
       }
@@ -1285,10 +1889,26 @@ export function creerScene(o: OptionsScene): Scene {
         voler(DEPART_DEDANS, 0, 0, 0);
       } else {
         // Les portes s'ouvrent d'abord ; on s'avance quand elles sont à demi ouvertes.
-        window.setTimeout(() => {
-          if (!detruite && !dehors) voler(DEPART_DEDANS, 0, 0, 3.2);
-        }, 900);
+        entreeA = performance.now() / 1000 + 0.9;
       }
+      sale = true;
+    }
+
+    /**
+     * Le visiteur reprend la main pendant un vol. S'il s'arrête au-dessus du vide (entre deux
+     * ailes, le vol traverse l'atrium), il rejoint la destination ; sinon, il pose le pied.
+     */
+    function interrompreVol(): void {
+      if (!vol) return;
+      const v = vol;
+      vol = null;
+      const ici = sol(pos.x, pos.z, pos.y, portes > 0.6);
+      if (ici === null) {
+        Object.assign(pos, v.vers);
+        lacet = v.lacetVers;
+        tangage = v.tangageVers;
+        caler();
+      } else pos.y = ici;
       sale = true;
     }
 
@@ -1302,6 +1922,9 @@ export function creerScene(o: OptionsScene): Scene {
       tire: boolean;
       pose: boolean;
       id: number;
+      /** L'appui tenu sur un trait pas encore choisi : il le choisit, puis la pose commence. */
+      attente: number;
+      choisi: boolean;
     } | null = null;
     const projete = new Vector3();
 
@@ -1337,7 +1960,11 @@ export function creerScene(o: OptionsScene): Scene {
     toileGl.addEventListener(
       'pointerdown',
       (e) => {
-        toileGl.setPointerCapture(e.pointerId);
+        try {
+          toileGl.setPointerCapture(e.pointerId);
+        } catch {
+          // Un pointeur déjà relâché : l'appui se suit sans capture.
+        }
         appui = {
           x: e.clientX,
           y: e.clientY,
@@ -1346,11 +1973,23 @@ export function creerScene(o: OptionsScene): Scene {
           tire: false,
           pose: false,
           id: e.pointerId,
+          attente: 0,
+          choisi: false,
         };
         const ici = viserAuPointeur(e.offsetX, e.offsetY);
         if (ici && ici === vise) {
           appui.pose = true;
           api.poser(true);
+        } else if (ici) {
+          const a = appui;
+          a.attente = window.setTimeout(() => {
+            a.attente = 0;
+            if (appui !== a || a.tire || a.pose || detruite) return;
+            a.choisi = true;
+            // La page ouvre la fiche et vise le trait ; l'appui continue en pose.
+            rappels.choisir(ici);
+            if (vise === ici && api.poser(true) === 0) a.pose = true;
+          }, 450);
         }
       },
       { signal },
@@ -1365,8 +2004,11 @@ export function creerScene(o: OptionsScene): Scene {
           appui.y = e.clientY;
           appui.dx += Math.abs(dx) + Math.abs(dy);
           if (appui.dx > 6) {
+            if (!appui.tire) {
+              rappels.deplacement?.();
+              interrompreVol();
+            }
             appui.tire = true;
-            vol = null;
             lacet -= dx * 0.0042;
             tangage = Math.min(1.2, Math.max(-1.2, tangage - dy * 0.0042));
             toileGl.style.cursor = 'grabbing';
@@ -1382,23 +2024,69 @@ export function creerScene(o: OptionsScene): Scene {
       if (!appui || appui.id !== e.pointerId) return;
       const a = appui;
       appui = null;
+      if (a.attente) window.clearTimeout(a.attente);
       toileGl.style.cursor = survolId ? 'pointer' : 'grab';
+      if (e.type !== 'pointerup' && !a.pose) return;
       if (a.pose) {
         if (api.poser(false) >= APPUI_INTERROMPU) rappels.poseInterrompue();
         return;
       }
-      if (a.tire) return;
+      if (a.tire || a.choisi) return;
       const ici = viserAuPointeur(e.offsetX, e.offsetY);
       if (ici) rappels.choisir(ici);
-      else rappels.fond();
+      else {
+        // Sans fiche ouverte, un clic sur le sol y mène, en marchant.
+        const libre = vise === null;
+        rappels.fond();
+        if (libre) allerAuSol(e.offsetX, e.offsetY);
+      }
     };
+
+    /** Le point du sol sous le pointeur, et le chemin jusqu'à lui, pas à pas. */
+    const rayon = new Vector3();
+    function allerAuSol(x: number, y: number): void {
+      rayon
+        .set((x / l) * 2 - 1, 1 - (y / h) * 2, 0.5)
+        .unproject(camera)
+        .sub(camera.position);
+      rayon.normalize();
+      if (rayon.y > -0.02) return;
+      const t = (pos.y - camera.position.y) / rayon.y;
+      let cx = camera.position.x + rayon.x * t;
+      let cz = camera.position.z + rayon.z * t;
+      const loin = Math.hypot(cx - pos.x, cz - pos.z);
+      if (loin > 40) {
+        cx = pos.x + ((cx - pos.x) * 40) / loin;
+        cz = pos.z + ((cz - pos.z) * 40) / loin;
+      }
+      // On marche vers le point jusqu'à ce qu'un mur, une rambarde ou un vide arrête.
+      let p: Position = { ...pos };
+      for (let i = 0; i < 120; i++) {
+        const dx = cx - p.x;
+        const dz = cz - p.z;
+        const d = Math.hypot(dx, dz);
+        if (d < 0.05) break;
+        const k = Math.min(1, 0.4 / d);
+        const suivant = marcher(p, p.x + dx * k, p.z + dz * k, portes > 0.6);
+        if (Math.hypot(suivant.x - p.x, suivant.z - p.z) < 0.01) break;
+        p = suivant;
+      }
+      const d = Math.hypot(p.x - pos.x, p.z - pos.z);
+      if (d < 0.5) return;
+      rappels.deplacement?.();
+      voler(p, lacet, tangage, Math.min(3, Math.max(0.7, d / 5)));
+    }
     toileGl.addEventListener('pointerup', lacher, { signal });
     toileGl.addEventListener('pointercancel', lacher, { signal });
+    toileGl.addEventListener('lostpointercapture', lacher, { signal });
     toileGl.addEventListener(
       'wheel',
       (e) => {
         e.preventDefault();
-        api.zoomer(Math.sign(e.deltaY) * 0.15);
+        rappels.deplacement?.();
+        const px =
+          e.deltaMode === 1 ? e.deltaY * 33 : e.deltaMode === 2 ? e.deltaY * 800 : e.deltaY;
+        api.zoomer(Math.max(-0.2, Math.min(0.2, px * 0.0012)));
       },
       { signal, passive: false },
     );
@@ -1416,10 +2104,20 @@ export function creerScene(o: OptionsScene): Scene {
           return;
         const k = e.key.toLowerCase();
         if (!TOUCHES.has(k)) return;
-        if (k.startsWith('arrow')) e.preventDefault();
+        if (k.startsWith('arrow')) {
+          // Les flèches gardent leur rôle sur les boutons et pour faire défiler la page.
+          const surScene =
+            !cible ||
+            cible === document.body ||
+            cible === document.documentElement ||
+            cible === toileGl;
+          if (!surScene) return;
+          e.preventDefault();
+        }
         touches.add(k);
         if (k !== 'shift') {
-          vol = null;
+          rappels.deplacement?.();
+          interrompreVol();
           fige = false;
         }
         sale = true;
@@ -1513,6 +2211,10 @@ export function creerScene(o: OptionsScene): Scene {
         porteG.rotation.y = portes * 1.35;
         porteD.rotation.y = -portes * 1.35;
       }
+      if (entreeA && t >= entreeA) {
+        entreeA = 0;
+        if (!dehors) voler(DEPART_DEDANS, 0, 0, 3.2);
+      }
       // Le vol vers un souvenir, une salle, l'entrée.
       if (vol && !fige) {
         const k = Math.min(1, (t - vol.debut) / vol.duree);
@@ -1522,22 +2224,48 @@ export function creerScene(o: OptionsScene): Scene {
         pos.y = vol.de.y + (vol.vers.y - vol.de.y) * e;
         lacet = vol.lacetDe + (vol.lacetVers - vol.lacetDe) * e;
         tangage = vol.tangageDe + (vol.tangageVers - vol.tangageDe) * e;
+        lacetVu = lacet;
+        tangageVu = tangage;
         if (k >= 1) vol = null;
         bouge = true;
       }
-      // La marche au clavier.
+      // La marche au clavier : on accélère et on freine, comme un pas qui s'engage.
       const avant =
         (touches.has('z') || touches.has('w') || touches.has('arrowup') ? 1 : 0) -
         (touches.has('s') || touches.has('arrowdown') ? 1 : 0);
       const cote = (touches.has('d') ? 1 : 0) - (touches.has('q') || touches.has('a') ? 1 : 0);
+      const voulue = { x: 0, z: 0 };
       if (avant || cote) {
-        const v = VITESSE * (touches.has('shift') ? 2 : 1) * dt;
+        const v = VITESSE * (touches.has('shift') ? 2 : 1);
         const n = Math.hypot(avant, cote);
         const fx = -Math.sin(lacet);
         const fz = -Math.cos(lacet);
-        const dx = ((fx * avant - fz * cote) / n) * v;
-        const dz = ((fz * avant + fx * cote) / n) * v;
-        avancer(dx, dz);
+        voulue.x = ((fx * avant - fz * cote) / n) * v;
+        voulue.z = ((fz * avant + fx * cote) / n) * v;
+      }
+      const prise = reduit ? 1 : 1 - Math.exp(-dt * 8);
+      vitesse.x += (voulue.x - vitesse.x) * prise;
+      vitesse.z += (voulue.z - vitesse.z) * prise;
+      if (Math.hypot(vitesse.x, vitesse.z) < 0.03 && !avant && !cote) vitesse.x = vitesse.z = 0;
+      let mx = vitesse.x * dt;
+      let mz = vitesse.z * dt;
+      if (elan.x || elan.z) {
+        const part = reduit ? 1 : 1 - Math.exp(-dt * 6);
+        mx += elan.x * part;
+        mz += elan.z * part;
+        elan.x *= 1 - part;
+        elan.z *= 1 - part;
+        if (Math.hypot(elan.x, elan.z) < 0.01) elan.x = elan.z = 0;
+      }
+      if (mx || mz) {
+        avancer(mx, mz, false);
+        bouge = true;
+      }
+      // Le regard rejoint sa cible en douceur : ni à-coups au glisser, ni secousses.
+      if (Math.abs(lacet - lacetVu) > 1e-4 || Math.abs(tangage - tangageVu) > 1e-4) {
+        const suivi = reduit ? 1 : 1 - Math.exp(-dt * 12);
+        lacetVu += (lacet - lacetVu) * suivi;
+        tangageVu += (tangage - tangageVu) * suivi;
         bouge = true;
       }
       // Les yeux suivent les pieds, en douceur dans l'escalier.
@@ -1547,7 +2275,7 @@ export function creerScene(o: OptionsScene): Scene {
         bouge = true;
       }
       camera.position.set(pos.x, yYeux, pos.z);
-      camera.rotation.set(tangage, lacet, 0);
+      camera.rotation.set(tangageVu, lacetVu, 0);
 
       // Les souvenirs : la pose, le souffle, la part dessinée.
       if (pose) {
@@ -1579,7 +2307,8 @@ export function creerScene(o: OptionsScene): Scene {
         const p = Math.max(0.02, Math.min(1, tr.part));
         tr.tube.geometry.setDrawRange(0, Math.max(1, Math.round(p * tr.segments)) * tr.radiaux * 6);
         const ici = tr.id === survolId || tr.id === vise ? 1 : 0;
-        tr.survol += (ici - tr.survol) * Math.min(1, dt * 7);
+        const survolAvant = tr.survol;
+        tr.survol = reduit ? ici : tr.survol + (ici - tr.survol) * Math.min(1, dt * 7);
         tr.frisson *= Math.exp(-dt * 2.4);
         const souffle = reduit ? 1 : 1 + 0.08 * Math.sin(t * 0.6 + tr.phase * 6.28);
         tr.tube.material.color
@@ -1592,7 +2321,8 @@ export function creerScene(o: OptionsScene): Scene {
           tr.aura.material.opacity =
             (0.12 + 0.12 * tr.survol + 0.3 * tr.frisson) * souffle * (0.4 + 0.6 * tr.partReelle);
         }
-        if (tr.frisson > 0.01 || tr.survol > 0.01) bouge = true;
+        if (tr.frisson > 0.01 || Math.abs(ici - tr.survol) > 0.01) bouge = true;
+        else if (tr.survol !== survolAvant) sale = true;
       }
       if (ondeDebut >= 0) {
         const age = t - ondeDebut;
@@ -1618,7 +2348,8 @@ export function creerScene(o: OptionsScene): Scene {
     }
 
     /** Un pas, ou plusieurs s'il est long : jamais à travers un mur. */
-    function avancer(dx: number, dz: number): void {
+    function avancer(dx: number, dz: number, interrompre = true): void {
+      if (interrompre) interrompreVol();
       const d = Math.hypot(dx, dz);
       const n = Math.max(1, Math.ceil(d / 0.3));
       const etaitDehors = pos.z > 0.6;
@@ -1695,9 +2426,19 @@ export function creerScene(o: OptionsScene): Scene {
         fige = false;
         if (pose && pose.id !== id && pose.phase === 'monte') pose.phase = 'retour';
         const t = id ? traces.get(id) : undefined;
+        const avant = vise ? traces.get(vise) : undefined;
         vise = t ? t.id : null;
         sale = true;
-        if (!t) return;
+        if (!t) {
+          // La fiche se ferme : on recule au milieu de la salle, le regard le long de l'aile.
+          if (avant && !dehors) {
+            const cote = avant.centre.x < 0 ? -1 : 1;
+            const x = cote * (X_VITRINES - 11);
+            const z = avant.regard.z;
+            voler({ x, y: avant.regard.y, z }, lacetVers(x, z, cote * X_VITRINES, z - 16));
+          }
+          return;
+        }
         salleCourante = t.salle;
         if (dehors) entrerDans(true);
         // Sur un écran large, le cartel occupe la droite : le souvenir se range à gauche.
@@ -1718,14 +2459,16 @@ export function creerScene(o: OptionsScene): Scene {
       },
       zoomer(pas) {
         fige = false;
-        vol = null;
+        interrompreVol();
         if (dehors && pas < 0 && pos.z < 16) {
           entrerDans(false);
           rappels.porte(true);
           return;
         }
         const d = -pas * 12;
-        avancer(-Math.sin(lacet) * d, -Math.cos(lacet) * d);
+        elan.x += -Math.sin(lacet) * d;
+        elan.z += -Math.cos(lacet) * d;
+        sale = true;
       },
       allerA(annee) {
         const a = aile(salleCourante);
@@ -1781,9 +2524,9 @@ export function creerScene(o: OptionsScene): Scene {
       onde(id) {
         const t = traces.get(id);
         if (!t) return;
-        t.frisson = 1;
         sale = true;
         if (reduit) return;
+        t.frisson = 1;
         onde.position.set(t.centre.x, Math.floor(t.centre.y / ETAGE) * ETAGE + 0.03, t.centre.z);
         onde.material.color.copy(t.couleur);
         onde.visible = true;
@@ -1818,9 +2561,13 @@ export function creerScene(o: OptionsScene): Scene {
       entrer(coupe) {
         fige = false;
         if (!dehors) {
-          if (coupe && vol) {
+          if (coupe && entreeA) {
+            portes = 1;
+            voler(DEPART_DEDANS, 0, 0, 0);
+          } else if (coupe && vol) {
             Object.assign(pos, vol.vers);
             lacet = vol.lacetVers;
+            caler();
             vol = null;
           }
           return;
@@ -1831,6 +2578,7 @@ export function creerScene(o: OptionsScene): Scene {
         if (dehors) return;
         dehors = true;
         vise = null;
+        entreeA = 0;
         portesVoulues = 0;
         if (reduit) portes = 0;
         // Ressortir : on se retrouve sur le parvis, face aux portes qui se referment.
@@ -1838,7 +2586,8 @@ export function creerScene(o: OptionsScene): Scene {
         Object.assign(pos, DEPART_DEHORS);
         yYeux = pos.y + YEUX;
         lacet = 0;
-        tangage = 0.13;
+        tangage = TANGAGE_DEHORS;
+        caler();
         sale = true;
       },
       detruire: liberer,
