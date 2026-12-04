@@ -126,3 +126,33 @@ test('un navigateur ne reçoit pas le texte d’une salle inconnue', async () =>
   expect(reponse.status).toBe(404);
   expect(await reponse.text()).not.toContain('Salle inconnue');
 });
+
+test('un GET sur raviver donne au terminal la commande avec -X POST', async () => {
+  const serveur = await app();
+  const reponse = await serveur.request('/souvenirs/onde-gravitationnelle-2015/raviver', {
+    headers: CURL,
+  });
+  expect(reponse.status).toBe(405);
+  expect(reponse.headers.get('content-type')).toBe('text/plain; charset=utf-8');
+  expect(reponse.headers.get('allow')).toBe('POST');
+  expect(await reponse.text()).toContain(
+    'curl -sL -X POST http://localhost/souvenirs/onde-gravitationnelle-2015/raviver',
+  );
+  const memoire = (await (await serveur.request('/api/memoire')).json()) as {
+    souvenirs: Record<string, { ravivages: number }>;
+  };
+  expect(memoire.souvenirs['onde-gravitationnelle-2015']?.ravivages).toBe(0);
+});
+
+test('un GET sur raviver d’un souvenir inconnu ne recopie pas l’identifiant', async () => {
+  const reponse = await (await app()).request('/souvenirs/x;rm/raviver', { headers: CURL });
+  expect(reponse.status).toBe(404);
+  expect(await reponse.text()).not.toContain('x;rm');
+});
+
+test('un navigateur ne reçoit pas la réponse du terminal sur raviver', async () => {
+  const reponse = await (await app()).request('/souvenirs/onde-gravitationnelle-2015/raviver', {
+    headers: NAVIGATEUR,
+  });
+  expect(await reponse.text()).not.toContain('requête POST');
+});
