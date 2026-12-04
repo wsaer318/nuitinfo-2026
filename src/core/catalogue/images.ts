@@ -80,8 +80,8 @@ export const IMAGES: Readonly<Record<string, ImageSouvenir>> = {
   'cartographes-haiti-2010': archive(
     'cartographes-haiti-2010',
     'La carte OpenStreetMap de Port-au-Prince quatre jours après le séisme de janvier 2010 : routes et rues tracées par les bénévoles.',
-    'Mikel Maron, données des contributeurs OpenStreetMap',
-    'CC BY 2.0',
+    'Mikel Maron (capture, CC BY 2.0) ; carte © contributeurs OpenStreetMap',
+    'CC BY-SA 2.0',
     `${COMMONS}OpenStreetMap_Haiti_20090114.png`,
     [900, 726],
   ),
@@ -135,7 +135,7 @@ export const IMAGES: Readonly<Record<string, ImageSouvenir>> = {
   ),
   'ecole-flottante-makoko-2013': archive(
     'ecole-flottante-makoko-2013',
-    'Des élèves de l’école Whayinna de Makoko, en chemise blanche, dansent pour la fête de fin d’année.',
+    'Des élèves de l’école Whayinna de Makoko, en chemise blanche, dansent à la fête de fin d’année du 2 août 2015.',
     'CEE-HOPE Nigeria',
     'CC BY-SA 4.0',
     `${COMMONS}CEE-HOPE_NIGERIA_FOR_WIKI_LOVES_WOMEN%27S_PROJECT_IN_NIGERIA_3.jpg`,
@@ -175,10 +175,10 @@ export const IMAGES: Readonly<Record<string, ImageSouvenir>> = {
   ),
   'comete-borissov-2019': archive(
     'comete-borissov-2019',
-    'La comète interstellaire 2I/Borissov vue par le télescope Hubble : un noyau bleu entouré d’une chevelure diffuse, sur le noir.',
-    'NASA, ESA et D. Jewitt (UCLA)',
-    'Domaine public',
-    `${COMMONS}Comet_2I-Borisov_(2019-53-4578).tif`,
+    'La comète interstellaire 2I/Borissov vue par le télescope Hubble : une lueur bleue diffuse, sur le noir.',
+    'NASA, ESA, D. Jewitt (UCLA)',
+    'CC BY 4.0',
+    'https://esahubble.org/images/heic1918a/',
     [900, 900],
   ),
   'sanctuaire-palau-2020': archive(
