@@ -74,6 +74,13 @@ Un client MCP qui parle le transport HTTP n'a besoin que de l'adresse. Pour essa
 assistant, l'inspecteur officiel : `npx @modelcontextprotocol/inspector`, transport
 « Streamable HTTP », adresse du serveur, « Connect », puis l'onglet « Tools ».
 
+### Une démonstration réelle
+
+Claude Code, branché sur le site en ligne, a trouvé le souvenir le plus menacé, a décrit l'effet
+d'un ravivage sans rien faire, a demandé l'accord, puis l'a ravivé (visite v8 du registre). Les
+appels qu'il a choisis sont recopiés dans
+[`specs/003-ia-qu-a-demander/rendu.md`](../../../specs/003-ia-qu-a-demander/rendu.md#sur-le-site-en-ligne-le-4-décembre).
+
 ## Les outils
 
 | Outil | Ce qu'il fait | Arguments | Exemple de demande |
