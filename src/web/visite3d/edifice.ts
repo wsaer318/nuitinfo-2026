@@ -28,6 +28,7 @@ import {
   FogExp2,
   Group,
   HemisphereLight,
+  IcosahedronGeometry,
   InstancedMesh,
   type Material,
   Matrix4,
@@ -2097,7 +2098,27 @@ export function creerScene(o: OptionsScene): Scene {
         14,
       ).scale(1.25, 1, 0.75),
     );
-    const geoTete = garder(new SphereGeometry(0.25, 12, 9).scale(0.9, 1.15, 1));
+    // La tête, regard vers +z : le crâne, une chevelure bouclée (une sphère à facettes
+    // bosselée, posée haut et en arrière pour dégager le visage), l'arcade, le nez, le menton.
+    const chevelure = new IcosahedronGeometry(0.265, 2);
+    {
+      const p = chevelure.attributes.position;
+      if (p)
+        for (let i = 0; i < p.count; i++) {
+          const v = new Vector3(p.getX(i), p.getY(i), p.getZ(i));
+          const k = 1 + 0.07 * Math.sin(v.x * 41) * Math.sin(v.y * 37) * Math.sin(v.z * 43);
+          v.multiplyScalar(k);
+          p.setXYZ(i, v.x, v.y, v.z);
+        }
+      chevelure.computeVertexNormals();
+    }
+    const geoTete = [
+      new SphereGeometry(0.25, 12, 9).scale(0.9, 1.15, 1),
+      chevelure.scale(0.95, 1.05, 1).translate(0, 0.07, -0.05),
+      new BoxGeometry(0.2, 0.035, 0.05).translate(0, 0.07, 0.215),
+      new BoxGeometry(0.055, 0.12, 0.08).rotateX(-0.3).translate(0, -0.015, 0.235),
+      new SphereGeometry(0.08, 8, 6).scale(1, 0.8, 0.9).translate(0, -0.2, 0.16),
+    ].map(garder);
     const statue = (x: number, y: number, z: number, tourne = 0) => {
       contacts.push({ x, y, z, l: 2.2, p: 2.2 });
       boite(marbre, x - 0.62, x + 0.62, y, y + 0.22, z - 0.62, z + 0.62);
@@ -2110,7 +2131,14 @@ export function creerScene(o: OptionsScene): Scene {
           .rotateY(tourne)
           .translate(x, y + 1.64, z),
       );
-      ajouter(marbre, geoTete.clone().translate(x, y + 1.64 + 1.42, z));
+      for (const g of geoTete)
+        ajouter(
+          marbre,
+          g
+            .clone()
+            .rotateY(tourne)
+            .translate(x, y + 1.64 + 1.42, z),
+        );
     };
     /** Une amphore de terre cuite à anse d'or, sur un petit socle. */
     const geoAmphore = profil(
@@ -2255,7 +2283,8 @@ export function creerScene(o: OptionsScene): Scene {
     }
     // Les statues de l'atrium, entre les colonnes du rez-de-chaussée.
     if (r.decor) {
-      for (const z of [-24, -36, -78]) for (const x of [-8.5, 8.5]) statue(x, 0, z, Math.PI / 2);
+      for (const z of [-24, -36, -78])
+        for (const x of [-8.5, 8.5]) statue(x, 0, z, (-Math.sign(x) * Math.PI) / 2);
     }
 
     // Les pilastres de marbre à chapiteau d'or, en vrai relief, tous les six mètres le long
