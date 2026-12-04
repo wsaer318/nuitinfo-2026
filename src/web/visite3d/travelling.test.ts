@@ -206,7 +206,7 @@ describe('minuter', () => {
   });
 });
 
-/** Les volées latérales de l'escalier d'honneur, entre le palier et le premier étage. */
+/** Le palier de l'escalier d'honneur, où l'on se tourne vers une volée de retour. */
 function dansLesVolees(v: Oeil): boolean {
   return Math.abs(v.x) < 11.2 && v.z < PALIER.z0 + 1 && v.z > PALIER.z1 - 1;
 }

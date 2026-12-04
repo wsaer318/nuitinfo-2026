@@ -402,7 +402,12 @@ export function VisiteSeuil({
       phase: guide.phase,
       de: guide.phase === 'retour' ? (etape?.id ?? null) : (precedente?.id ?? null),
       vers: guide.phase === 'retour' ? null : (etape?.id ?? null),
-      ecoule: guide.ecoule,
+      // En cours, le temps déjà passé compte aussi celui de la course actuelle : une Scène
+      // recréée (autre niveau de rendu) reprend le chemin là où en est la visite.
+      ecoule:
+        guide.statut === 'en_cours'
+          ? guide.ecoule + Math.max(0, performance.now() - debutCourse.current)
+          : guide.ecoule,
       duree: dureePhase(ETAPES, guide.rang, guide.phase),
       enPause: guide.statut === 'en_pause',
     };

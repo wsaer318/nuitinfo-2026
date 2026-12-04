@@ -1,10 +1,14 @@
 import type { Etape } from './guide.ts';
 import {
   type Disposition,
+  ESCALIER_BAS,
   ETAGE,
   type Exposition,
   lacetVers,
+  PALIER,
   PAS_COLONNES,
+  RETOURS,
+  TREMIE_RETOUR,
   X_ATRIUM,
   YEUX,
   Z_FOND,
@@ -96,12 +100,13 @@ function colonnadeOuverte(etage: number, cote: number, z: number): boolean {
 }
 
 /**
- * Le bord de l'atrium : au rez-de-chaussée, ni dans l'escalier d'honneur ni contre ses
- * braseros ; au premier, pas au-dessus de l'arrivée des volées latérales.
+ * Le bord de l'atrium : au rez-de-chaussée, ni dans l'escalier d'honneur, ni sous ses
+ * volées de retour, ni contre ses braseros ; au premier, pas au-dessus de la trémie où
+ * montent les volées de retour.
  */
 function atriumOuvert(etage: number, z: number): boolean {
   if (etage === 0) return !(z < -46 && z > -66);
-  if (etage === 1) return z !== -63;
+  if (etage === 1) return !(z < RETOURS.zHaut && z > TREMIE_RETOUR.z0 - 0.5);
   return true;
 }
 
@@ -208,23 +213,44 @@ function reseauFixe(): Reseau {
     }
   }
   // Le hall, au sortir du vestibule ; le pied de l'escalier d'honneur, et l'escalier
-  // lui-même : la volée centrale, le palier, la volée de gauche, le premier étage.
+  // lui-même : la volée centrale, le palier, les volées de retour, le premier étage.
   ajouter(r, { id: HALL, p: { x: 0, y: 1.9, z: -19 }, vitesse: VITESSE.balcon });
   ajouter(r, { id: PIED, p: { x: 0, y: 1.9, z: -44 }, vitesse: VITESSE.escalier });
+  // Les yeux un peu au-dessus de la hauteur d'homme : jamais la tête dans les marches.
+  const y = (sol: number) => sol + YEUX + 0.3;
+  const milieuCentral = (ESCALIER_BAS.zBas + ESCALIER_BAS.zHaut) / 2;
+  const milieuPalier = (PALIER.z0 + PALIER.z1) / 2;
   const marches: Point[] = [
-    { x: 0, y: 2.6, z: -47.5 },
-    { x: 0, y: 7.2, z: -54.5 },
-    { x: 0, y: 10.8, z: -62.5 },
-    { x: -6.75, y: 12.4, z: -63 },
+    { x: 0, y: y(0), z: ESCALIER_BAS.zBas + 0.5 },
+    { x: 0, y: y(PALIER.y / 2), z: milieuCentral },
+    { x: 0, y: y(PALIER.y), z: milieuPalier },
   ];
   marches.forEach((p, i) => {
     ajouter(r, { id: `escalier:${i}`, p, vitesse: VITESSE.escalier });
-  });
-  relier(r, PIED, 'escalier:0');
-  marches.forEach((_, i) => {
     if (i > 0) relier(r, `escalier:${i - 1}`, `escalier:${i}`);
   });
-  relier(r, `escalier:${marches.length - 1}`, colonnade(1, -1, -63));
+  relier(r, PIED, 'escalier:0');
+  // Du palier, une volée de retour de chaque côté remonte vers l'entrée jusqu'au premier.
+  const xRetour = (RETOURS.x0 + RETOURS.x1) / 2;
+  const milieuRetour = (RETOURS.zBas + RETOURS.zHaut) / 2;
+  for (const c of [-1, 1]) {
+    const retour: Point[] = [
+      { x: c * xRetour, y: y(PALIER.y), z: milieuPalier },
+      { x: c * xRetour, y: y((PALIER.y + ETAGE) / 2), z: milieuRetour },
+      { x: c * xRetour, y: oeil(1), z: RETOURS.zHaut + 1.5 },
+    ];
+    retour.forEach((p, i) => {
+      ajouter(r, { id: `retour:${c}:${i}`, p, vitesse: VITESSE.escalier });
+      relier(
+        r,
+        i === 0 ? `escalier:${marches.length - 1}` : `retour:${c}:${i - 1}`,
+        `retour:${c}:${i}`,
+      );
+    });
+    const haut = `retour:${c}:${retour.length - 1}`;
+    relier(r, haut, balcon(1, c, -45));
+    relier(r, haut, colonnade(1, c, -45));
+  }
   relier(r, HALL, PIED);
   const [premier] = INTERVALLES;
   for (const c of [-1, 1]) {

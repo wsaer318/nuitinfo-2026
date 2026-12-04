@@ -3773,20 +3773,22 @@ export function creerScene(o: OptionsScene): Scene {
         ecart = null;
         // Le plan d'ouverture commence dehors, d'une coupe franche, comme au cinéma ; un
         // autre plan qui commence dedans alors qu'on est encore dehors y entre de même.
+        // Une Scène tout juste recréée (autre niveau de rendu) se pose de même sur le chemin.
         const ouverture = g.phase === 'trajet' && g.de === null;
-        const coupe = (ouverture && g.ecoule === 0) || (!ouverture && dehors);
+        const neuve = avant === null && g.ecoule > 0;
+        const coupe = (ouverture && g.ecoule === 0) || (!ouverture && dehors) || neuve;
+        const depart = suivreChemin({ ...g }, maintenant);
         if (coupe) {
-          ecart = null;
-          portes = ouverture ? 0 : 1;
+          const etaitDehors = dehors;
+          dehors = depart ? depart.z > 0.6 : ouverture;
+          // Les portes, comme si l'on avait suivi le chemin jusqu'ici.
+          portes = depart && depart.z > 18 ? 0 : 1;
+          if (ouverture && g.ecoule === 0) portes = 0;
           portesVoulues = portes;
-          if (!ouverture) {
-            dehors = false;
-            rappels.porte(true);
-          }
+          if (etaitDehors && !dehors) rappels.porte(true);
           return;
         }
         // Ailleurs, la caméra rejoint le chemin en douceur, d'où qu'elle parte.
-        const depart = suivreChemin({ ...g }, maintenant);
         if (!depart) return;
         const tour = 2 * Math.PI;
         const dl = lacetVu - depart.lacet;
