@@ -1,11 +1,12 @@
 import type { Source, Souvenir } from '../types.ts';
+import { IMAGES } from './images.ts';
 import { plume, signal } from './traits.ts';
 
 function releve(reference: string, lien: string): Source {
   return { reference, lien, consulteLe: '2026-12-03' };
 }
 
-export const SOUVENIRS: readonly Souvenir[] = [
+const CATALOGUE: readonly Souvenir[] = [
   {
     id: 'william-kamkwamba-2006',
     salle: 'cabinet',
@@ -802,3 +803,9 @@ export const SOUVENIRS: readonly Souvenir[] = [
       'Un fronton, des colonnes et des marches : le musée lui-même, le jour où il a ouvert ses portes.',
   },
 ];
+
+/** Le catalogue, chaque souvenir avec son image quand il en a une (`./images.ts`). */
+export const SOUVENIRS: readonly Souvenir[] = CATALOGUE.map((souvenir) => {
+  const image = IMAGES[souvenir.id];
+  return image ? { ...souvenir, image } : souvenir;
+});

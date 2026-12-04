@@ -19,6 +19,28 @@ export interface Source {
   consulteLe: string;
 }
 
+/** `archive` : document réel sous licence libre. `imaginee` : illustration générée pour un souvenir du futur. */
+export type NatureImage = 'archive' | 'imaginee';
+
+export interface CreditImage {
+  auteur: string;
+  /** Domaine public, CC0, CC BY ou CC BY-SA : jamais NC ni ND. */
+  licence: string;
+  /** Page de la source. Obligatoire pour une image d'archive. */
+  lien?: string;
+}
+
+export interface ImageSouvenir {
+  /** Servie par le site lui-même, sous `/souvenirs/`. */
+  chemin: string;
+  /** Ce que montre l'image, pour qui ne la voit pas. */
+  alt: string;
+  nature: NatureImage;
+  credit: CreditImage;
+  largeur: number;
+  hauteur: number;
+}
+
 export interface Souvenir {
   /** Stable une fois publié : les liens partagés et les défis en dépendent. */
   id: string;
@@ -36,6 +58,8 @@ export interface Souvenir {
   trait: readonly Point[];
   /** Ce que le trait représente, pour qui ne le voit pas. */
   evoque: string;
+  /** Une image d'archive pour un souvenir réel, une image imaginée pour un souvenir du futur. */
+  image?: ImageSouvenir;
 }
 
 /** `archive` : réussite réelle, sourcée. `rapporte` : souvenir du futur. */
