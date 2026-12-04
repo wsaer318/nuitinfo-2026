@@ -819,7 +819,7 @@ export function creerScene(o: OptionsScene): Scene {
     hote.appendChild(toileGl);
 
     const scene = new SceneThree();
-    scene.fog = new FogExp2(0xf6e8cc, 0.0055);
+    scene.fog = new FogExp2(0xf6e8cc, 0.0035);
     // Le plan proche à 30 cm : trois fois plus de précision au loin, et l'on ne colle
     // jamais son nez à un cartel.
     const camera = new PerspectiveCamera(62, l / h, 0.3, 500);
@@ -843,11 +843,11 @@ export function creerScene(o: OptionsScene): Scene {
     // Le sol renvoie une lumière dorée, pas grise : les plafonds et les murs restent chauds.
     // Avec les ombres, l'intérieur ne reçoit le soleil que par les fenêtres et la verrière :
     // le ciel l'éclaire d'autant plus.
-    const ciel = new HemisphereLight('#fff6e8', '#e0bb88', physique ? 1.5 : 1.0);
+    const ciel = new HemisphereLight('#fff6e8', '#e0bb88', physique ? 1.15 : 1.0);
     // Un soleil d'après-midi, bas, devant et à gauche : il dore la façade et entre en
     // flaques par les fenêtres de gauche, comme sur les images.
     const VERS_SOLEIL = new Vector3(-55, 55, 55);
-    const soleil = new DirectionalLight('#ffe2b0', physique ? 2.2 : 0.85);
+    const soleil = new DirectionalLight('#ffe2b0', physique ? 2.7 : 0.85);
     soleil.position.copy(VERS_SOLEIL).add(new Vector3(0, 10, -20));
     soleil.target.position.set(0, 10, -20);
     scene.add(ciel, soleil, soleil.target);
@@ -1015,6 +1015,20 @@ export function creerScene(o: OptionsScene): Scene {
     const or = matiere({ couleur: '#e3a93f', rugosite: 0.3, metallique: 1, lueur: '#6a440c' });
     const bronze = matiere({ couleur: '#4b3220', rugosite: 0.55, metallique: 1, lueur: '#1a0f06' });
     const terre = matiere({ couleur: '#94442c', rugosite: 0.7, metallique: 0, lueur: '#2e1006' });
+    /** Le vitrage des fenêtres feintes, dehors : sombre, il renvoie le ciel. */
+    const vitreFeinte = matiere({
+      couleur: '#7a8c9e',
+      rugosite: 0.08,
+      metallique: 0.85,
+      lueur: '#121a24',
+    });
+    const pelouse = matiere({
+      couleur: '#62803e',
+      rugosite: 1,
+      metallique: 0,
+      lueur: '#1e2a0c',
+      mate: true,
+    });
     const verriere = garder(
       new MeshBasicMaterial({ map: garder(texteVerriere()), fog: false, toneMapped: false }),
     );
@@ -1233,6 +1247,47 @@ export function creerScene(o: OptionsScene): Scene {
       );
       const rep: Repere = (a, d) => [s * (L + d), a];
       for (const b of baies) fenetre(rep, true, b);
+      // Dehors, la même cadence sur toute l'aile, comme sur l'image : là où un tableau
+      // occupe la travée, une fenêtre feinte (un vitrage sombre posé sur la pierre, avec
+      // ses meneaux et son chambranle) ; entre deux travées, un pilastre à chapiteau d'or.
+      for (let etage = 0; etage < 3; etage++) {
+        const y = etage * ETAGE;
+        const feintes = [-14, -20.5];
+        for (let z = -27; z > Z_FOND + 3; z -= 6)
+          if (!baies.some((b) => b.y0 === y + 1.4 && b.a === z)) feintes.push(z);
+        for (const a of feintes) {
+          const b: Baie = { a, y0: y + 1.4, l: 3.2, h: 4.8 };
+          const r = b.l / 2;
+          const vitre = new Shape();
+          vitre.moveTo(-s * a - r, b.y0);
+          vitre.lineTo(-s * a + r, b.y0);
+          vitre.lineTo(-s * a + r, b.y0 + b.h);
+          vitre.absarc(-s * a, b.y0 + b.h, r, 0, Math.PI, false);
+          vitre.closePath();
+          ajouter(
+            vitreFeinte,
+            new ShapeGeometry(vitre, 8)
+              .rotateY((s * Math.PI) / 2)
+              .translate(s * (L + E + 0.02), 0, 0),
+          );
+          fenetre(rep, true, b, false);
+          const e = 0.08;
+          for (const k of [-1, 0, 1]) {
+            const am = a + (k * b.l) / 4;
+            const haut = b.y0 + b.h + r * Math.sqrt(1 - (k * k) / 4) - 0.05;
+            morceau(marbre, rep, am - e / 2, am + e / 2, b.y0, haut, E, E + 0.07);
+          }
+          for (const yy of [b.y0 + b.h / 2, b.y0 + b.h])
+            morceau(marbre, rep, a - r, a + r, yy - e / 2, yy + e / 2, E, E + 0.07);
+        }
+        const pilastre = (z: number) => {
+          morceau(marbre, rep, z - 0.45, z + 0.45, y + 0.25, y + 0.6, E, E + 0.33);
+          morceau(pierre, rep, z - 0.35, z + 0.35, y + 0.6, y + 10.1, E, E + 0.25);
+          morceau(or, rep, z - 0.45, z + 0.45, y + 10.1, y + 10.5, E, E + 0.35);
+        };
+        for (const z of [-10.75, -17.25, -23.75]) pilastre(z);
+        for (let z = -30; z > Z_FOND + 3; z -= 6) pilastre(z);
+      }
     }
 
     // Les rais de lumière, comme sur les images : depuis chaque fenêtre au soleil (le mur
@@ -2073,6 +2128,41 @@ export function creerScene(o: OptionsScene): Scene {
       }
     }
     geoVasque.dispose();
+    // Autour de l'édifice, comme sur l'image de l'aile : un soubassement de pierre sous
+    // une moulure, une pelouse, et le long de chaque aile une allée dallée, ses bancs, une
+    // haie et une file de cyprès.
+    boite(pierre, -L - E - 0.3, L + E + 0.3, Y_PARVIS - 0.2, -0.75, Z_FOND - E - 0.3, E + 1.5);
+    boite(marbre, -L - E - 0.45, L + E + 0.45, -0.75, -0.45, Z_FOND - E - 0.45, E + 1.65);
+    panneau(pelouse, 'y+', -360, 360, -420, 300, Y_PARVIS - 0.15);
+    for (const s of [-1, 1]) {
+      const x0 = s * (L + E + 0.45);
+      const x1 = s * (L + E + 8.5);
+      panneau(
+        dallage,
+        'y+',
+        Math.min(x0, x1),
+        Math.max(x0, x1),
+        Z_FOND - 12,
+        Z_PARVIS,
+        Y_PARVIS - 0.02,
+      );
+      const xh = s * (L + E + 9.5);
+      boite(
+        feuillage,
+        xh - 0.6,
+        xh + 0.6,
+        Y_PARVIS - 0.1,
+        Y_PARVIS + 1.1,
+        Z_FOND - 12,
+        Z_PARVIS - 2,
+      );
+      if (r.decor) for (const z of [-24, -48, -72]) banc(s * (L + E + 7), Y_PARVIS, z);
+      for (let z = Z_PARVIS - 8; z > Z_FOND - 10; z -= 12) {
+        const x = s * (L + E + 12);
+        ajouter(cypres, new CylinderGeometry(0.05, 1.15, 8.5, 10).translate(x, Y_PARVIS + 5.25, z));
+        ajouter(cypres, new CylinderGeometry(1.15, 0.9, 1.2, 10).translate(x, Y_PARVIS + 0.6, z));
+      }
+    }
     // Le fond de l'atrium : une statue face à l'entrée.
     statue(0, 0, Z_FOND + 6);
 
