@@ -1,4 +1,4 @@
-import { readFileSync, statSync } from 'node:fs';
+import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { expect, test } from 'vitest';
 import { SOUVENIRS } from './catalogue/souvenirs.ts';
 import { licenceLibre, problemesImage } from './images.ts';
@@ -79,16 +79,44 @@ test('le chemin désigne le souvenir et l’image ne dépasse pas 900 px de larg
   ]);
 });
 
+/** Souvenirs réels sans image libre et pertinente : tous les autres en ont une. */
+const SANS_IMAGE = [
+  'logement-d-abord-2007',
+  'cuba-vih-2015',
+  'hepatite-c-egypte-2018',
+  'eleclink-2022',
+  'dreeft-concours-lepine-2023',
+];
+
+test('chaque souvenir a son image, sauf les cinq souvenirs réels listés', () => {
+  const sans = SOUVENIRS.filter((s) => !s.image).map((s) => s.id);
+  expect(sans).toEqual(SANS_IMAGE);
+  for (const id of SANS_IMAGE) {
+    const souvenir = SOUVENIRS.find((s) => s.id === id);
+    expect(souvenir && natureDe(souvenir), id).toBe('archive');
+  }
+});
+
 test('chaque image du catalogue est valide, servie par le site, légère et inscrite dans SOURCES.md', () => {
   const sources = readFileSync('public/SOURCES.md', 'utf8');
-  for (const souvenir of SOUVENIRS) {
-    if (!souvenir.image) continue;
+  const avecImage = SOUVENIRS.filter((s) => s.image);
+  expect(avecImage.length).toBe(SOUVENIRS.length - SANS_IMAGE.length);
+  for (const souvenir of avecImage) {
+    const image = souvenir.image as ImageSouvenir;
     expect(problemesImage(souvenir), souvenir.id).toEqual([]);
-    expect(souvenir.image.nature, souvenir.id).toBe(
+    expect(image.nature, souvenir.id).toBe(
       natureDe(souvenir) === 'archive' ? 'archive' : 'imaginee',
     );
-    const fichier = `public${souvenir.image.chemin}`;
+    const fichier = `public${image.chemin}`;
     expect(statSync(fichier).size, fichier).toBeLessThanOrEqual(100 * 1024);
-    expect(sources, souvenir.id).toContain(`\`${souvenir.image.chemin.slice(1)}\``);
   }
+
+  // Fichiers servis, catalogue et registre : les trois listes sont identiques.
+  const catalogue = avecImage.map((s) => s.image?.chemin.slice(1)).sort();
+  const fichiers = readdirSync('public/souvenirs')
+    .map((nom) => `souvenirs/${nom}`)
+    .sort();
+  const registre = [...sources.matchAll(/^\| `(souvenirs\/[^`]+)`/gm)].map((m) => m[1]).sort();
+  expect(fichiers).toEqual(catalogue);
+  expect(registre).toEqual(catalogue);
 });
