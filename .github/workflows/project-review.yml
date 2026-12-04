@@ -1,0 +1,54 @@
+name: Mettre les tickets en cours de revue
+
+# Seulement sur les demandes de fusion : un push sur leur branche déclenche déjà « synchronize ».
+on:
+  pull_request:
+    types:
+      - opened
+      - reopened
+      - synchronize
+      - ready_for_review
+
+permissions:
+  contents: read
+
+jobs:
+  project-review:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Passer la carte du ticket en cours de revue
+        env:
+          GH_TOKEN: ${{ secrets.PROJECTS_TOKEN }}
+          PROJECT_ID: PVT_kwHOByNqj84Bueeh
+          STATUS_FIELD_ID: PVTSSF_lAHOByNqj84Bueehzhsiz4o
+          REVIEW_STATUS_ID: a102b8c2
+          PR_BODY: ${{ github.event.pull_request.body }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+        run: |
+          # Ce flux range une carte : il ne doit jamais faire échouer une demande de fusion.
+          if [ -z "$GH_TOKEN" ]; then
+            echo "::warning::Secret PROJECTS_TOKEN absent : la carte n'est pas déplacée."
+            exit 0
+          fi
+
+          # Seul « Ticket #N » désigne le ticket : un « #N » seul peut être une autre demande.
+          ISSUE_NUMBER="$(printf '%s' "$PR_BODY" | grep -Eo 'Ticket[[:space:]]*#[0-9]+' | head -n 1 | grep -Eo '[0-9]+' || true)"
+          if [ -z "$ISSUE_NUMBER" ]; then
+            echo "Aucun « Ticket #N » dans la demande : rien à déplacer."
+            exit 0
+          fi
+
+          PROJECT_JSON="$(gh project item-list 4 --owner wsaer318 --format json --limit 200)"
+          ITEM_ID="$(printf '%s' "$PROJECT_JSON" | jq -r --argjson number "$ISSUE_NUMBER" '.items[] | select(.content.number == $number) | .id' | head -n 1)"
+          if [ -z "$ITEM_ID" ]; then
+            echo "::warning::Le ticket #$ISSUE_NUMBER n'est pas sur le tableau : rien à déplacer."
+            exit 0
+          fi
+
+          gh project item-edit \
+            --id "$ITEM_ID" \
+            --project-id "$PROJECT_ID" \
+            --field-id "$STATUS_FIELD_ID" \
+            --single-select-option-id "$REVIEW_STATUS_ID"
+
+          echo "Ticket #$ISSUE_NUMBER passé en « En cours de revue » depuis la PR #$PR_NUMBER."
