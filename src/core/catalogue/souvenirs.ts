@@ -568,7 +568,7 @@ const CATALOGUE: readonly Souvenir[] = [
     lieu: 'Au plus près de la Terre',
     qui: 'Agence spatiale européenne, mission Ramses, et JAXA',
     cartel:
-      'Je me souviens d’avoir revu en classe le passage d’Apophis du 13 avril 2029. Sur l’écran, la maîtresse a arrêté l’animation au moment où les deux trajectoires se frôlaient. Mon voisin a enfin osé effacer la croix qu’il avait mise sur la Terre.',
+      'Je me souviens qu’en 2031, deux ans après, la maîtresse nous a remontré en classe le passage d’Apophis du 13 avril 2029. Sur l’écran, elle a arrêté l’animation au moment où les deux trajectoires se frôlaient. Mon voisin a enfin osé effacer la croix qu’il avait mise sur la Terre.',
     ancre: releve(
       'Wikipédia, « Ramses (spacecraft) », mission de l’Agence spatiale européenne',
       'https://en.wikipedia.org/wiki/Ramses_(spacecraft)',
