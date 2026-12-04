@@ -13,6 +13,7 @@ import {
   PASSERELLES,
   type Position,
   RAMBARDE,
+  RETOURS,
   sol,
   X_ATRIUM,
   X_BALCON,
@@ -54,31 +55,37 @@ describe("le plan de l'édifice", () => {
   });
 
   it("monte l'escalier d'honneur jusqu'au premier, puis au second", () => {
-    // La volée centrale mène au palier ; de là, une volée de chaque côté mène au premier.
+    // La volée centrale mène au palier ; de chaque bout, une volée revient vers l'entrée
+    // jusqu'au premier.
     const zp = (PALIER.z0 + PALIER.z1) / 2;
     const palier = trajet({ x: 0, y: 0, z: -45 }, 0, zp);
     expect(palier.y).toBe(PALIER.y);
+    const xr = (RETOURS.x0 + RETOURS.x1) / 2;
     for (const signe of [-1, 1]) {
-      expect(trajet(palier, signe * (X_ATRIUM + 2), zp).y).toBe(ETAGE);
+      const bout = trajet(palier, signe * xr, zp);
+      expect(bout.y).toBe(PALIER.y);
+      expect(trajet(bout, signe * xr, RETOURS.zHaut + 2).y).toBe(ETAGE);
     }
     const xAile = -(X_ATRIUM + 2);
-    const premier = trajet(palier, xAile, zp);
+    const arrivee = trajet(trajet(palier, -xr, zp), -xr, RETOURS.zHaut + 2);
+    const premier = trajet(arrivee, xAile, RETOURS.zHaut + 2);
     const xHaut = (ESCALIER_HAUT.x0 + ESCALIER_HAUT.x1) / 2;
     const passerelle = trajet(trajet(premier, xAile, -70), xHaut, -70);
     expect(passerelle.y).toBe(ETAGE);
     const second = trajet(passerelle, xHaut, -46);
     expect(second.y).toBe(2 * ETAGE);
     // Et l'on redescend par le même chemin.
-    const retour = trajet(trajet(trajet(trajet(second, xHaut, -70), xAile, -70), xAile, zp), 0, zp);
+    const enHaut = trajet(trajet(trajet(second, xHaut, -70), xAile, -70), xAile, RETOURS.zHaut + 2);
+    const retour = trajet(trajet(trajet(enHaut, -xr, RETOURS.zHaut + 2), -xr, zp), 0, zp);
     expect(retour.y).toBe(PALIER.y);
     expect(trajet(retour, 0, -45).y).toBe(0);
   });
 
   it("ne tombe pas du balcon du premier dans la trémie de l'escalier", () => {
-    const z = (PALIER.z0 + PALIER.z1) / 2;
-    const arret = trajet({ x: -8, y: ETAGE, z: -55 }, -8, z);
+    // Par le fond, la trémie de la volée de retour : on s'arrête au bord.
+    const arret = trajet({ x: -8, y: ETAGE, z: -70 }, -8, -50);
     expect(arret.y).toBe(ETAGE);
-    expect(arret.z).toBeGreaterThan(PALIER.z0 - 0.5);
+    expect(arret.z).toBeLessThan(PALIER.z0);
   });
 
   it("ne laisse pas tomber dans l'atrium, ni sortir par les murs", () => {
