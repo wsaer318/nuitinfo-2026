@@ -32,8 +32,11 @@ import {
   Mesh,
   MeshBasicMaterial,
   MeshLambertMaterial,
+  MeshStandardMaterial,
+  NeutralToneMapping,
   PerspectiveCamera,
   PlaneGeometry,
+  PMREMGenerator,
   Quaternion,
   RepeatWrapping,
   RingGeometry,
@@ -42,11 +45,14 @@ import {
   Shape,
   SphereGeometry,
   SRGBColorSpace,
+  type Texture,
+  TextureLoader,
   TorusGeometry,
   TubeGeometry,
   Vector3,
   WebGLRenderer,
 } from 'three';
+import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { natureDe } from '../../core/index.ts';
 import { hacher } from './disposition.ts';
@@ -157,13 +163,6 @@ function pave(
   ctx.fillRect(x, y, l, h);
 }
 
-function disque(ctx: CanvasRenderingContext2D, teinte: string, x: number, y: number, r: number) {
-  ctx.fillStyle = teinte;
-  ctx.beginPath();
-  ctx.arc(x, y, r, 0, Math.PI * 2);
-  ctx.fill();
-}
-
 /** Des veines de marbre, en mètres, dans le rectangle donné. */
 function veines(
   ctx: CanvasRenderingContext2D,
@@ -203,111 +202,7 @@ function veines(
   ctx.restore();
 }
 
-/** Un anneau de petites tesselles alternées, comme les pavements cosmatesques. */
-function anneauMosaique(
-  ctx: CanvasRenderingContext2D,
-  x: number,
-  y: number,
-  r0: number,
-  r1: number,
-  n: number,
-  teintes: readonly string[],
-) {
-  for (let i = 0; i < n; i++) {
-    const a0 = (i / n) * Math.PI * 2;
-    const a1 = ((i + 1) / n) * Math.PI * 2;
-    ctx.fillStyle = teintes[i % teintes.length] ?? '#fff';
-    ctx.beginPath();
-    // Des triangles tête-bêche : pointe dehors, puis pointe dedans.
-    if (i % 2) {
-      ctx.moveTo(x + Math.cos(a0) * r0, y + Math.sin(a0) * r0);
-      ctx.lineTo(x + Math.cos(a1) * r0, y + Math.sin(a1) * r0);
-      ctx.lineTo(x + Math.cos((a0 + a1) / 2) * r1, y + Math.sin((a0 + a1) / 2) * r1);
-    } else {
-      ctx.moveTo(x + Math.cos(a0) * r1, y + Math.sin(a0) * r1);
-      ctx.lineTo(x + Math.cos(a1) * r1, y + Math.sin(a1) * r1);
-      ctx.lineTo(x + Math.cos((a0 + a1) / 2) * r0, y + Math.sin((a0 + a1) / 2) * r0);
-    }
-    ctx.fill();
-  }
-}
-
-/** Une étoile à branches, pleine. */
-function etoile(
-  ctx: CanvasRenderingContext2D,
-  teinte: string,
-  x: number,
-  y: number,
-  r: number,
-  branches: number,
-  creux = 0.45,
-) {
-  ctx.fillStyle = teinte;
-  ctx.beginPath();
-  for (let i = 0; i < branches * 2; i++) {
-    const a = (i / (branches * 2)) * Math.PI * 2 + Math.PI / 2;
-    const rr = i % 2 ? r * creux : r;
-    if (i === 0) ctx.moveTo(x + Math.cos(a) * rr, y + Math.sin(a) * rr);
-    else ctx.lineTo(x + Math.cos(a) * rr, y + Math.sin(a) * rr);
-  }
-  ctx.closePath();
-  ctx.fill();
-}
-
-/** Un ciel peint : dégradé d'azur, soleil d'or, nuages. Pour les médaillons et la voûte. */
-function cielPeint(
-  ctx: CanvasRenderingContext2D,
-  x: number,
-  y: number,
-  rx: number,
-  ry: number,
-  graine: string,
-) {
-  ctx.save();
-  ctx.beginPath();
-  ctx.ellipse(x, y, rx, ry, 0, 0, Math.PI * 2);
-  ctx.clip();
-  const g = ctx.createRadialGradient(x, y + ry * 0.2, 0, x, y, Math.max(rx, ry));
-  g.addColorStop(0, '#fff6cf');
-  g.addColorStop(0.3, '#ffe08a');
-  g.addColorStop(0.55, '#8ccaf2');
-  g.addColorStop(1, '#2c6cc6');
-  ctx.fillStyle = g;
-  ctx.fillRect(x - rx, y - ry, 2 * rx, 2 * ry);
-  // Des rayons d'or.
-  ctx.globalAlpha = 0.22;
-  ctx.fillStyle = '#fff0a8';
-  for (let i = 0; i < 24; i++) {
-    const a = (i / 24) * Math.PI * 2;
-    ctx.beginPath();
-    ctx.moveTo(x, y + ry * 0.2);
-    ctx.lineTo(x + Math.cos(a - 0.05) * rx * 2, y + Math.sin(a - 0.05) * ry * 2);
-    ctx.lineTo(x + Math.cos(a + 0.05) * rx * 2, y + Math.sin(a + 0.05) * ry * 2);
-    ctx.fill();
-  }
-  // Des nuages, sur le pourtour.
-  const r = alea(graine);
-  for (let i = 0; i < 26; i++) {
-    const a = r() * Math.PI * 2;
-    const d = 0.7 + r() * 0.3;
-    ctx.globalAlpha = 0.55 + r() * 0.35;
-    ctx.fillStyle = r() < 0.3 ? '#ffe9c2' : '#ffffff';
-    ctx.beginPath();
-    ctx.ellipse(
-      x + Math.cos(a) * rx * d,
-      y + Math.sin(a) * ry * d,
-      rx * (0.12 + r() * 0.14),
-      ry * (0.08 + r() * 0.1),
-      0,
-      0,
-      Math.PI * 2,
-    );
-    ctx.fill();
-  }
-  ctx.restore();
-}
-
-/** Un rinceau : une tige d'or qui ondule, des volutes à chaque crête. */
+/** Un rinceau discret : une tige qui ondule, une volute à chaque crête. */
 function rinceau(
   ctx: CanvasRenderingContext2D,
   x0: number,
@@ -331,422 +226,171 @@ function rinceau(
   for (let x = x0 + periode / 4; x < x1; x += periode / 2) {
     const haut = Math.round((x - x0 - periode / 4) / (periode / 2)) % 2 === 0;
     const s = haut ? 1 : -1;
-    const cx = x + periode * 0.12;
-    const cy = y + s * amplitude * 0.35;
     ctx.beginPath();
-    ctx.arc(cx, cy, amplitude * 0.55, 0, Math.PI * 1.6 * s, s < 0);
+    ctx.arc(
+      x + periode * 0.12,
+      y + s * amplitude * 0.35,
+      amplitude * 0.55,
+      0,
+      Math.PI * 1.6 * s,
+      s < 0,
+    );
     ctx.stroke();
-    disque(ctx, teinte, cx, cy, epaisseur * 1.3);
   }
 }
 
-// La palette : des marbres de couleur franche et de l'or, jamais de gris.
+// La palette : peu de couleurs, profondes, et de l'or. Jamais de gris.
+const ROUGE_POMPEIEN = '#8e2326';
+const VERT_ANTIQUE = '#2b5a45';
+const BLEU_CAISSON = '#1f3a72';
+const IVOIRE = '#efe3c8';
+const CREME = '#f4ead4';
+const OCRE = '#c39a5c';
 const LAPIS = '#1d4fa6';
-const AZUR_VIF = '#2f74cf';
-const CRAMOISI = '#b3242c';
-const CRAMOISI_CLAIR = '#d2473b';
-const EMERAUDE = '#1d7d52';
-const VERT_ANTIQUE = '#237652';
-const PORPHYRE = '#8a1c3e';
-const GIALLO = '#ecbd5f';
-const OR_VIF = '#e9b43d';
-const OR_CLAIR = '#f7d97a';
-const IVOIRE = '#fcf3df';
+const CRAMOISI = '#a8262c';
+/** Sur les toiles, la teinte des parties dorées. */
+const DORURE = '#d9a640';
 
-/** Marbre blanc chaud : façade, marches, socles, statues. Veines d'or pâle et de rose. */
+/** Marbre blanc chaud, uni : marches, socles, statues, balustres. */
 function texteMarbre(k: number): CanvasTexture {
   const [t, ctx] = toileMetres(4, 4, k);
   if (ctx) {
-    pave(ctx, '#fbf2df', 0, 0, 4, 4);
-    veines(ctx, 0, 0, 4, 4, 'marbre/or', 26, '#c99a52', 0.025);
-    veines(ctx, 0, 0, 4, 4, 'marbre/rose', 10, '#d99a86', 0.02);
+    pave(ctx, '#f6eddb', 0, 0, 4, 4);
+    veines(ctx, 0, 0, 4, 4, 'marbre/or', 14, '#c8a574', 0.02);
   }
   return texture(t);
 }
 
-/** Giallo antico : le marbre jaune des colonnes intérieures, veiné de rouge. */
+/** Giallo antico : le marbre jaune des colonnes intérieures, veiné de rouille. */
 function texteGiallo(k: number): CanvasTexture {
   const [t, ctx] = toileMetres(2, 4, k);
   if (ctx) {
-    const g = ctx.createLinearGradient(0, 0, 2, 0);
-    g.addColorStop(0, '#f1c766');
-    g.addColorStop(0.5, '#f8d887');
-    g.addColorStop(1, '#f1c766');
-    ctx.fillStyle = g;
-    ctx.fillRect(0, 0, 2, 4);
-    veines(ctx, 0, 0, 2, 4, 'giallo/rouge', 22, '#b9542a', 0.02);
-    veines(ctx, 0, 0, 2, 4, 'giallo/clair', 14, '#fff1c4', 0.03);
+    pave(ctx, '#e8c17a', 0, 0, 2, 4);
+    veines(ctx, 0, 0, 2, 4, 'giallo/rouge', 12, '#a8613a', 0.018);
+    veines(ctx, 0, 0, 2, 4, 'giallo/clair', 8, '#f8e2b0', 0.03);
   }
   return texture(t);
 }
 
-/**
- * Le pavement, un carreau de six mètres : un grand disque de porphyre cerclé de mosaïque,
- * des disques de lapis aux angles, reliés par des bandes de marbre blanc ; le fond est de
- * giallo antico. Les carreaux voisins complètent les disques des angles.
- */
-function texteDallage(k: number): CanvasTexture {
-  const [t, ctx] = toileMetres(6, 6, k);
-  if (ctx) {
-    pave(ctx, GIALLO, 0, 0, 6, 6);
-    veines(ctx, 0, 0, 6, 6, 'dallage/giallo', 30, '#b4652b', 0.025);
-    // Le bord : une bande de tesselles, partagée avec le carreau voisin.
-    for (const [x, y, l, h] of [
-      [0, 0, 6, 0.2],
-      [0, 5.8, 6, 0.2],
-      [0, 0, 0.2, 6],
-      [5.8, 0, 0.2, 6],
-    ] as const) {
-      pave(ctx, IVOIRE, x, y, l, h);
-    }
-    for (let i = 0; i < 30; i++) {
-      const c = i % 2 ? CRAMOISI : EMERAUDE;
-      for (const [x, y, horizontal] of [
-        [i * 0.2, 0, true],
-        [i * 0.2, 6, true],
-        [0, i * 0.2, false],
-        [6, i * 0.2, false],
-      ] as const) {
-        ctx.fillStyle = c;
-        ctx.beginPath();
-        if (horizontal) {
-          ctx.moveTo(x, y - 0.12);
-          ctx.lineTo(x + 0.2, y - 0.12);
-          ctx.lineTo(x + 0.1, y + 0.12);
-        } else {
-          ctx.moveTo(x - 0.12, y);
-          ctx.lineTo(x - 0.12, y + 0.2);
-          ctx.lineTo(x + 0.12, y + 0.1);
-        }
-        ctx.fill();
-      }
-    }
-    // Les bandes blanches qui relient le centre aux angles, filetées de rouge.
-    ctx.lineCap = 'butt';
-    for (const [x, y] of [
-      [0, 0],
-      [6, 0],
-      [0, 6],
-      [6, 6],
-    ] as const) {
-      for (const [teinte, e] of [
-        [IVOIRE, 0.34],
-        [CRAMOISI, 0.06],
-      ] as const) {
-        ctx.strokeStyle = teinte;
-        ctx.lineWidth = e;
-        ctx.beginPath();
-        ctx.moveTo(3, 3);
-        ctx.lineTo(x, y);
-        ctx.stroke();
-      }
-    }
-    // Le grand disque du centre.
-    disque(ctx, IVOIRE, 3, 3, 2.3);
-    anneauMosaique(ctx, 3, 3, 1.82, 2.18, 64, [CRAMOISI, OR_VIF, EMERAUDE, OR_VIF]);
-    disque(ctx, IVOIRE, 3, 3, 1.8);
-    disque(ctx, PORPHYRE, 3, 3, 1.62);
-    veines(ctx, 1.4, 1.4, 3.2, 3.2, 'dallage/porphyre', 14, '#c25a78', 0.02);
-    ctx.strokeStyle = OR_VIF;
-    ctx.lineWidth = 0.07;
-    ctx.beginPath();
-    ctx.arc(3, 3, 1.0, 0, Math.PI * 2);
-    ctx.stroke();
-    disque(ctx, VERT_ANTIQUE, 3, 3, 0.92);
-    etoile(ctx, OR_VIF, 3, 3, 0.82, 8, 0.55);
-    disque(ctx, CRAMOISI, 3, 3, 0.22);
-    // Les disques des angles, et ceux du milieu des bords.
-    for (const [x, y] of [
-      [0, 0],
-      [6, 0],
-      [0, 6],
-      [6, 6],
-    ] as const) {
-      disque(ctx, IVOIRE, x, y, 1.2);
-      anneauMosaique(ctx, x, y, 0.94, 1.14, 40, [LAPIS, OR_VIF]);
-      disque(ctx, LAPIS, x, y, 0.92);
-      etoile(ctx, OR_CLAIR, x, y, 0.6, 6, 0.5);
-      disque(ctx, IVOIRE, x, y, 0.16);
-    }
-    for (const [x, y] of [
-      [3, 0],
-      [3, 6],
-      [0, 3],
-      [6, 3],
-    ] as const) {
-      disque(ctx, IVOIRE, x, y, 0.46);
-      disque(ctx, PORPHYRE, x, y, 0.38);
-      disque(ctx, OR_VIF, x, y, 0.1);
-    }
-  }
-  return texture(t);
+/** Une toile peinte, mesurée en mètres, qui recevra le grain du plâtre. */
+interface Peinture {
+  couleur: HTMLCanvasElement;
+  ctx: CanvasRenderingContext2D;
 }
 
-/** Un candélabre peint : tige d'or, vases, volutes ; centré sur `cx`, de y0 à y1. */
-function candelabre(ctx: CanvasRenderingContext2D, cx: number, y0: number, y1: number) {
-  ctx.strokeStyle = OR_VIF;
-  ctx.lineWidth = 0.05;
-  ctx.beginPath();
-  ctx.moveTo(cx, y0);
-  ctx.lineTo(cx, y1);
-  ctx.stroke();
-  for (let y = y0 + 0.35; y < y1 - 0.3; y += 1.1) {
-    // Un vase d'or au ventre rouge.
-    ctx.fillStyle = OR_VIF;
-    ctx.beginPath();
-    ctx.ellipse(cx, y, 0.2, 0.15, 0, 0, Math.PI * 2);
-    ctx.fill();
-    pave(ctx, OR_VIF, cx - 0.12, y + 0.12, 0.24, 0.05);
-    ctx.fillStyle = CRAMOISI;
-    ctx.beginPath();
-    ctx.ellipse(cx, y, 0.1, 0.07, 0, 0, Math.PI * 2);
-    ctx.fill();
-    // Deux volutes, deux feuilles blanches.
-    ctx.lineWidth = 0.035;
-    for (const s of [-1, 1]) {
-      ctx.strokeStyle = OR_CLAIR;
-      ctx.beginPath();
-      ctx.moveTo(cx, y + 0.2);
-      ctx.quadraticCurveTo(cx + s * 0.32, y + 0.25, cx + s * 0.3, y + 0.52);
-      ctx.stroke();
-      ctx.beginPath();
-      ctx.arc(cx + s * 0.2, y + 0.52, 0.1, 0, Math.PI * 2);
-      ctx.stroke();
-      ctx.fillStyle = IVOIRE;
-      ctx.beginPath();
-      ctx.ellipse(cx + s * 0.22, y - 0.18, 0.13, 0.05, s * 0.6, 0, Math.PI * 2);
-      ctx.fill();
-    }
-    disque(ctx, IVOIRE, cx, y + 0.72, 0.09);
-    disque(ctx, AZUR_VIF, cx, y + 0.72, 0.05);
-  }
+function peinture(lm: number, hm: number, k: number): Peinture | null {
+  const [couleur, ctx] = toileMetres(lm, hm, k);
+  return ctx ? { couleur, ctx } : null;
+}
+
+function dorer(p: Peinture, x: number, y: number, l: number, h: number) {
+  pave(p.ctx, DORURE, x, y, l, h);
+}
+
+function filetDore(p: Peinture, x: number, y: number, l: number, h: number, e: number) {
+  p.ctx.strokeStyle = DORURE;
+  p.ctx.lineWidth = e;
+  p.ctx.strokeRect(x, y, l, h);
 }
 
 /**
- * Un pan de mur intérieur, six mètres de large et un étage de haut, peint comme une
- * galerie de palais : soubassement de marbre vert et jaune, damas cramoisi entre deux
- * pilastres de lapis à candélabres d'or, un médaillon de ciel, une frise de rinceaux sur
- * fond d'émeraude, des denticules et une corniche dorée.
+ * Un pan de mur, six mètres de large et un étage de haut : soubassement de marbre vert,
+ * un grand panneau rouge pompéien encadré d'un filet d'or, une frise ivoire à rinceau
+ * discret, une corniche crème. Le grain du plâtre s'y ajoute au chargement.
  */
-function texteParoi(k: number): CanvasTexture {
+function texteParoi(k: number): Peinture | null {
   const H = ETAGE;
-  const [t, ctx] = toileMetres(6, H, k);
-  if (ctx) {
-    // Le soubassement.
-    pave(ctx, PORPHYRE, 0, 0, 6, 0.25);
-    pave(ctx, VERT_ANTIQUE, 0, 0.25, 6, 1.05);
-    veines(ctx, 0, 0.25, 6, 1.05, 'paroi/vert', 10, '#7fc9a0', 0.015);
-    for (let i = 0; i < 4; i++) {
-      const x = i * 1.5;
-      pave(ctx, OR_VIF, x + 0.15, 0.4, 1.2, 0.75);
-      pave(ctx, GIALLO, x + 0.2, 0.45, 1.1, 0.65);
-      veines(ctx, x + 0.2, 0.45, 1.1, 0.65, `paroi/giallo/${i}`, 4, '#b4652b', 0.012);
-      disque(ctx, PORPHYRE, x + 0.75, 0.775, 0.22);
-      disque(ctx, OR_VIF, x + 0.75, 0.775, 0.06);
-    }
-    // La moulure : un rang de perles d'or.
-    pave(ctx, OR_VIF, 0, 1.3, 6, 0.16);
-    for (let x = 0.05; x < 6; x += 0.1) disque(ctx, OR_CLAIR, x, 1.38, 0.035);
-
-    // Le registre principal : damas cramoisi…
-    const yb = 1.46;
-    const yh = 8.6;
-    pave(ctx, CRAMOISI, 0, yb, 6, yh - yb);
-    ctx.strokeStyle = '#951a22';
-    ctx.lineWidth = 0.04;
-    for (let d = -12; d < 12; d += 0.6) {
-      ctx.beginPath();
-      ctx.moveTo(d, yb);
-      ctx.lineTo(d + (yh - yb), yh);
-      ctx.moveTo(d, yh);
-      ctx.lineTo(d + (yh - yb), yb);
-      ctx.stroke();
-    }
-    for (let i = 0; i < 10; i++) {
-      for (let j = 0; j < 12; j++) {
-        const x = 0.3 + i * 0.6;
-        const y = yb + 0.3 + j * 0.6;
-        if (y > yh - 0.1) continue;
-        etoile(ctx, CRAMOISI_CLAIR, x, y, 0.13, 4, 0.35);
-        disque(ctx, OR_VIF, x, y, 0.035);
-      }
-    }
-    // … un cadre d'or…
-    ctx.strokeStyle = OR_VIF;
-    ctx.lineWidth = 0.09;
-    ctx.strokeRect(0.75, yb + 0.15, 4.5, yh - yb - 0.3);
-    ctx.strokeStyle = IVOIRE;
-    ctx.lineWidth = 0.025;
-    ctx.strokeRect(0.86, yb + 0.26, 4.28, yh - yb - 0.52);
-    // … un médaillon de ciel en haut du panneau…
-    ctx.fillStyle = OR_VIF;
-    ctx.beginPath();
-    ctx.ellipse(3, 7.05, 1.62, 1.05, 0, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.fillStyle = LAPIS;
-    ctx.beginPath();
-    ctx.ellipse(3, 7.05, 1.52, 0.96, 0, 0, Math.PI * 2);
-    ctx.fill();
-    cielPeint(ctx, 3, 7.05, 1.45, 0.89, 'paroi/ciel');
-    // … et les pilastres de lapis, à cheval sur deux pans.
-    for (const cx of [0, 6]) {
-      pave(ctx, LAPIS, cx - 0.6, yb, 1.2, yh - yb);
-      pave(ctx, OR_VIF, cx - 0.6, yb, 0.06, yh - yb);
-      pave(ctx, OR_VIF, cx + 0.54, yb, 0.06, yh - yb);
-      ctx.strokeStyle = OR_CLAIR;
-      ctx.lineWidth = 0.025;
-      ctx.strokeRect(cx - 0.45, yb + 0.12, 0.9, yh - yb - 0.24);
-      candelabre(ctx, cx, yb + 0.2, yh - 0.15);
-    }
-    // Oves et dards, en or.
-    pave(ctx, OR_VIF, 0, 8.6, 6, 0.3);
-    for (let x = 0.1; x < 6; x += 0.2) {
-      ctx.fillStyle = '#c9861f';
-      ctx.beginPath();
-      ctx.ellipse(x, 8.75, 0.07, 0.11, 0, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.fillStyle = OR_CLAIR;
-      ctx.beginPath();
-      ctx.ellipse(x, 8.77, 0.045, 0.08, 0, 0, Math.PI * 2);
-      ctx.fill();
-    }
-    // La frise de rinceaux, sur l'émeraude, ponctuée de médaillons.
-    pave(ctx, EMERAUDE, 0, 8.9, 6, 1.7);
-    pave(ctx, OR_VIF, 0, 8.9, 6, 0.05);
-    pave(ctx, OR_VIF, 0, 10.55, 6, 0.05);
-    rinceau(ctx, 0, 6, 9.75, 0.42, 1.5, OR_CLAIR, 0.05);
-    for (let x = 0; x <= 6; x += 0.75) {
-      disque(ctx, IVOIRE, x, 9.75, 0.16);
-      disque(ctx, x % 1.5 === 0 ? CRAMOISI : AZUR_VIF, x, 9.75, 0.12);
-    }
-    // Les denticules, la corniche.
-    pave(ctx, IVOIRE, 0, 10.6, 6, 0.4);
-    for (let x = 0.055; x < 6; x += 0.25) pave(ctx, OR_VIF, x, 10.66, 0.14, 0.28);
-    pave(ctx, LAPIS, 0, 11, 6, 0.08);
-    const c = ctx.createLinearGradient(0, 11.08, 0, H);
-    c.addColorStop(0, '#d9a23a');
-    c.addColorStop(1, OR_CLAIR);
-    ctx.fillStyle = c;
-    ctx.fillRect(0, 11.08, 6, H - 11.08);
-    for (let x = 0.5; x < 6; x += 1) disque(ctx, CRAMOISI, x, 11.5, 0.12);
-  }
-  return texture(t);
+  const p = peinture(6, H, k);
+  if (!p) return null;
+  const { ctx } = p;
+  pave(ctx, VERT_ANTIQUE, 0, 0, 6, 1.1);
+  veines(ctx, 0, 0, 6, 1.1, 'paroi/vert', 8, '#6fa88a', 0.012);
+  dorer(p, 0, 1.1, 6, 0.07);
+  pave(ctx, ROUGE_POMPEIEN, 0, 1.17, 6, 7.83);
+  // Un panneau par travée, cerné d'or, au fond à peine plus clair.
+  pave(ctx, '#992a2c', 0.55, 1.6, 4.9, 7.0);
+  filetDore(p, 0.55, 1.6, 4.9, 7.0, 0.05);
+  // Entre deux panneaux, un pilastre plat, d'un rouge plus sombre.
+  for (const cx of [0, 6]) pave(ctx, '#7c1e21', cx - 0.3, 1.17, 0.6, 7.83);
+  dorer(p, 0, 9.0, 6, 0.1);
+  pave(ctx, IVOIRE, 0, 9.1, 6, 1.3);
+  rinceau(ctx, 0, 6, 9.75, 0.3, 1.5, OCRE, 0.035);
+  dorer(p, 0, 10.4, 6, 0.1);
+  pave(ctx, CREME, 0, 10.5, 6, H - 10.5);
+  dorer(p, 0, H - 0.08, 6, 0.08);
+  return p;
 }
 
 /**
- * Un caisson de plafond, six mètres de côté : poutres d'or à fleurons bleus, un champ
- * d'ivoire à grotesques, et au centre un ciel ouvert dans une couronne d'or ; des
- * écoinçons de lapis aux angles.
+ * Un caisson de plafond, six mètres de côté : des poutres dorées, un ressaut crème, un
+ * fond bleu profond et une rosace d'or au centre. Le grain du plâtre s'y ajoute aussi.
  */
-function textePlafond(k: number): CanvasTexture {
-  const [t, ctx] = toileMetres(6, 6, k);
-  if (ctx) {
-    // Les poutres.
-    pave(ctx, OR_VIF, 0, 0, 6, 6);
-    pave(ctx, IVOIRE, 0.45, 0.45, 5.1, 5.1);
-    for (const v of [0.12, 5.82]) {
-      pave(ctx, '#c9861f', v, 0, 0.06, 6);
-      pave(ctx, '#c9861f', 0, v, 6, 0.06);
-    }
-    for (let i = 0; i <= 6; i++) {
-      for (const [x, y] of [
-        [i, 0],
-        [i, 6],
-        [0, i],
-        [6, i],
-      ] as const) {
-        etoile(ctx, LAPIS, x, y, 0.2, 4, 0.4);
-        disque(ctx, CRAMOISI, x, y, 0.06);
-      }
-    }
-    ctx.strokeStyle = CRAMOISI;
-    ctx.lineWidth = 0.05;
-    ctx.strokeRect(0.55, 0.55, 4.9, 4.9);
-    // Les écoinçons de lapis, à fleuron d'or.
-    for (const [x, y] of [
-      [0.45, 0.45],
-      [5.55, 0.45],
-      [0.45, 5.55],
-      [5.55, 5.55],
-    ] as const) {
-      ctx.save();
-      ctx.beginPath();
-      ctx.rect(0.45, 0.45, 5.1, 5.1);
-      ctx.clip();
-      disque(ctx, OR_VIF, x, y, 1.12);
-      disque(ctx, LAPIS, x, y, 1.02);
-      etoile(ctx, OR_CLAIR, x, y, 0.75, 8, 0.4);
-      ctx.restore();
-    }
-    // Les grotesques : des volutes rouges et vertes entre les angles et le centre.
-    ctx.lineWidth = 0.045;
-    ctx.lineCap = 'round';
-    for (let q = 0; q < 4; q++) {
-      const a = (q / 4) * Math.PI * 2 + Math.PI / 4;
-      const dx = Math.cos(a);
-      const dy = Math.sin(a);
-      for (const s of [-1, 1]) {
-        const px = -dy * s;
-        const py = dx * s;
-        ctx.strokeStyle = s > 0 ? CRAMOISI : EMERAUDE;
-        ctx.beginPath();
-        ctx.moveTo(3 + dx * 2.35, 3 + dy * 2.35);
-        ctx.bezierCurveTo(
-          3 + dx * 2.6 + px * 0.6,
-          3 + dy * 2.6 + py * 0.6,
-          3 + dx * 2.9 + px * 0.1,
-          3 + dy * 2.9 + py * 0.1,
-          3 + dx * 2.75 + px * 0.45,
-          3 + dy * 2.75 + py * 0.45,
-        );
-        ctx.stroke();
-        disque(ctx, OR_VIF, 3 + dx * 2.75 + px * 0.45, 3 + dy * 2.75 + py * 0.45, 0.06);
-      }
-      // Sur les côtés, une palmette.
-      const b = (q / 4) * Math.PI * 2;
-      const mx = 3 + Math.cos(b) * 2.45;
-      const my = 3 + Math.sin(b) * 2.45;
-      for (let f = -2; f <= 2; f++) {
-        ctx.fillStyle = f % 2 ? EMERAUDE : CRAMOISI;
-        ctx.beginPath();
-        ctx.ellipse(
-          mx + Math.cos(b) * 0.12,
-          my + Math.sin(b) * 0.12,
-          0.26,
-          0.06,
-          b + f * 0.35,
-          0,
-          Math.PI * 2,
-        );
-        ctx.fill();
-      }
-      disque(ctx, OR_VIF, mx, my, 0.08);
-    }
-    // Le ciel du centre, dans sa couronne.
-    disque(ctx, AZUR_VIF, 3, 3, 2.25);
-    disque(ctx, OR_VIF, 3, 3, 2.17);
-    anneauMosaique(ctx, 3, 3, 1.93, 2.12, 48, ['#c9861f', OR_CLAIR]);
-    disque(ctx, CRAMOISI, 3, 3, 1.92);
-    cielPeint(ctx, 3, 3, 1.86, 1.86, 'plafond/ciel');
+function textePlafond(k: number): Peinture | null {
+  const p = peinture(6, 6, k);
+  if (!p) return null;
+  const { ctx } = p;
+  dorer(p, 0, 0, 6, 6);
+  pave(ctx, CREME, 0.35, 0.35, 5.3, 5.3);
+  pave(ctx, IVOIRE, 0.6, 0.6, 4.8, 4.8);
+  pave(ctx, BLEU_CAISSON, 0.8, 0.8, 4.4, 4.4);
+  filetDore(p, 0.95, 0.95, 4.1, 4.1, 0.04);
+  // La rosace : des pétales d'or autour d'un cœur.
+  ctx.fillStyle = DORURE;
+  for (let i = 0; i < 12; i++) {
+    const a = (i / 12) * Math.PI * 2;
+    ctx.beginPath();
+    ctx.ellipse(3 + Math.cos(a) * 0.32, 3 + Math.sin(a) * 0.32, 0.26, 0.09, a, 0, Math.PI * 2);
+    ctx.fill();
   }
-  return texture(t);
+  ctx.beginPath();
+  ctx.arc(3, 3, 0.16, 0, Math.PI * 2);
+  ctx.fill();
+  return p;
 }
 
-/** La frise de l'entablement, quatre mètres sur 0,8 : rinceaux d'or sur lapis. */
-function texteFrise(k: number): CanvasTexture {
-  const [t, ctx] = toileMetres(4, 0.8, k);
-  if (ctx) {
-    pave(ctx, LAPIS, 0, 0, 4, 0.8);
-    pave(ctx, OR_VIF, 0, 0, 4, 0.1);
-    pave(ctx, OR_VIF, 0, 0.7, 4, 0.1);
-    for (let x = 0.05; x < 4; x += 0.1) disque(ctx, OR_CLAIR, x, 0.05, 0.03);
-    rinceau(ctx, 0, 4, 0.4, 0.17, 1, OR_CLAIR, 0.03);
-    for (let x = 0; x <= 4; x += 0.5) {
-      disque(ctx, IVOIRE, x, 0.4, 0.07);
-      disque(ctx, CRAMOISI, x, 0.4, 0.05);
-    }
+/** La frise de l'entablement, quatre mètres sur 0,8 : ivoire, rinceau ocre, filets d'or. */
+function texteFrise(k: number): Peinture | null {
+  const p = peinture(4, 0.8, k);
+  if (!p) return null;
+  pave(p.ctx, IVOIRE, 0, 0, 4, 0.8);
+  dorer(p, 0, 0, 4, 0.1);
+  dorer(p, 0, 0.7, 4, 0.1);
+  rinceau(p.ctx, 0, 4, 0.4, 0.15, 1, OCRE, 0.025);
+  return p;
+}
+
+/**
+ * Le grain du plâtre, pris d'une photographie : seule sa lumière compte, ramenée autour
+ * de 1, pour que la peinture garde ses couleurs. `metres` : ce que couvre l'image.
+ */
+function grainer(
+  toileCible: HTMLCanvasElement,
+  lm: number,
+  image: HTMLImageElement,
+  metres: number,
+) {
+  const ctx = toileCible.getContext('2d');
+  if (!ctx) return;
+  const l = toileCible.width;
+  const h = toileCible.height;
+  const [, gctx] = toile(l, h);
+  if (!gctx) return;
+  const cote = (l / lm) * metres;
+  for (let x = 0; x < l; x += cote)
+    for (let y = 0; y < h; y += cote) gctx.drawImage(image, x, y, cote, cote);
+  const fond = ctx.getImageData(0, 0, l, h);
+  const grain = gctx.getImageData(0, 0, l, h).data;
+  let somme = 0;
+  for (let i = 0; i < grain.length; i += 16) somme += grain[i + 1] ?? 0;
+  const moyenne = Math.max(1, somme / (grain.length / 16));
+  const d = fond.data;
+  for (let i = 0; i < d.length; i += 4) {
+    const f = Math.min(1.12, Math.max(0.8, 1 + (((grain[i + 1] ?? 0) - moyenne) / moyenne) * 0.55));
+    d[i] = Math.min(255, (d[i] ?? 0) * f);
+    d[i + 1] = Math.min(255, (d[i + 1] ?? 0) * f);
+    d[i + 2] = Math.min(255, (d[i + 2] ?? 0) * f);
   }
-  return texture(t);
+  ctx.putImageData(fond, 0, 0);
 }
 
 /** La verrière : des vitres claires dans un réseau d'or. */
@@ -1056,9 +700,24 @@ export function creerScene(o: OptionsScene): Scene {
     const camera = new PerspectiveCamera(62, l / h, 0.1, 500);
     camera.rotation.order = 'YXZ';
 
+    // ---------- La lumière et les matières ----------
+
+    // Le rendu réaliste : des matières physiques, les reflets d'un environnement calculé
+    // ici même (aucun fichier), une exposition neutre qui garde les couleurs. Le diorama,
+    // pour les petites machines, garde des matières simples, sans reflets.
+    const physique = niveau !== 'diorama';
+    renderer.toneMapping = NeutralToneMapping;
+    if (physique) {
+      const pmrem = new PMREMGenerator(renderer);
+      const piece = new RoomEnvironment();
+      scene.environment = garder(pmrem.fromScene(piece, 0.04).texture);
+      scene.environmentIntensity = 0.55;
+      piece.dispose();
+      pmrem.dispose();
+    }
     // Le sol renvoie une lumière dorée, pas grise : les plafonds et les murs restent chauds.
-    const ciel = new HemisphereLight('#fff4e0', '#e2b47a', 1.0);
-    const soleil = new DirectionalLight('#ffe7bd', 0.85);
+    const ciel = new HemisphereLight('#fff4e0', '#d9b07a', physique ? 0.8 : 1.0);
+    const soleil = new DirectionalLight('#ffe7bd', physique ? 1.3 : 0.85);
     soleil.position.set(-40, 70, 60);
     scene.add(ciel, soleil);
 
@@ -1072,49 +731,129 @@ export function creerScene(o: OptionsScene): Scene {
           side: BackSide,
           depthWrite: false,
           fog: false,
+          toneMapped: false,
         }),
       ),
     );
     voute.renderOrder = -1;
     scene.add(voute);
 
-    // ---------- Les matières ----------
-
-    const lambert = (couleur: string, map: CanvasTexture | null, emissive = '#000000') =>
-      garder(new MeshLambertMaterial({ color: couleur, map, emissive }));
-    /**
-     * Une matière peinte qui garde ses couleurs à l'ombre : la peinture éclaire un peu
-     * d'elle-même (`emissiveMap`), sans quoi les murs tournés vers le sol tirent au gris.
-     */
-    const peinte = (map: CanvasTexture, eclat: number) =>
+    interface Reglage {
+      couleur: string;
+      map?: Texture | null;
+      relief?: Texture | null;
+      rugueux?: Texture | null;
+      metal?: Texture | null;
+      rugosite: number;
+      metallique: number;
+      /** En diorama, la lueur propre qui empêche l'ombre de tirer au gris. */
+      lueur?: string;
+      /**
+       * Une surface mate (plâtre, pierre) : sans reflet à montrer, elle garde la matière
+       * simple, bien moins coûteuse sur ces grandes surfaces.
+       */
+      mate?: boolean;
+    }
+    const matiere = (o: Reglage): MeshStandardMaterial | MeshLambertMaterial =>
       garder(
-        new MeshLambertMaterial({
-          color: '#ffffff',
-          map,
-          emissive: '#ffffff',
-          emissiveMap: map,
-          emissiveIntensity: eclat,
+        physique && !o.mate
+          ? new MeshStandardMaterial({
+              color: o.couleur,
+              map: o.map ?? null,
+              normalMap: o.relief ?? null,
+              roughnessMap: o.rugueux ?? null,
+              metalnessMap: o.metal ?? null,
+              roughness: o.rugosite,
+              metalness: o.metallique,
+            })
+          : new MeshLambertMaterial({
+              color: o.couleur,
+              map: o.map ?? null,
+              normalMap: physique ? (o.relief ?? null) : null,
+              emissive: o.map ? '#ffffff' : (o.lueur ?? '#000000'),
+              emissiveMap: o.map ?? null,
+              emissiveIntensity: o.map ? 0.16 : 1,
+            }),
+      );
+
+    // Les photographies (Poly Haven, CC0), servies par le site : public/textures/.
+    const chargeur = new TextureLoader();
+    const chargements: Promise<unknown>[] = [];
+    const photo = (nom: string, couleur: boolean): Texture => {
+      let fini: (v?: unknown) => void = () => {};
+      chargements.push(new Promise((r) => (fini = r)));
+      const t = chargeur.load(`${import.meta.env.BASE_URL}textures/${nom}`, fini, undefined, fini);
+      if (couleur) t.colorSpace = SRGBColorSpace;
+      t.wrapS = RepeatWrapping;
+      t.wrapT = RepeatWrapping;
+      t.anisotropy = 8;
+      return garder(t);
+    };
+    const photographie = (nom: string): Promise<HTMLImageElement | null> =>
+      new Promise((r) => {
+        const i = new Image();
+        i.onload = () => r(i);
+        i.onerror = () => r(null);
+        i.src = `${import.meta.env.BASE_URL}textures/${nom}`;
+      });
+
+    /** Une toile peinte, et le grain du plâtre quand il arrive. */
+    const peinte = (p: Peinture | null, lm: number, rugosite: number) => {
+      if (!p) return matiere({ couleur: CREME, rugosite, metallique: 0 });
+      const tex = garder(texture(p.couleur));
+      chargements.push(
+        photographie('white_plaster_02_diff_1k.jpg').then((i) => {
+          if (!i || detruite) return;
+          grainer(p.couleur, lm, i, 2.5);
+          tex.needsUpdate = true;
         }),
       );
-    // La définition des peintures suit le niveau : moitié moins de pixels en diorama.
+      return matiere({ couleur: '#ffffff', map: tex, rugosite, metallique: 0, mate: true });
+    };
+
     const kp = niveau === 'diorama' ? 0.5 : 1;
-    const marbre = peinte(garder(texteMarbre(128 * kp)), 0.12);
-    const giallo = peinte(garder(texteGiallo(128 * kp)), 0.2);
-    const dallage = peinte(garder(texteDallage(170 * kp)), 0.08);
-    const paroi = peinte(garder(texteParoi(128 * kp)), 0.32);
-    const plafond = peinte(garder(textePlafond(170 * kp)), 0.45);
-    const frise = peinte(garder(texteFrise(128 * kp)), 0.3);
-    const or = lambert('#eab248', null, '#6a440c');
-    const bronze = lambert('#9a6428', null, '#2a180a');
-    const terre = lambert('#c45a2c', null, '#3a1608');
-    const lapis = lambert('#1d4fa6', null, '#0c2258');
-    const verriere = garder(new MeshBasicMaterial({ map: garder(texteVerriere()), fog: false }));
+    const marbre = matiere({
+      couleur: '#ffffff',
+      map: garder(texteMarbre(128 * kp)),
+      rugosite: 0.32,
+      metallique: 0,
+    });
+    const giallo = matiere({
+      couleur: '#ffffff',
+      map: garder(texteGiallo(128 * kp)),
+      rugosite: 0.22,
+      metallique: 0,
+    });
+    // Le pavement et la façade : un appareil de dalles de marbre, photographié.
+    const dalles = (rugosite: number, teinte: string, mate: boolean) =>
+      matiere({
+        mate,
+        couleur: teinte,
+        map: photo('marble_01_diff_1k.jpg', true),
+        relief: physique ? photo('marble_01_nor_gl_1k.jpg', false) : null,
+        rugueux: physique ? photo('marble_01_rough_1k.jpg', false) : null,
+        rugosite,
+        metallique: 0,
+      });
+    const dallage = dalles(0.42, '#fff6e6', false);
+    const pierre = dalles(1, '#fffaf0', true);
+    const paroi = peinte(texteParoi(96 * kp), 6, 0.85);
+    const plafond = peinte(textePlafond(128 * kp), 6, 0.8);
+    const frise = peinte(texteFrise(128 * kp), 4, 0.7);
+    const or = matiere({ couleur: '#e3a93f', rugosite: 0.3, metallique: 1, lueur: '#6a440c' });
+    const bronze = matiere({ couleur: '#8f5a2c', rugosite: 0.45, metallique: 1, lueur: '#2a180a' });
+    const terre = matiere({ couleur: '#b8552c', rugosite: 0.8, metallique: 0, lueur: '#3a1608' });
+    const lapis = matiere({ couleur: LAPIS, rugosite: 0.35, metallique: 0, lueur: '#0c2258' });
+    const verriere = garder(
+      new MeshBasicMaterial({ map: garder(texteVerriere()), fog: false, toneMapped: false }),
+    );
 
     // Chaque matière reçoit ses morceaux ; à la fin, un seul maillage par matière.
     const lots = new Map<Material, BufferGeometry[]>();
     const echelles = new Map<Material, [number, number]>([
       [marbre, [4, 4]],
-      [dallage, [6, 6]],
+      [dallage, [5, 5]],
+      [pierre, [6, 6]],
       [paroi, [6, ETAGE]],
       [plafond, [6, 6]],
       [frise, [4, 0.8]],
@@ -1188,12 +927,12 @@ export function creerScene(o: OptionsScene): Scene {
       boite(marbre, x - 2.5, x + 2.5, Y_PARVIS - 3, 1, Z_PARVIS, Z_MARCHES);
     // Le corps de l'édifice : murs de marbre, corniche d'or.
     const E = 1;
-    boite(marbre, -L - E, -L, -0.5, HAUT, 0, Z_FOND);
-    boite(marbre, L, L + E, -0.5, HAUT, 0, Z_FOND);
-    boite(marbre, -L - E, L + E, -0.5, HAUT, Z_FOND, Z_FOND - E);
-    boite(marbre, -L, -DEMI_PORTE, -0.5, HAUT, E, 0);
-    boite(marbre, DEMI_PORTE, L, -0.5, HAUT, E, 0);
-    boite(marbre, -DEMI_PORTE, DEMI_PORTE, HAUTEUR_PORTE, HAUT, E, 0);
+    boite(pierre, -L - E, -L, -0.5, HAUT, 0, Z_FOND);
+    boite(pierre, L, L + E, -0.5, HAUT, 0, Z_FOND);
+    boite(pierre, -L - E, L + E, -0.5, HAUT, Z_FOND, Z_FOND - E);
+    boite(pierre, -L, -DEMI_PORTE, -0.5, HAUT, E, 0);
+    boite(pierre, DEMI_PORTE, L, -0.5, HAUT, E, 0);
+    boite(pierre, -DEMI_PORTE, DEMI_PORTE, HAUTEUR_PORTE, HAUT, E, 0);
     boite(or, -L - E - 0.4, L + E + 0.4, HAUT - 0.2, HAUT + 0.6, E + 0.4, Z_FOND - E - 0.4);
     // Sous la corniche, tout autour, une frise de lapis à rinceaux d'or.
     boite(frise, -L - E - 0.2, L + E + 0.2, HAUT - 1.0, HAUT - 0.2, E + 0.2, Z_FOND - E - 0.2);
@@ -2547,6 +2286,12 @@ export function creerScene(o: OptionsScene): Scene {
         boucler();
       },
       async preparer() {
+        // Les photographies d'abord (huit secondes au plus) : pas de murs qui changent à vue.
+        await Promise.race([
+          Promise.all(chargements),
+          new Promise((r) => window.setTimeout(r, 8000)),
+        ]);
+        if (detruite) return;
         try {
           await renderer.compileAsync(scene, camera);
         } catch {

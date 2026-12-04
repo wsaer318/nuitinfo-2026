@@ -46,3 +46,13 @@ Les images d’archive viennent de Wikimedia Commons (et d’ESA/Hubble pour la 
 | `souvenirs/premiere-fusion-iter-2041.webp` | Image générée, Rémanence (Codex, outil de génération d’images), réduite en WebP | Rémanence | CC0 |
 | `souvenirs/generation-sans-cancer-du-col-2044.webp` | Image générée, Rémanence (Codex, outil de génération d’images), réduite en WebP | Rémanence | CC0 |
 | `souvenirs/visite-du-musee-2046.webp` | Image générée, Rémanence (Codex, outil de génération d’images), réduite en WebP | Rémanence | CC0 |
+
+## Textures de l'édifice 3D
+
+Photographies de matières, téléchargées telles quelles (JPEG 1K) depuis Poly Haven. Le plâtre ne
+sert qu'à donner du grain aux murs peints : seule sa lumière est gardée, pas sa couleur.
+
+| Fichier | Origine | Auteur | Licence |
+|---|---|---|---|
+| `textures/marble_01_diff_1k.jpg`, `textures/marble_01_nor_gl_1k.jpg`, `textures/marble_01_rough_1k.jpg` | Poly Haven, « Marble 01 » : https://polyhaven.com/a/marble_01 | Rob Tuytel | CC0 |
+| `textures/white_plaster_02_diff_1k.jpg` | Poly Haven, « White Plaster 02 » : https://polyhaven.com/a/white_plaster_02 | Rob Tuytel | CC0 |
