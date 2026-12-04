@@ -588,7 +588,7 @@ export function VisiteSeuil({
     if (!element) return;
     let annule = false;
     let instance: Scene | null = null;
-    import('./scene.ts')
+    import('./edifice.ts')
       .then(({ creerScene }) => {
         if (annule) return;
         const r = () => rappels.current as RappelsScene;
@@ -848,7 +848,7 @@ export function VisiteSeuil({
             Le musée Rémanence
           </h2>
           <p className="seuil-entree__texte">
-            {SOUVENIRS.length} souvenirs vous attendent derrière les vitres.
+            {SOUVENIRS.length} souvenirs vous attendent derrière les portes.
           </p>
           <button
             ref={boutonEntrer}
