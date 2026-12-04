@@ -40,13 +40,13 @@ const PAR_NIVEAU: Record<NiveauScene, Omit<ReglagesAmbiance, 'anime'>> = {
     etoiles: 2400,
     galaxie: 9000,
     flottantes: 1400,
-    bloom: { force: 0.85, rayon: 0.55, seuil: 0.2, diviseur: 1 },
+    bloom: { force: 0.6, rayon: 0.45, seuil: 0.32, diviseur: 1 },
   },
   fluide: {
     etoiles: 1500,
     galaxie: 4000,
     flottantes: 600,
-    bloom: { force: 0.6, rayon: 0.4, seuil: 0.26, diviseur: 2 },
+    bloom: { force: 0.45, rayon: 0.35, seuil: 0.36, diviseur: 2 },
   },
   diorama: { etoiles: 900, galaxie: 0, flottantes: 0, bloom: null },
 };

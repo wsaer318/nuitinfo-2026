@@ -673,7 +673,11 @@ export function creerScene(o: OptionsScene): Scene {
     );
     const ajout = garder(
       new ShaderMaterial({
-        uniforms: { carte: { value: cibleHalo.texture }, force: { value: FORCE_HALO[niveau] } },
+        uniforms: {
+          carte: { value: cibleHalo.texture },
+          // Avec le bloom, le halo des traits n'a plus à porter seul la lueur.
+          force: { value: FORCE_HALO[niveau] * (ambiance.bloom && !couper.has('bloom') ? 0.7 : 1) },
+        },
         vertexShader: SOMMET_PLEIN_ECRAN,
         fragmentShader: FRAGMENT_AJOUT,
         blending: AdditiveBlending,
@@ -2684,6 +2688,7 @@ export function creerScene(o: OptionsScene): Scene {
         sceneHalo,
         renderer,
         banc,
+        onde: (id: string) => api.onde(id),
       };
     }
 
