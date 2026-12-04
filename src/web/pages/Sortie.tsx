@@ -1,4 +1,4 @@
-import { type FormEvent, useCallback, useEffect, useState } from 'react';
+import { type FormEvent, useCallback, useEffect, useRef, useState } from 'react';
 import { SOUVENIRS, type Souvenir } from '../../core/index.ts';
 import { Trait } from '../composants/Trait.tsx';
 import { useMemoire } from '../memoire.tsx';
@@ -34,6 +34,12 @@ function Promesse({ retenus, onPromis }: { retenus: Souvenir[]; onPromis: () => 
   const [choix, setChoix] = useState<string | null>(null);
   const [envoi, setEnvoi] = useState(false);
   const [message, setMessage] = useState('');
+  // Après l'envoi, le formulaire disparaît : le focus va sur la confirmation, pas dans le vide.
+  const confirmation = useRef<HTMLParagraphElement>(null);
+  const [aConfirmer, setAConfirmer] = useState(false);
+  useEffect(() => {
+    if (aConfirmer) confirmation.current?.focus();
+  }, [aConfirmer]);
 
   async function promettre(evenement: FormEvent<HTMLFormElement>) {
     evenement.preventDefault();
@@ -55,6 +61,7 @@ function Promesse({ retenus, onPromis }: { retenus: Souvenir[]; onPromis: () => 
       noterPromesse();
       setPromis(true);
       setMessage("C'est promis. Le musée s'en souviendra avec vous.");
+      setAConfirmer(true);
       onPromis();
     } else {
       setMessage("Le musée ne répond pas pour l'instant.");
@@ -87,7 +94,9 @@ function Promesse({ retenus, onPromis }: { retenus: Souvenir[]; onPromis: () => 
           </button>
         </form>
       )}
-      <p role="status">{message}</p>
+      <p ref={confirmation} role="status" tabIndex={-1}>
+        {message}
+      </p>
     </section>
   );
 }
@@ -129,7 +138,9 @@ function LivreDor({ version }: { version: number }) {
         <p role="status">Le livre d'or ne répond pas pour l'instant.</p>
       ) : !promesses ? (
         <p role="status">Ouverture du livre d'or.</p>
-      ) : lignes.length === 0 ? (
+      ) : null}
+      {indisponible && promesses && <p role="status">Le compteur n'a pas pu être mis à jour.</p>}
+      {!promesses ? null : lignes.length === 0 ? (
         <p>Personne n'a encore rien promis. Soyez la première ou le premier.</p>
       ) : (
         <ol className="sortie__promesses">
