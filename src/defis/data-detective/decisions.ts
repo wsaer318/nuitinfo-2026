@@ -9,6 +9,12 @@ export const MOTIFS = {
 } as const;
 export type Motif = keyof typeof MOTIFS;
 
+/** Les motifs qui vont avec chaque choix : une décision ne se contredit pas. */
+export const MOTIFS_PAR_CHOIX: Record<Choix, readonly Motif[]> = {
+  accepte: ['doublon-avere'],
+  'a-verifier': ['journal-a-relire', 'faux-positif'],
+};
+
 export interface Decision {
   cas: string;
   souvenir: string;
@@ -34,6 +40,8 @@ export function lireDemande(corps: unknown): { cas: string; choix: Choix; motif:
   const { cas, choix, motif } = corps;
   const choixValide = CHOIX.find((valeur) => valeur === choix);
   if (typeof cas !== 'string' || !choixValide || !estMotif(motif)) return null;
+
+  if (!MOTIFS_PAR_CHOIX[choixValide].includes(motif)) return null;
 
   return { cas, choix: choixValide, motif };
 }

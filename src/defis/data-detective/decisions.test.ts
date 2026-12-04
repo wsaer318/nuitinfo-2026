@@ -14,6 +14,15 @@ test.each([
   { ...demande, motif: 'inconnu' },
   { ...demande, motif: 'toString' },
   { ...demande, cas: 1 },
+  { ...demande, motif: 'faux-positif' },
+  { ...demande, motif: 'journal-a-relire' },
+  { ...demande, choix: 'a-verifier', motif: 'doublon-avere' },
 ])('refuse la demande invalide %j', (corps) => {
   expect(lireDemande(corps)).toBeNull();
+});
+
+test('accepte les deux motifs de « à vérifier »', () => {
+  for (const motif of ['journal-a-relire', 'faux-positif']) {
+    expect(lireDemande({ ...demande, choix: 'a-verifier', motif })).not.toBeNull();
+  }
 });

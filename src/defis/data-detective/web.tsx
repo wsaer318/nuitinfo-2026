@@ -4,7 +4,7 @@ import { SOUVENIRS, type Visite } from '../../core/index.ts';
 import { LienVue } from '../../web/transitions.tsx';
 import type { DefiWeb } from '../types.ts';
 import type { Cas } from './cas.ts';
-import { CHOIX, type Choix, type Decision, MOTIFS } from './decisions.ts';
+import { CHOIX, type Choix, type Decision, MOTIFS, MOTIFS_PAR_CHOIX } from './decisions.ts';
 import type { Resultat } from './resultat.ts';
 
 const PROVENANCES: Record<Visite['provenance'], string> = {
@@ -190,7 +190,12 @@ function Rejeu() {
                       name="dd-decision"
                       value={valeur}
                       checked={choix === valeur}
-                      onChange={() => setChoix(valeur)}
+                      onChange={() => {
+                        setChoix(valeur);
+                        if (!(MOTIFS_PAR_CHOIX[valeur] as readonly string[]).includes(motif)) {
+                          setMotif('');
+                        }
+                      }}
                     />
                     {LIBELLES[valeur]}
                   </label>
@@ -202,12 +207,14 @@ function Rejeu() {
                   required
                   value={motif}
                   onChange={(e) => setMotif(e.target.value)}
-                  disabled={occupe}
+                  disabled={occupe || !choix}
                 >
-                  <option value="">Choisir un motif</option>
-                  {Object.entries(MOTIFS).map(([id, texte]) => (
+                  <option value="">
+                    {choix ? 'Choisir un motif' : 'Choisissez d’abord une décision'}
+                  </option>
+                  {(choix ? MOTIFS_PAR_CHOIX[choix] : []).map((id) => (
                     <option key={id} value={id}>
-                      {texte}
+                      {MOTIFS[id]}
                     </option>
                   ))}
                 </select>
