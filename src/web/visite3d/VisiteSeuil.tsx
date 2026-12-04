@@ -74,6 +74,12 @@ const INTERACTIFS = 'a, button, input, select, textarea, summary, [contenteditab
  */
 const ETAPES = minuter(etapesGuidee(SOUVENIRS, SALLES), disposer(SOUVENIRS, SALLES));
 
+/** Le brouillard de l'arrivée se dissipe en trois secondes (style.css, `.brume--dissipee`). */
+const BRUME_DISSIPATION = 3200;
+const BRUME_DISSIPATION_REDUITE = 700;
+/** Au-delà, le musée tarde trop : le brouillard se lève quand même. */
+const BRUME_MAX = 20_000;
+
 /**
  * La visite survit au changement de niveau de rendu : si l'appareil peine, ou si le
  * visiteur change de rendu dans les réglages, la Scène se recrée avec un autre niveau.
@@ -92,6 +98,8 @@ let guideGarde: {
  * remet ce drapeau à faux.
  */
 let dejaEntre = false;
+/** Le brouillard de l'arrivée s'est levé : il ne revient pas avant le prochain chargement. */
+let brumeLevee = false;
 
 /** Les commandes de la visite guidée : en haut à gauche, sous la barre ou la phrase d'accueil. */
 const STYLE_GUIDE = {
@@ -190,6 +198,14 @@ export function VisiteSeuil({
   const scene = useRef<Scene | null>(null);
 
   const [prete, setPrete] = useState(false);
+  /**
+   * Le brouillard de l'arrivée : épais tant que le musée se charge, il se dissipe tout à fait
+   * quand la Scène est prête, puis s'en va. Une seule fois : une Scène recréée (autre niveau
+   * de rendu) n'y retourne pas.
+   */
+  const [brume, setBrume] = useState<'epaisse' | 'dissipee' | 'partie'>(() =>
+    brumeLevee ? 'partie' : 'epaisse',
+  );
   const [survol, setSurvol] = useState<string | null>(null);
   const [liste, setListe] = useState(false);
   const [eclat, setEclat] = useState(0);
@@ -699,6 +715,29 @@ export function VisiteSeuil({
   }, [niveau, mouvementReduit, compteur]);
 
   useEffect(() => () => onPlonge(false), [onPlonge]);
+
+  // Prête, le brouillard se lève ; trop longue à venir, il se lève quand même.
+  useEffect(() => {
+    if (brume !== 'epaisse') return;
+    const lever = () => {
+      brumeLevee = true;
+      setBrume('dissipee');
+    };
+    if (prete) {
+      lever();
+      return;
+    }
+    const garde = window.setTimeout(lever, BRUME_MAX);
+    return () => window.clearTimeout(garde);
+  }, [prete, brume]);
+  useEffect(() => {
+    if (brume !== 'dissipee') return;
+    const fin = window.setTimeout(
+      () => setBrume('partie'),
+      mouvementReduit ? BRUME_DISSIPATION_REDUITE : BRUME_DISSIPATION,
+    );
+    return () => window.clearTimeout(fin);
+  }, [brume, mouvementReduit]);
 
   // L'adresse commande la scène.
   useEffect(() => {
@@ -1328,6 +1367,20 @@ export function VisiteSeuil({
             </LienNoir>
           </div>
         </aside>
+      )}
+
+      {/* L'arrivée : un brouillard pendant le chargement, qui se dissipe sur le musée. */}
+      {brume !== 'partie' && (
+        <div
+          className={`brume${brume === 'dissipee' ? ' brume--dissipee' : ''}`}
+          aria-hidden="true"
+        >
+          <div className="brume__nappe brume__nappe--1" />
+          <div className="brume__nappe brume__nappe--2" />
+          <div className="brume__nappe brume__nappe--3" />
+          <p className="brume__nom">Rémanence</p>
+          <p className="brume__texte">Les souvenirs remontent à la surface…</p>
+        </div>
       )}
     </>
   );

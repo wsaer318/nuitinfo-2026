@@ -2953,6 +2953,181 @@ kbd {
   }
 }
 
+/* ---------- L'arrivée : un brouillard pendant que le musée se charge ---------- */
+
+/* Le rayon de la trouée : déclaré, il s'anime en douceur au lieu de sauter. */
+@property --brume-trou {
+  syntax: "<percentage>";
+  inherits: false;
+  initial-value: 0%;
+}
+
+.brume {
+  position: fixed;
+  inset: 0;
+  z-index: 40;
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: 0.5rem;
+  overflow: hidden;
+  background: radial-gradient(ellipse at 50% 45%, #efe7d8, #ddd2be 60%, #c9bca5);
+  color: var(--texte-2);
+  text-align: center;
+  /* Épais, il retient les clics ; la trouée s'ouvre depuis le centre, là où est le musée. */
+  pointer-events: auto;
+  --brume-trou: 0%;
+  -webkit-mask-image: radial-gradient(
+    circle at 50% 55%,
+    transparent calc(var(--brume-trou) - 35%),
+    #000 var(--brume-trou)
+  );
+  mask-image: radial-gradient(
+    circle at 50% 55%,
+    transparent calc(var(--brume-trou) - 35%),
+    #000 var(--brume-trou)
+  );
+}
+
+/* Des nappes qui dérivent lentement, l'une sur l'autre, à des rythmes différents. */
+.brume__nappe {
+  position: absolute;
+  inset: -30%;
+  background:
+    radial-gradient(closest-side, rgb(255 255 255 / 0.9), transparent),
+    radial-gradient(closest-side, rgb(255 251 242 / 0.8), transparent),
+    radial-gradient(closest-side, rgb(255 255 255 / 0.6), transparent);
+  background-size:
+    60% 45%,
+    55% 50%,
+    80% 35%;
+  background-repeat: no-repeat;
+  background-position:
+    15% 20%,
+    85% 70%,
+    50% 95%;
+  animation: brume-derive 14s ease-in-out infinite alternate;
+  will-change: transform;
+}
+
+.brume__nappe--2 {
+  background:
+    radial-gradient(closest-side, rgb(255 255 255 / 0.75), transparent),
+    radial-gradient(closest-side, rgb(250 244 232 / 0.85), transparent);
+  background-size:
+    70% 40%,
+    50% 45%;
+  background-position:
+    75% 25%,
+    20% 75%;
+  background-repeat: no-repeat;
+  animation-duration: 19s;
+  animation-direction: alternate-reverse;
+}
+
+.brume__nappe--3 {
+  background: radial-gradient(closest-side, rgb(255 255 255 / 0.7), transparent 75%);
+  background-size: 65% 40%;
+  background-position: 50% 52%;
+  background-repeat: no-repeat;
+  animation-duration: 23s;
+}
+
+.brume__nom {
+  position: relative;
+  margin: 0;
+  font-family: var(--serif);
+  font-size: clamp(2.2rem, 6vw, 3.6rem);
+  font-weight: 400;
+  letter-spacing: 0.04em;
+  color: var(--texte);
+}
+
+.brume__texte {
+  position: relative;
+  margin: 0;
+  font-size: 1rem;
+  font-style: italic;
+  animation: brume-souffle 2.4s ease-in-out infinite alternate;
+}
+
+/* Le musée est prêt : la trouée s'élargit jusqu'aux bords, et le reste du voile s'efface. */
+.seuil--scene > .brume--dissipee {
+  pointer-events: none;
+  animation:
+    brume-trouee 3s cubic-bezier(0.35, 0, 0.25, 1) forwards,
+    brume-fin 3s ease-in forwards;
+}
+
+.brume--dissipee .brume__nom,
+.brume--dissipee .brume__texte {
+  animation: brume-texte 0.9s ease-in forwards;
+}
+
+@keyframes brume-derive {
+  from {
+    transform: translate3d(-6%, 2%, 0) scale(1);
+  }
+  to {
+    transform: translate3d(6%, -3%, 0) scale(1.12);
+  }
+}
+
+@keyframes brume-souffle {
+  from {
+    opacity: 0.45;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes brume-trouee {
+  to {
+    --brume-trou: 170%;
+  }
+}
+
+@keyframes brume-fin {
+  0%,
+  55% {
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
+  }
+}
+
+@keyframes brume-texte {
+  to {
+    opacity: 0;
+    transform: translateY(-0.75rem);
+  }
+}
+
+/* Moins de mouvement : un voile immobile, qui s'efface d'un fondu court. */
+@media (prefers-reduced-motion: reduce) {
+  .brume__nappe,
+  .brume__texte {
+    animation: none;
+  }
+
+  .seuil--scene > .brume--dissipee {
+    animation: brume-fin-courte 0.6s ease-out forwards;
+  }
+
+  .brume--dissipee .brume__nom,
+  .brume--dissipee .brume__texte {
+    animation: none;
+  }
+}
+
+@keyframes brume-fin-courte {
+  to {
+    opacity: 0;
+  }
+}
+
 /* Par le noir : le trait quitté reste une demi-seconde, puis vire au violet et s'éteint. */
 .rideau {
   position: fixed;
