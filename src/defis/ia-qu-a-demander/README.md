@@ -18,6 +18,10 @@ comme une visite, visible par tous sur le site.
 - En ligne, la variable d'environnement `HOTES_MCP` du serveur doit contenir le nom d'hôte public
   du site (par exemple `remanence.example`, sans schéma ni port ; plusieurs noms séparés par des
   virgules). Sans elle, `/mcp` ne répond qu'aux adresses locales et renvoie 403 ailleurs.
+- Derrière un mandataire inverse (nginx), celui-ci doit transmettre l'adresse du client par
+  `proxy_set_header X-Real-IP $remote_addr;`. Le serveur ne lit cet en-tête que si la connexion
+  vient de la machine ou d'un réseau privé (le mandataire, la passerelle de Docker) : un client
+  venu d'Internet ne peut pas choisir l'adresse qui l'identifie.
 
 ## Brancher un client
 
