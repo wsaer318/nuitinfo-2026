@@ -3495,14 +3495,14 @@ export function creerScene(o: OptionsScene): Scene {
       // Les portes s'ouvrent quand on s'en approche, du parvis comme du vestibule, et se
       // referment derrière soi. Pendant une entrée par le bouton, elles restent ouvertes.
       if (!vol && !entreeA) {
-        const pres = pos.y > -1 && Math.abs(pos.x) < 9 && pos.z > -4.5 && pos.z < 9;
+        const pres = pos.y > Y_PARVIS - 0.5 && Math.abs(pos.x) < 9 && pos.z > -4.5 && pos.z < 18;
         portesVoulues = pres ? 1 : 0;
         if (reduit) portes = portesVoulues;
       }
       // Les portes.
       if (Math.abs(portes - portesVoulues) > 1e-3) {
         portes +=
-          Math.sign(portesVoulues - portes) * Math.min(Math.abs(portesVoulues - portes), dt / 2.2);
+          Math.sign(portesVoulues - portes) * Math.min(Math.abs(portesVoulues - portes), dt / 1.4);
         const o2 = portes * portes * (3 - 2 * portes) * 1.35;
         porteG.rotation.y = o2;
         porteD.rotation.y = -o2;
@@ -3807,12 +3807,9 @@ export function creerScene(o: OptionsScene): Scene {
       zoomer(pas) {
         fige = false;
         interrompreVol();
-        // Devant les portes, s'approcher fait entrer ; ailleurs autour du musée, on avance.
-        if (dehors && pas < 0 && pos.z < 16 && pos.z > 0 && Math.abs(pos.x) < 24) {
-          entrerDans(false);
-          rappels.porte(true);
-          return;
-        }
+        // Devant les portes aussi, on avance : elles s'ouvrent à l'approche, et passer le
+        // seuil fait entrer. (Avant, la molette lançait l'entrée automatique, qui attendait
+        // les portes puis glissait lentement jusqu'au vestibule.)
         const d = -pas * 12;
         elan.x += -Math.sin(lacet) * d;
         elan.z += -Math.cos(lacet) * d;
