@@ -45,6 +45,7 @@ import {
   RepeatWrapping,
   RingGeometry,
   Scene as SceneThree,
+  ShaderChunk,
   ShaderMaterial,
   Shape,
   ShapeGeometry,
@@ -992,6 +993,38 @@ export function creerScene(o: OptionsScene): Scene {
       rugosite: 0.16,
       metallique: 0,
     });
+    // Le pavement du rez-de-chaussée, plus poli : il reflète la salle elle-même, saisie une
+    // fois au chargement par une sonde (voir `preparer`). Le reflet est projeté sur la
+    // boîte de la salle, pour que colonnes et fenêtres y restent à leur place quand on marche.
+    const SONDE = new Vector3(0, 3, -40);
+    const dallageMiroir = physique ? garder(dallage.clone()) : dallage;
+    if (dallageMiroir instanceof MeshStandardMaterial && dallageMiroir !== dallage) {
+      dallageMiroir.roughness = 0.1;
+      dallageMiroir.envMapIntensity = 0.85;
+      dallageMiroir.onBeforeCompile = (sh) => {
+        sh.uniforms.boiteMin = { value: new Vector3(-DEMI_LARGEUR, -0.2, Z_FOND) };
+        sh.uniforms.boiteMax = { value: new Vector3(DEMI_LARGEUR, ETAGE - 0.66, 0) };
+        sh.uniforms.sondePos = { value: SONDE };
+        sh.vertexShader = `varying vec3 vPosMonde;\n${sh.vertexShader.replace(
+          '#include <project_vertex>',
+          '#include <project_vertex>\nvPosMonde = (modelMatrix * vec4(transformed, 1.0)).xyz;',
+        )}`;
+        sh.fragmentShader = `varying vec3 vPosMonde;\nuniform vec3 boiteMin;\nuniform vec3 boiteMax;\nuniform vec3 sondePos;\n${sh.fragmentShader.replace(
+          '#include <envmap_physical_pars_fragment>',
+          ShaderChunk.envmap_physical_pars_fragment.replace(
+            'reflectVec = transformDirectionByInverseViewMatrix( reflectVec, viewMatrix );',
+            `reflectVec = transformDirectionByInverseViewMatrix( reflectVec, viewMatrix );
+			{
+				vec3 rMax = ( boiteMax - vPosMonde ) / reflectVec;
+				vec3 rMin = ( boiteMin - vPosMonde ) / reflectVec;
+				vec3 rLoin = max( rMax, rMin );
+				float t = min( min( rLoin.x, rLoin.y ), rLoin.z );
+				reflectVec = vPosMonde + reflectVec * t - sondePos;
+			}`,
+          ),
+        )}`;
+      };
+    }
     // Les murs du dehors et les pilastres : un appareil de pierre crème, peint.
     const pierre = matiere({
       couleur: '#ffffff',
@@ -1038,6 +1071,7 @@ export function creerScene(o: OptionsScene): Scene {
     const echelles = new Map<Material, [number, number]>([
       [marbre, [4, 4]],
       [dallage, [5, 5]],
+      [dallageMiroir, [5, 5]],
       [pierre, [6, 6]],
       [incrustation, [5, 5]],
       [paroi, [6, ETAGE]],
@@ -1732,7 +1766,7 @@ export function creerScene(o: OptionsScene): Scene {
 
     // ---------- Dedans : sols, plafonds, parois ----------
 
-    boite(dallage, -L, L, -0.6, 0, 0, Z_FOND);
+    boite(dallageMiroir, -L, L, -0.6, 0, 0, Z_FOND);
     // Les rambardes : le long des balcons, sauf où s'ouvrent les passerelles, et au bord des
     // passerelles, sauf où arrivent les escaliers. Le plan (plan.ts) en tient le même compte.
     const zMur = Z_VESTIBULE - MUR_VESTIBULE;
@@ -3371,6 +3405,14 @@ export function creerScene(o: OptionsScene): Scene {
           new Promise((r) => window.setTimeout(r, 8000)),
         ]);
         if (detruite) return;
+        // La sonde du pavement : la salle vue depuis son milieu, une seule fois.
+        if (dallageMiroir !== dallage) {
+          const pmrem = new PMREMGenerator(renderer);
+          const sonde = pmrem.fromScene(scene, 0, 0.3, 450, { size: 256, position: SONDE });
+          pmrem.dispose();
+          dallageMiroir.envMap = garder(sonde).texture;
+          dallageMiroir.needsUpdate = true;
+        }
         try {
           await renderer.compileAsync(scene, camera);
         } catch {
