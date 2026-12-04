@@ -68,6 +68,8 @@ export function accueil(musee: Musee, base: string): string {
     '  Chaque réussite, de 2006 à 2046, est un trait de lumière.',
     "  Un trait s'efface si personne ne le regarde : ravivez-le pour tout le monde.",
     '',
+    ...frise(musee),
+    '',
     `  ${bilan(musee, musee.souvenirs)}`,
     ...(fragile ? [`  Le plus fragile : ${or(fragile.titre)} (${fragile.annee})`] : []),
     '',
@@ -78,8 +80,71 @@ export function accueil(musee: Musee, base: string): string {
       [`curl -sL ${base}/salles`, 'les six salles'],
       [`curl -sL ${base}/salles/soigner`, 'une salle'],
       [`curl -sL ${base}/souvenirs/IDENTIFIANT`, 'un souvenir et son trait'],
+      [`curl -sL ${base}/ephemere`, 'les cinq plus menacés'],
       [`curl -sL -X POST ${base}/souvenirs/IDENTIFIANT/raviver`],
     ]),
+    '',
+  ]);
+}
+
+/** Colonne d'une année sur la frise : 2006 tout à gauche, 2046 tout à droite. */
+function colonneDe(annee: number): number {
+  return Math.round(((annee - 2006) / 40) * (LARGEUR - 1));
+}
+
+/**
+ * La frise de 2006 à 2046, sur deux lignes de 80 colonnes : un point par
+ * souvenir, placé selon son année (or jusqu'à 2026, cyan ensuite, `○` s'il est
+ * presque effacé), puis les années repères sous leurs colonnes.
+ */
+export function frise(musee: Musee): string[] {
+  const cases: string[] = Array.from({ length: LARGEUR }, () => pale('─'));
+  cases[colonneDe(2026)] = pale('┼');
+  for (const s of musee.souvenirs) {
+    const efface = musee.etat(s.id)?.etat === 'presque-efface';
+    const couleur = s.annee > 2026 ? cyan : or;
+    cases[colonneDe(s.annee)] = couleur(efface ? '○' : '●');
+  }
+
+  const reperes: string[] = Array.from({ length: LARGEUR }, () => ' ');
+  for (const annee of [2006, 2026, 2046]) {
+    // Chaque année est centrée sous sa colonne, sans sortir des 80 colonnes.
+    const debut = Math.min(LARGEUR - 4, Math.max(0, colonneDe(annee) - 1));
+    [...String(annee)].forEach((chiffre, i) => {
+      reperes[debut + i] = chiffre;
+    });
+  }
+
+  return [cases.join(''), pale(reperes.join(''))];
+}
+
+/** L'exposition éphémère : les cinq souvenirs les plus menacés, à raviver d'urgence. */
+export function ephemere(musee: Musee, base: string): string {
+  const blocs = musee.plusMenaces(5).flatMap((s) => {
+    const connu = musee.etat(s.id)?.etat;
+    const etat = `[${connu ? NOM_ETAT[connu] : 'inconnu'}]`;
+    const place = LARGEUR - 2 - 4 - 2 - 1 - largeur(etat);
+    const titre = tronquer(s.titre, place);
+    const couleur = s.annee > 2026 ? cyan : or;
+    return [
+      `  ${s.annee}  ${couleur(titre)}${' '.repeat(place - largeur(titre) + 1)}${etat}`,
+      // Une commande ne se coupe pas : elle est seule sur sa ligne.
+      `        ${pale(`curl -sL -X POST ${base}/souvenirs/${s.id}/raviver`)}`,
+      '',
+    ];
+  });
+
+  return page([
+    '',
+    `  ${gras(or("L'exposition éphémère"))}`,
+    regle(),
+    "  Les cinq souvenirs les plus près de s'effacer. Ravivez-les pendant qu'il est",
+    '  encore temps : chaque geste vaut pour tous les visiteurs.',
+    '',
+    ...blocs,
+    regle(),
+    '  Retour :',
+    `    curl -sL ${base}/`,
     '',
   ]);
 }

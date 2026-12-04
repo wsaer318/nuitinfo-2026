@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest';
 import { creerMusee, journalEnMemoire } from '../../core/index.ts';
-import { accueil, ravivage, salle, salles, souvenir } from './ecrans.ts';
+import { accueil, ephemere, frise, ravivage, salle, salles, souvenir } from './ecrans.ts';
 import { largeur, sansCouleur } from './texte.ts';
 
 const musee = creerMusee(journalEnMemoire(), { ouvertLe: 0, horloge: () => 10 });
@@ -59,6 +59,7 @@ test('avec l’adresse en ligne, seules les commandes et les liens dépassent 80
   const ecrans = [
     accueil(musee, enLigne),
     salles(musee, enLigne),
+    ephemere(musee, enLigne),
     ...musee.salles.map((s) => salle(musee, s.id, enLigne)),
   ];
   for (const ecran of ecrans) {
@@ -104,4 +105,28 @@ test('chaque réponse de ravivage dit ce qui s’est passé et tient en 80 colon
     expect(texte).toContain(`curl -sL http://exemple.test/souvenirs/${id}`);
     expect(lignesTrop(texte).filter((l) => !insecable(l))).toEqual([]);
   }
+});
+
+test('la frise tient sur deux lignes de 80 colonnes exactement', () => {
+  const lignes = frise(musee);
+  expect(lignes).toHaveLength(2);
+  for (const ligne of lignes) expect(largeur(ligne)).toBe(80);
+  expect(sansCouleur(lignes[1] ?? '')).toMatch(/^2006 .*2026.* 2046$/);
+});
+
+test('la frise porte un point par année de souvenir', () => {
+  // Plusieurs souvenirs partagent une année, donc une colonne : au moins 20 points.
+  const points = [...sansCouleur(frise(musee)[0] ?? '')].filter((c) => c === '●' || c === '○');
+  expect(points.length).toBeGreaterThanOrEqual(20);
+});
+
+test('l’accueil montre la frise et la commande de l’exposition éphémère', () => {
+  expect(ecran).toContain(frise(musee)[0]);
+  expect(ecran).toContain('curl -sL http://exemple.test/ephemere');
+});
+
+test('l’exposition éphémère propose de raviver cinq souvenirs', () => {
+  const texte = ephemere(musee, base);
+  expect(texte.match(/curl -sL -X POST \S+\/raviver/g)).toHaveLength(5);
+  expect(lignesTrop(texte).filter((l) => !insecable(l))).toEqual([]);
 });

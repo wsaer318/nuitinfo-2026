@@ -9,7 +9,7 @@ Décidé le 3 décembre à 18h10 : les rangs 1 à 5 du vivier. **À inscrire sur
 
 | Défi | Porteur | Nature | Responsable | Ticket | Spécification | État | Rendu déposé |
 |---|---|---|---|---|---|---|---|
-| curl-moi ça | Othila Academy | Changement transversal (réponse de `/`) | JohanneNz | [3](https://github.com/wsaer318/nuitinfo-2026/issues/3) | `specs/002-curl-moi-ca/` | à spécifier | |
+| curl-moi ça | Othila Academy | Changement transversal (réponse de `/`) | JohanneNz | [3](https://github.com/wsaer318/nuitinfo-2026/issues/3) | `specs/002-curl-moi-ca/` | à vérifier | |
 | IA qu'à demander | Cyberg | Module autonome (serveur) | wsaer318 | [4](https://github.com/wsaer318/nuitinfo-2026/issues/4) | `specs/003-ia-qu-a-demander/` | à vérifier | |
 | Data Detective | BGH Experts & Conseils | Module autonome ; le comptage des visites est dans le cœur | Reve-Kemy | [5](https://github.com/wsaer318/nuitinfo-2026/issues/5) | `specs/004-data-detective/` | à vérifier | |
 | Bug dans la matrice | CESI Saint-Nazaire | Changement transversal (contenu des souvenirs) | Coumbauca | [6](https://github.com/wsaer318/nuitinfo-2026/issues/6) | `specs/005-bug-dans-la-matrice/` | à vérifier | |
