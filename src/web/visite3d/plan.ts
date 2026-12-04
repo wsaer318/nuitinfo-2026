@@ -43,13 +43,16 @@ export const Z_PARVIS = 20;
 export const Z_FIN_PARVIS = 70;
 /** L'escalier d'honneur : la volée centrale monte vers le fond jusqu'au palier. */
 export const ESCALIER_BAS = { x0: -3.5, x1: 3.5, zBas: -48, zHaut: -61 } as const;
-/** Le palier, au haut de la volée centrale. */
-export const PALIER = { y: 8.4, z0: -61, z1: -65 } as const;
+/** Le palier, au haut de la volée centrale, d'un bord à l'autre de l'atrium (|x| < RETOURS.x1). */
+export const PALIER = { y: 6, z0: -61, z1: -65 } as const;
 /**
- * Les deux volées latérales : du bord du palier (|x| = x0) jusqu'au premier (|x| = x1),
- * entre les colonnes de l'arcade ; elles passent sous le balcon, ouvert au-dessus d'elles.
+ * Les deux volées de retour, comme sur les images : de chaque bout du palier, elles
+ * reviennent vers l'entrée le long de l'atrium (x0 < |x| < x1) jusqu'au premier, sous le
+ * balcon, ouvert au-dessus d'elles.
  */
-export const VOLEES = { x0: 3.5, x1: 10 } as const;
+export const RETOURS = { x0: 6.6, x1: 10, zBas: PALIER.z0, zHaut: -46 } as const;
+/** La trémie du premier au-dessus des volées de retour, de |x| = X_BALCON à x1. */
+export const TREMIE_RETOUR = { x1: 10.4, z0: PALIER.z0 - 0.3, z1: RETOURS.zHaut } as const;
 /**
  * Le second escalier, du premier au second : dans l'aile de droite, derrière la colonnade,
  * il revient vers l'entrée. Hors de l'atrium, il ne coupe pas la vue depuis le hall.
@@ -117,13 +120,11 @@ export function surfaces(): Surface[] {
   s.push(rect(e.x1, L, e.zBas, Z_FOND + 1, 0));
   s.push(rect(e.x0, e.x1, PALIER.z1, Z_FOND + 1, 0));
   s.push({ x0: e.x0, x1: e.x1, z0: e.zBas, z1: e.zHaut, y0: 0, y1: PALIER.y });
-  s.push(rect(e.x0, e.x1, PALIER.z0, PALIER.z1, PALIER.y));
+  s.push(rect(-RETOURS.x1, RETOURS.x1, PALIER.z0, PALIER.z1, PALIER.y));
   for (const signe of [-1, 1]) {
     s.push({
-      ...rect(signe * VOLEES.x0, signe * VOLEES.x1, PALIER.z0, PALIER.z1, PALIER.y),
+      ...rect(signe * RETOURS.x0, signe * RETOURS.x1, RETOURS.zBas, RETOURS.zHaut, PALIER.y),
       y1: ETAGE,
-      xa: signe * VOLEES.x0,
-      xb: signe * VOLEES.x1,
     });
   }
   const f = ESCALIER_HAUT;
@@ -138,14 +139,13 @@ export function surfaces(): Surface[] {
     const y = etage * ETAGE;
     for (const signe of [-1, 1]) {
       // L'aile et son balcon, jusqu'à la rambarde ; au premier, le balcon s'ouvre sur
-      // la volée latérale qui passe dessous.
+      // la volée de retour qui monte dessous.
       const xr = signe * (X_BALCON + RAMBARDE);
-      const sauf = signe > 0 ? (etage === 1 ? sousEscalier : tremie) : [];
-      if (etage === 1) {
-        s.push({ ...rect(signe * L, xr, zMur, PALIER.z0, y), sauf });
-        s.push({ ...rect(signe * L, xr, PALIER.z1, Z_FOND + 1, y), sauf });
-        s.push({ ...rect(signe * L, signe * VOLEES.x1, PALIER.z0, PALIER.z1, y), sauf });
-      } else s.push({ ...rect(signe * L, xr, zMur, Z_FOND + 1, y), sauf });
+      const t = TREMIE_RETOUR;
+      const retour = rect(signe * X_BALCON, signe * t.x1, t.z0, t.z1, 0);
+      const sauf =
+        etage === 1 ? [retour, ...(signe > 0 ? sousEscalier : [])] : signe > 0 ? tremie : [];
+      s.push({ ...rect(signe * L, xr, zMur, Z_FOND + 1, y), sauf });
     }
   }
   // Les passerelles traversent l'atrium là où la rambarde s'ouvre : au premier, au fond,

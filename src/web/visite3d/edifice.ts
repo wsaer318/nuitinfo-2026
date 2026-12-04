@@ -83,8 +83,9 @@ import {
   PASSERELLES,
   type Position,
   colonnes as placesColonnes,
+  RETOURS,
   sol,
-  VOLEES,
+  TREMIE_RETOUR,
   X_ATRIUM,
   X_BALCON,
   X_VITRINES,
@@ -1815,12 +1816,12 @@ export function creerScene(o: OptionsScene): Scene {
       const zp1 = Math.min(p.z0, p.z1);
       for (const s of [-1, 1]) {
         if (p.etage === 1) {
-          // Au premier, la rambarde s'ouvre au-dessus de la volée latérale ; une autre
-          // borde la trémie de part et d'autre.
-          rambardes.push({ long: 'z', c: s * xr, de: zMur, a: PALIER.z0, y });
-          rambardes.push({ long: 'z', c: s * xr, de: PALIER.z1, a: zp0, y });
-          for (const c of [PALIER.z0 + 0.22, PALIER.z1 - 0.22])
-            rambardes.push({ long: 'x', c, de: s * X_BALCON, a: s * 9.2, y });
+          // Au premier, la rambarde s'ouvre au-dessus de la volée de retour ; une autre
+          // ferme le fond de sa trémie.
+          const t = TREMIE_RETOUR;
+          rambardes.push({ long: 'z', c: s * xr, de: zMur, a: t.z1, y });
+          rambardes.push({ long: 'z', c: s * xr, de: t.z0, a: zp0, y });
+          rambardes.push({ long: 'x', c: t.z0 - 0.22, de: s * X_BALCON, a: s * t.x1, y });
         } else rambardes.push({ long: 'z', c: s * xr, de: zMur, a: zp0, y });
         if (zp1 > Z_FOND + 1) rambardes.push({ long: 'z', c: s * xr, de: zp1, a: Z_FOND, y });
       }
@@ -1858,9 +1859,9 @@ export function creerScene(o: OptionsScene): Scene {
         const morceaux: [number, number, number, number][] =
           etage === 1
             ? [
-                [X_BALCON, L, Z_VESTIBULE, PALIER.z0],
-                [X_BALCON, L, PALIER.z1, Z_FOND],
-                [VOLEES.x1, L, PALIER.z0, PALIER.z1],
+                [X_BALCON, L, Z_VESTIBULE, TREMIE_RETOUR.z1],
+                [X_BALCON, L, TREMIE_RETOUR.z0, Z_FOND],
+                [TREMIE_RETOUR.x1, L, TREMIE_RETOUR.z1, TREMIE_RETOUR.z0],
               ]
             : s > 0
               ? [
@@ -1891,6 +1892,8 @@ export function creerScene(o: OptionsScene): Scene {
     for (const [esc, y0, haut] of [
       [ESCALIER_BAS, 0, PALIER.y],
       [ESCALIER_HAUT, ETAGE, ETAGE],
+      [{ ...RETOURS, x0: -RETOURS.x1, x1: -RETOURS.x0 }, PALIER.y, ETAGE - PALIER.y],
+      [RETOURS, PALIER.y, ETAGE - PALIER.y],
     ] as const) {
       const n = Math.round(haut / 0.2);
       for (let k = 0; k < n; k++) {
@@ -1969,56 +1972,54 @@ export function creerScene(o: OptionsScene): Scene {
         );
       }
     }
-    // L'escalier d'honneur des images : au haut de la volée centrale, un palier plein ; de
-    // chaque côté, une volée monte au premier sur une arcade, entre deux murs d'échiffre
-    // percés d'un arc, sous une balustrade qui suit la pente.
+    // L'escalier d'honneur des images : au haut de la volée centrale, un palier qui va d'un
+    // bord à l'autre de l'atrium ; à chaque bout, la volée de retour (plus haut) remonte vers
+    // l'entrée. Sous les ailes du palier, une arcade où l'on passe.
     {
       const { y: yp, z0: zp0, z1: zp1 } = PALIER;
       const e = ESCALIER_BAS;
       boite(marbre, e.x0, e.x1, 0, yp, zp0, zp1);
-      boite(marbre, e.x0, e.x1, yp + 1.0, yp + 1.2, zp1 + 0.01, zp1 + 0.37);
-      for (let x = e.x0 + 0.3; x < e.x1 - 0.1; x += 0.6)
+      // La balustrade du fond, d'un bout à l'autre du palier.
+      boite(marbre, -RETOURS.x1, RETOURS.x1, yp + 1.0, yp + 1.2, zp1 + 0.01, zp1 + 0.37);
+      for (let x = -RETOURS.x1 + 0.3; x < RETOURS.x1 - 0.1; x += 0.6)
         balustresEscaliers.push(new Vector3(x, yp, zp1 + 0.19));
-      const course = VOLEES.x1 - VOLEES.x0;
-      const montee = ETAGE - yp;
-      const nv = Math.round(montee / 0.2);
-      const angle = Math.atan2(montee, course);
-      const dessus = (u: number) =>
-        yp + (Math.min(nv - 1, Math.floor(((u - VOLEES.x0) / course) * nv)) + 1) * (montee / nv);
-      const ligne = (u: number) => yp + ((u - VOLEES.x0) / course) * montee;
-      for (const s of [-1, 1]) {
-        for (let k = 0; k < nv; k++) {
-          const u0 = VOLEES.x0 + (course * k) / nv;
-          const u1 = VOLEES.x0 + (course * (k + 1)) / nv;
-          const yh = yp + ((k + 1) * montee) / nv;
-          boite(marbre, s * u0, s * u1, yh - 0.6, yh, zp0, zp1);
-          boite(nez, s * (u0 - 0.04), s * u0, yh - 0.05, yh + 0.005, zp0, zp1);
-          panneau(
-            contremarche,
-            s < 0 ? 'x+' : 'x-',
-            zp1,
-            zp0,
-            yh - montee / nv,
-            yh,
-            s * (u0 - 0.004),
-          );
-        }
-        // Le dessous de la volée, d'un seul rampant.
-        const um = (VOLEES.x0 + VOLEES.x1) / 2;
+      // Sous chaque volée de retour, un rampant lisse, comme sur les images.
+      const longueurR = RETOURS.zHaut - RETOURS.zBas;
+      const penteR = Math.atan2(ETAGE - yp, longueurR);
+      for (const s of [-1, 1])
         ajouter(
           marbre,
-          new BoxGeometry(course / Math.cos(angle), 0.3, zp0 - zp1 - 0.7)
-            .rotateZ(s * angle)
-            .translate(s * um, ligne(um) - 0.75, (zp0 + zp1) / 2),
+          new BoxGeometry(RETOURS.x1 - RETOURS.x0, 0.3, Math.hypot(longueurR, ETAGE - yp))
+            .rotateX(-penteR)
+            .translate(
+              (s * (RETOURS.x0 + RETOURS.x1)) / 2,
+              (yp + ETAGE) / 2 - 0.75,
+              (RETOURS.zBas + RETOURS.zHaut) / 2,
+            ),
         );
-        // Les murs d'échiffre, percés d'un grand arc où l'on passe.
-        const a0 = VOLEES.x0 + 0.8;
-        const a1 = VOLEES.x1 - 0.8;
+      for (const s of [-1, 1]) {
+        // L'aile du palier, une dalle sur l'arcade.
+        boite(marbre, s * e.x1, s * RETOURS.x1, yp - 0.6, yp, zp0, zp1);
+        // Au bord du vide, entre la volée centrale et la volée de retour, une balustrade.
+        boite(
+          marbre,
+          s * e.x1,
+          s * (RETOURS.x0 - 0.35),
+          yp + 1.0,
+          yp + 1.2,
+          zp0 - 0.37,
+          zp0 - 0.01,
+        );
+        for (let u = e.x1 + 0.3; u < RETOURS.x0 - 0.4; u += 0.6)
+          balustresEscaliers.push(new Vector3(s * u, yp, zp0 - 0.19));
+        // L'arcade sous l'aile du palier : deux murs percés d'un grand arc.
+        const a0 = e.x1 + 0.8;
+        const a1 = RETOURS.x1 - 0.8;
         const cu = (a0 + a1) / 2;
         const ra = (a1 - a0) / 2;
-        const naissance = 3.6;
+        const naissance = Math.max(0.5, yp - 0.6 - ra - 0.4);
         const mur = new Shape();
-        mur.moveTo(s * VOLEES.x0, 0);
+        mur.moveTo(s * e.x1, 0);
         mur.lineTo(s * a0, 0);
         mur.lineTo(s * a0, naissance);
         for (let i = 1; i <= 16; i++) {
@@ -2026,26 +2027,15 @@ export function creerScene(o: OptionsScene): Scene {
           mur.lineTo(s * (cu + ra * Math.cos(t)), naissance + ra * Math.sin(t));
         }
         mur.lineTo(s * a1, 0);
-        mur.lineTo(s * VOLEES.x1, 0);
-        mur.lineTo(s * VOLEES.x1, ETAGE);
-        mur.lineTo(s * VOLEES.x0, yp);
+        mur.lineTo(s * RETOURS.x1, 0);
+        mur.lineTo(s * RETOURS.x1, yp - 0.6);
+        mur.lineTo(s * e.x1, yp - 0.6);
         mur.closePath();
         for (const z of [zp0 - 0.35, zp1])
           ajouter(
             marbre,
             new ExtrudeGeometry(mur, { depth: 0.35, bevelEnabled: false }).translate(0, 0, z),
           );
-        // La balustrade des deux bords, et sa main courante.
-        for (const zr of [zp0 - 0.18, zp1 + 0.18]) {
-          for (let u = VOLEES.x0 + 0.3; u < VOLEES.x1 - 0.1; u += 0.6)
-            balustresEscaliers.push(new Vector3(s * u, dessus(u), zr));
-          ajouter(
-            marbre,
-            new BoxGeometry(course / Math.cos(angle), 0.2, 0.42)
-              .rotateZ(s * angle)
-              .translate(s * um, ligne(um) + 1.2, zr),
-          );
-        }
       }
     }
     // Les parois peintes sont posées avec les murs, percées des mêmes fenêtres.
