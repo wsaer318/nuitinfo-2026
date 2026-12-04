@@ -21,6 +21,7 @@ import {
   ARRETEE,
   avancer,
   demarrer,
+  dureePhase,
   type EtatGuide,
   etapesGuidee,
   pause,
@@ -32,8 +33,10 @@ import {
   vue,
 } from './guide.ts';
 import { APPUI_INTERROMPU, type NiveauScene } from './niveau.ts';
+import { disposer } from './plan.ts';
 // Uniquement des types : three.js reste hors du lot initial.
-import type { RappelsScene, Scene } from './scene.ts';
+import type { Guidage, RappelsScene, Scene } from './scene.ts';
+import { minuter } from './travelling.ts';
 
 /**
  * La Scène, côté React. Des zones fixes, chacune son rôle : le canevas au centre,
@@ -65,8 +68,11 @@ const LARGEUR_DEUX_CADRES = 1100;
 
 const INTERACTIFS = 'a, button, input, select, textarea, summary, [contenteditable="true"]';
 
-/** Le trajet de la visite guidée : salle après salle, de 2006 à 2046 dans chacune. */
-const ETAPES = etapesGuidee(SOUVENIRS, SALLES);
+/**
+ * Le trajet de la visite guidée : de 2006 à 2046, toutes salles confondues, depuis le
+ * parvis. Chaque trajet dure le temps de son chemin dans l'édifice.
+ */
+const ETAPES = minuter(etapesGuidee(SOUVENIRS, SALLES), disposer(SOUVENIRS, SALLES));
 
 /**
  * La visite survit au changement de niveau de rendu : si l'appareil peine, ou si le
@@ -189,6 +195,8 @@ export function VisiteSeuil({
   const [eclat, setEclat] = useState(0);
   // Le rappel des commandes de marche reste jusqu'au premier pas du visiteur.
   const [aMarche, setAMarche] = useState(false);
+  // Dehors, au premier pas, le cartouche d'accueil se replie en un bouton au bas de l'écran.
+  const [enPromenade, setEnPromenade] = useState(false);
   const [tactile] = useState(
     () => typeof window !== 'undefined' && window.matchMedia?.('(pointer: coarse)').matches,
   );
@@ -338,12 +346,12 @@ export function VisiteSeuil({
 
   /** Passe dedans côté interface ; `scene` dit s'il faut encore le demander à la Scène. */
   const devenirDedans = useCallback(
-    (coupe: boolean | null) => {
+    (coupe: boolean | null, annonce = true) => {
       dejaEntre = true;
       dedansCourant.current = true;
       setDedans(true);
       if (coupe !== null) scene.current?.entrer(coupe);
-      annoncer('Vous entrez dans le musée.', true);
+      if (annonce) annoncer('Vous entrez dans le musée.', true);
       marquerAdresse(false);
     },
     [annoncer, marquerAdresse],
@@ -381,6 +389,33 @@ export function VisiteSeuil({
     return () => window.clearTimeout(minuterie);
   }, [guide, mouvementReduit]);
 
+  // La Scène suit le chemin de la visite, sauf en mouvement réduit, où elle va de cadrage
+  // en cadrage, par l'adresse. La pause lui rend la main sans perdre la phase en cours.
+  useEffect(() => {
+    if (!prete) return;
+    const actif = guide.statut === 'en_cours' || guide.statut === 'en_pause';
+    if (!actif || mouvementReduit) {
+      scene.current?.guider(null);
+      return;
+    }
+    const etape = ETAPES[guide.rang];
+    const precedente = ETAPES[guide.rang - 1];
+    const guidage: Guidage = {
+      phase: guide.phase,
+      de: guide.phase === 'retour' ? (etape?.id ?? null) : (precedente?.id ?? null),
+      vers: guide.phase === 'retour' ? null : (etape?.id ?? null),
+      // En cours, le temps déjà passé compte aussi celui de la course actuelle : une Scène
+      // recréée (autre niveau de rendu) reprend le chemin là où en est la visite.
+      ecoule:
+        guide.statut === 'en_cours'
+          ? guide.ecoule + Math.max(0, performance.now() - debutCourse.current)
+          : guide.ecoule,
+      duree: dureePhase(ETAPES, guide.rang, guide.phase),
+      enPause: guide.statut === 'en_pause',
+    };
+    scene.current?.guider(guidage);
+  }, [guide, mouvementReduit, prete]);
+
   /** Met la visite en pause sur le souvenir en cours, et la caméra s'arrête où elle est. */
   const pauser = useCallback(() => {
     if (!guideActifCourant.current) return;
@@ -416,10 +451,18 @@ export function VisiteSeuil({
   }, [pauser]);
   const lancerGuide = () => {
     onInteraction();
-    entrer(true);
     setListe(false);
     scene.current?.figer(false);
-    scene.current?.recadrer();
+    if (mouvementReduit) {
+      // Sans trajet animé : on entre d'une coupe, et la visite va de souvenir en souvenir.
+      entrer(true);
+      scene.current?.recadrer();
+    } else if (!dedansCourant.current) {
+      // La visite commence dehors : la Scène y reste et passera les portes d'elle-même ;
+      // l'interface, elle, est déjà de la visite (l'adresse désigne la première salle).
+      // La visite annonce elle-même l'arrivée devant le musée.
+      devenirDedans(null, false);
+    }
     setGuide(demarrer(ETAPES, mouvementReduit));
     setRetour((n) => n + 1);
   };
@@ -462,6 +505,7 @@ export function VisiteSeuil({
     dejaEntre = false;
     dedansCourant.current = false;
     setDedans(false);
+    setEnPromenade(false);
     scene.current?.viser(null);
     if (!aPied) scene.current?.sortir();
     annoncer('Vous êtes devant le musée. Le bouton « Entrer » vous ramène à l’intérieur.', true);
@@ -505,9 +549,16 @@ export function VisiteSeuil({
   }, [dedans]);
 
   const etapeGuide = ETAPES[guide.rang];
+  /** Le plan d'ouverture : on arrive dehors, puis on passe les portes. */
+  const devantLeMusee =
+    guideActif && guide.rang === 0 && guide.phase === 'trajet' && !mouvementReduit;
   let annonceGuide = '';
   if (guide.statut === 'finie') annonceGuide = 'Visite terminée.';
-  else if (guideActif && etapeGuide) {
+  else if (devantLeMusee) {
+    annonceGuide = `Visite guidée : vous arrivez devant le musée, puis passez ses portes.${
+      guide.statut === 'en_pause' ? ' En pause.' : ''
+    }`;
+  } else if (guideActif && etapeGuide) {
     const nomSalle = SALLES.find((s) => s.id === etapeGuide.salle)?.nom ?? '';
     annonceGuide = `Étape ${guide.rang + 1} sur ${ETAPES.length} : ${etapeGuide.titre}, ${etapeGuide.annee}. Salle ${nomSalle}.${
       guide.statut === 'en_pause' && !mouvementReduit ? ' En pause.' : ''
@@ -584,6 +635,7 @@ export function VisiteSeuil({
     },
     deplacement: () => {
       setAMarche(true);
+      if (!dedansCourant.current) setEnPromenade(true);
       onInteraction();
       if (guideCourant.current.statut === 'en_cours') interrompre();
     },
@@ -692,6 +744,9 @@ export function VisiteSeuil({
     const observateur =
       typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(() => mesurer());
     if (observateur && rail.current) observateur.observe(rail.current);
+    // Le cartouche « Entrer » se replie au premier pas dehors : le musée reprend la place.
+    const cartouche = document.querySelector('.seuil-entree');
+    if (observateur && cartouche) observateur.observe(cartouche);
     window.addEventListener('resize', mesurer);
     return () => {
       observateur?.disconnect();
@@ -854,7 +909,7 @@ export function VisiteSeuil({
           )}
         </div>
         <div ref={anneau} className="anneau" />
-        {prete && dedans && !aMarche && !ouvert && (
+        {prete && dedans && !aMarche && !ouvert && !guideActif && (
           <p className="scene__consigne cadre">
             {tactile
               ? 'Glisser pour regarder autour · toucher le sol pour y aller'
@@ -865,7 +920,10 @@ export function VisiteSeuil({
 
       {/* Dehors : le musée, ses baies et ses portes ; un bouton pour entrer. */}
       {!dedans && (
-        <section className="seuil-entree cadre" aria-labelledby="seuil-entree-titre">
+        <section
+          className={`seuil-entree cadre${enPromenade ? ' seuil-entree--replie' : ''}`}
+          aria-labelledby="seuil-entree-titre"
+        >
           <h2 id="seuil-entree-titre" className="seuil-entree__titre">
             Le musée Rémanence
           </h2>
@@ -878,7 +936,7 @@ export function VisiteSeuil({
             className="seuil-entree__bouton"
             onClick={entrerParLaPorte}
           >
-            Entrer
+            {enPromenade ? 'Entrer dans le musée' : 'Entrer'}
           </button>
         </section>
       )}
@@ -886,7 +944,9 @@ export function VisiteSeuil({
       {/* Le rail : salle, puis temps, puis souvenir. */}
       <nav
         ref={rail}
-        className={`rail cadre${ouvert ? ' rail--discret' : ''}`}
+        // Dehors, et pendant l'arrivée de la visite guidée, les salles et le temps n'ont pas
+        // encore de sens : le rail s'efface et laisse voir le parvis et la façade.
+        className={`rail cadre${ouvert || !dedans || devantLeMusee ? ' rail--discret' : ''}`}
         aria-label="Salles et temps de la scène"
         onPointerDownCapture={interrompre}
         onClickCapture={interrompre}
@@ -1072,9 +1132,11 @@ export function VisiteSeuil({
               <p style={STYLE_GUIDE_TEXTE}>
                 {guide.statut === 'finie'
                   ? 'Visite terminée, de 2006 à 2046.'
-                  : `Visite guidée · ${guide.rang + 1} sur ${ETAPES.length} · ${
-                      SALLES.find((s) => s.id === ETAPES[guide.rang]?.salle)?.nom ?? ''
-                    }${guide.statut === 'en_pause' && !mouvementReduit ? ' · en pause' : ''}`}
+                  : devantLeMusee
+                    ? `Visite guidée · l’arrivée au musée${guide.statut === 'en_pause' ? ' · en pause' : ''}`
+                    : `Visite guidée · ${guide.rang + 1} sur ${ETAPES.length} · ${
+                        SALLES.find((s) => s.id === ETAPES[guide.rang]?.salle)?.nom ?? ''
+                      }${guide.statut === 'en_pause' && !mouvementReduit ? ' · en pause' : ''}`}
               </p>
               <div style={STYLE_GUIDE_BOUTONS}>
                 {guide.statut === 'finie' && (

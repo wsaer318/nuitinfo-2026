@@ -66,7 +66,9 @@ import { natureDe } from '../../core/index.ts';
 import { hacher } from './disposition.ts';
 import { APPUI_INTERROMPU, type NiveauScene } from './niveau.ts';
 import {
+  BANCS_ALLEE,
   COLONNADE,
+  CYPRES_PARVIS,
   DEMI_LARGEUR,
   DEMI_PORTE,
   DEPART_DEDANS,
@@ -88,6 +90,8 @@ import {
   TREMIE_RETOUR,
   X_ATRIUM,
   X_BALCON,
+  X_BANCS_ALLEE,
+  X_CYPRES_PARVIS,
   X_VITRINES,
   Y_PARVIS,
   YEUX,
@@ -97,7 +101,15 @@ import {
   Z_PARVIS,
   Z_VESTIBULE,
 } from './plan.ts';
-import type { OptionsScene, Scene } from './scene.ts';
+import type { Guidage, OptionsScene, Scene } from './scene.ts';
+import {
+  cheminFin,
+  cheminLecture,
+  cheminVers,
+  type Oeil,
+  type Travelling,
+  travelling,
+} from './travelling.ts';
 
 /** Les souvenirs : or ambré pour les archives, azur pour les rapportés, violet en s'effaçant. */
 // Sur le fond bleu nuit des cadres, des teintes claires, qui brillent.
@@ -2364,8 +2376,8 @@ export function creerScene(o: OptionsScene): Scene {
     };
     for (const s of [-1, 1]) {
       vasque(s * 20, 1, (Z_MARCHES + Z_PARVIS) / 2);
-      for (const z of [Z_PARVIS + 2, Z_PARVIS + 9]) {
-        const x = s * (L + 3.5);
+      for (const z of CYPRES_PARVIS) {
+        const x = s * X_CYPRES_PARVIS;
         ajouter(cypres, new CylinderGeometry(0.05, 1.15, 8.5, 10).translate(x, Y_PARVIS + 5.25, z));
         ajouter(cypres, new CylinderGeometry(1.15, 0.9, 1.2, 10).translate(x, Y_PARVIS + 0.6, z));
       }
@@ -2399,12 +2411,37 @@ export function creerScene(o: OptionsScene): Scene {
         Z_FOND - 12,
         Z_PARVIS - 2,
       );
-      if (r.decor) for (const z of [-24, -48, -72]) banc(s * (L + E + 7), Y_PARVIS, z);
+      if (r.decor) for (const z of BANCS_ALLEE) banc(s * X_BANCS_ALLEE, Y_PARVIS, z);
       for (let z = Z_PARVIS - 8; z > Z_FOND - 10; z -= 12) {
         const x = s * (L + E + 12);
         ajouter(cypres, new CylinderGeometry(0.05, 1.15, 8.5, 10).translate(x, Y_PARVIS + 5.25, z));
         ajouter(cypres, new CylinderGeometry(1.15, 0.9, 1.2, 10).translate(x, Y_PARVIS + 0.6, z));
       }
+    }
+    // Derrière le fond, l'allée fait le tour : son dallage, une haie qui ferme le jardin,
+    // et une file de cyprès au-delà.
+    panneau(
+      dallage,
+      'y+',
+      -L - E - 8.5,
+      L + E + 8.5,
+      Z_FOND - 12,
+      Z_FOND - E - 0.45,
+      Y_PARVIS - 0.02,
+    );
+    boite(
+      feuillage,
+      -L - E - 10.1,
+      L + E + 10.1,
+      Y_PARVIS - 0.1,
+      Y_PARVIS + 1.1,
+      Z_FOND - 13.2,
+      Z_FOND - 12,
+    );
+    for (let x = -36; x <= 36; x += 12) {
+      const z = Z_FOND - 16;
+      ajouter(cypres, new CylinderGeometry(0.05, 1.15, 8.5, 10).translate(x, Y_PARVIS + 5.25, z));
+      ajouter(cypres, new CylinderGeometry(1.15, 0.9, 1.2, 10).translate(x, Y_PARVIS + 0.6, z));
     }
     // Le paysage : le musée n'est pas posé au milieu de nulle part. Une avenue de cyprès
     // prolonge le parvis, des bosquets parsèment la pelouse, des collines puis des monts
@@ -3028,6 +3065,18 @@ export function creerScene(o: OptionsScene): Scene {
         portes = 1;
         voler(DEPART_DEDANS, 0, 0, 0);
       } else {
+        // Le vol va droit au vestibule. Le long d'une aile ou derrière le fond, il
+        // traverserait la façade : on reparaît d'abord en haut des marches, face aux portes.
+        const t = pos.z > 0.6 ? pos.z / (pos.z - DEPART_DEDANS.z) : 1;
+        const xPorte = pos.x + (DEPART_DEDANS.x - pos.x) * t;
+        if (pos.z <= 0.6 || Math.abs(xPorte) > DEMI_PORTE - 1) {
+          vol = null;
+          Object.assign(pos, { x: 0, y: 0, z: Z_MARCHES - 2 });
+          yYeux = pos.y + YEUX;
+          lacet = 0;
+          tangage = 0;
+          caler();
+        }
         // Les portes s'ouvrent d'abord ; on s'avance quand elles sont à demi ouvertes.
         entreeA = performance.now() / 1000 + 0.9;
       }
@@ -3050,6 +3099,89 @@ export function creerScene(o: OptionsScene): Scene {
         caler();
       } else pos.y = ici;
       sale = true;
+    }
+
+    // ---------- La visite guidée : un chemin invisible ----------
+
+    /** La visite en cours, telle que la page l'a donnée ; `null` : le visiteur a la main. */
+    let guidage: Guidage | null = null;
+    /** Le début de la phase, à l'horloge de la scène (secondes). */
+    let debutGuidage = 0;
+    /** Le chemin de la phase, gardé tant que la phase et le cadrage ne changent pas. */
+    let chemin: { cle: string; t: Travelling } | null = null;
+    /**
+     * L'écart entre la caméra et le chemin quand elle le rejoint (reprise, « Suivant ») :
+     * il s'efface en douceur au lieu de sauter.
+     */
+    let ecart: (Oeil & { debut: number; duree: number }) | null = null;
+    const oeilGuide: Oeil = { x: 0, y: 0, z: 0, lacet: 0, tangage: 0 };
+
+    const mene = () => guidage !== null && !guidage.enPause;
+    /** Sur un écran large, le cartel occupe la droite : le souvenir se range à gauche. */
+    const decalageCadre = () => (l > h * 1.1 ? 0.3 : 0);
+
+    function cheminDe(g: Guidage): Travelling | null {
+      const decalage = decalageCadre();
+      const cle = `${g.phase}/${g.de}/${g.vers}/${decalage}`;
+      if (chemin?.cle === cle) return chemin.t;
+      const de = g.de ? (disposition.expositions.get(g.de) ?? null) : null;
+      const vers = g.vers ? disposition.expositions.get(g.vers) : undefined;
+      let reperes = null;
+      if (g.phase === 'trajet' && vers) reperes = cheminVers(de, vers, decalage);
+      else if (g.phase === 'approche' && vers) reperes = cheminLecture(vers, decalage);
+      else if (g.phase === 'retour' && de) reperes = cheminFin(de, decalage);
+      if (!reperes) return null;
+      chemin = { cle, t: travelling(reperes) };
+      return chemin.t;
+    }
+
+    /** Où en est l'œil sur le chemin, l'écart de départ compris. */
+    function suivreChemin(g: Guidage, t: number): Oeil | null {
+      const c = cheminDe(g);
+      if (!c) return null;
+      const part = g.duree > 0 ? Math.min(1, ((t - debutGuidage) * 1000) / g.duree) : 1;
+      Object.assign(oeilGuide, c.a(part * c.duree));
+      if (ecart) {
+        const k = Math.min(1, (t - ecart.debut) / ecart.duree);
+        const reste = 1 - k * k * (3 - 2 * k);
+        if (reste <= 0) ecart = null;
+        else {
+          oeilGuide.x += ecart.x * reste;
+          oeilGuide.y += ecart.y * reste;
+          oeilGuide.z += ecart.z * reste;
+          oeilGuide.lacet += ecart.lacet * reste;
+          oeilGuide.tangage += ecart.tangage * reste;
+        }
+      }
+      return oeilGuide;
+    }
+
+    /**
+     * Le visiteur reprend la main. Debout sur un sol, il y reste ; suspendu dans l'atrium
+     * ou au-dessus du parvis, il rejoint le souvenir visé, ou le parvis, au premier geste
+     * (en pause) ou tout de suite (la visite quittée).
+     */
+    function rendreLaMain(g: Guidage, enPause: boolean): void {
+      ecart = null;
+      const ici = sol(pos.x, pos.z, pos.y, portes > 0.6);
+      if (ici !== null) {
+        pos.y = ici;
+      } else if (dehors) {
+        voler(DEPART_DEHORS, 0, TANGAGE_DEHORS);
+      } else {
+        const id = g.phase === 'retour' ? g.de : g.vers;
+        const e = id ? disposition.expositions.get(id) : undefined;
+        if (e) voler(e.regard, e.lacet - decalageCadre(), 0.1);
+      }
+      if (dehors) {
+        // Les portes restent ouvertes : on peut entrer à pied, ou la visite quittée y mène.
+        portesVoulues = 1;
+        if (!enPause) {
+          entrerDans(false);
+          rappels.porte(true);
+        }
+      }
+      if (enPause) fige = true;
     }
 
     // ---------- Le pointeur, le clavier ----------
@@ -3376,6 +3508,27 @@ export function creerScene(o: OptionsScene): Scene {
         entreeA = 0;
         if (!dehors) voler(DEPART_DEDANS, 0, 0, 3.2);
       }
+      // La visite guidée : l'œil suit son chemin, les portes s'ouvrent devant lui.
+      const g = guidage && !guidage.enPause ? guidage : null;
+      const oeil = g ? suivreChemin(g, t) : null;
+      if (oeil) {
+        pos.x = oeil.x;
+        pos.z = oeil.z;
+        pos.y = oeil.y - YEUX;
+        yYeux = oeil.y;
+        lacet = oeil.lacet;
+        tangage = oeil.tangage;
+        if (oeil.z > 0.6) {
+          dehors = true;
+          // Les battants mettent deux secondes à s'ouvrir : on les ouvre à dix-huit mètres.
+          portesVoulues = oeil.z < 18 ? 1 : 0;
+        } else if (dehors) {
+          dehors = false;
+          portesVoulues = 1;
+          rappels.porte(true);
+        }
+        bouge = true;
+      }
       // Le vol vers un souvenir, une salle, l'entrée.
       if (vol && !fige) {
         const k = Math.min(1, (t - vol.debut) / vol.duree);
@@ -3531,8 +3684,9 @@ export function creerScene(o: OptionsScene): Scene {
         Object.assign(pos, p);
       }
       // Passer les portes à pied, dans un sens ou dans l'autre : un pas à la fois, on
-      // compare la position à l'état, pas à celle d'avant ce pas.
-      if (dehors && pos.z < -1) {
+      // compare la position à l'état, pas à celle d'avant ce pas. Dedans, c'est sous le
+      // toit : le long des ailes ou derrière le fond, on reste dehors.
+      if (dehors && pos.z < -1 && Math.abs(pos.x) < DEMI_LARGEUR && pos.z > Z_FOND) {
         dehors = false;
         rappels.porte(true);
       } else if (!dehors && pos.z > 1.5 && pos.y > -1) {
@@ -3609,6 +3763,11 @@ export function creerScene(o: OptionsScene): Scene {
         const avant = vise ? traces.get(vise) : undefined;
         vise = t ? t.id : null;
         sale = true;
+        // La visite guidée mène la caméra : le souvenir s'allume, sans autre déplacement.
+        if (mene()) {
+          if (t) salleCourante = t.salle;
+          return;
+        }
         if (!t) {
           // La fiche se ferme : on recule au milieu de la salle, le regard le long de l'aile.
           if (avant && !dehors) {
@@ -3630,17 +3789,19 @@ export function creerScene(o: OptionsScene): Scene {
         const changement = id !== salleDeLaPosition();
         salleCourante = id;
         vise = null;
-        if (dehors || !changement) return;
+        if (dehors || !changement || mene()) return;
         voler(a.arrivee, a.lacet);
       },
       recadrer() {
+        if (mene()) return;
         const a = aile(salleCourante);
         if (a) voler(a.arrivee, a.lacet);
       },
       zoomer(pas) {
         fige = false;
         interrompreVol();
-        if (dehors && pas < 0 && pos.z < 16) {
+        // Devant les portes, s'approcher fait entrer ; ailleurs autour du musée, on avance.
+        if (dehors && pas < 0 && pos.z < 16 && pos.z > 0 && Math.abs(pos.x) < 24) {
           entrerDans(false);
           rappels.porte(true);
           return;
@@ -3716,6 +3877,66 @@ export function creerScene(o: OptionsScene): Scene {
       defilement() {},
       figer(actif) {
         fige = actif;
+      },
+      guider(g) {
+        const avant = guidage;
+        guidage = g;
+        sale = true;
+        boucler();
+        if (!g || g.enPause) {
+          if (avant && !avant.enPause) rendreLaMain(avant, g !== null);
+          else if (g) fige = true;
+          return;
+        }
+        fige = false;
+        vol = null;
+        entreeA = 0;
+        vitesse.x = vitesse.z = 0;
+        elan.x = elan.z = 0;
+        rotation = 0;
+        // La même phase, déjà en cours : son horloge continue.
+        const memePhase =
+          avant !== null &&
+          avant.phase === g.phase &&
+          avant.de === g.de &&
+          avant.vers === g.vers &&
+          !avant.enPause;
+        if (memePhase) return;
+        const maintenant = performance.now() / 1000;
+        debutGuidage = maintenant - g.ecoule / 1000;
+        ecart = null;
+        // Le plan d'ouverture commence dehors, d'une coupe franche, comme au cinéma ; un
+        // autre plan qui commence dedans alors qu'on est encore dehors y entre de même.
+        // Une Scène tout juste recréée (autre niveau de rendu) se pose de même sur le chemin.
+        const ouverture = g.phase === 'trajet' && g.de === null;
+        const neuve = avant === null && g.ecoule > 0;
+        const coupe = (ouverture && g.ecoule === 0) || (!ouverture && dehors) || neuve;
+        const depart = suivreChemin({ ...g }, maintenant);
+        if (coupe) {
+          const etaitDehors = dehors;
+          dehors = depart ? depart.z > 0.6 : ouverture;
+          // Les portes, comme si l'on avait suivi le chemin jusqu'ici.
+          portes = depart && depart.z > 18 ? 0 : 1;
+          if (ouverture && g.ecoule === 0) portes = 0;
+          portesVoulues = portes;
+          if (etaitDehors && !dehors) rappels.porte(true);
+          return;
+        }
+        // Ailleurs, la caméra rejoint le chemin en douceur, d'où qu'elle parte.
+        if (!depart) return;
+        const tour = 2 * Math.PI;
+        const dl = lacetVu - depart.lacet;
+        const e: Oeil = {
+          x: pos.x - depart.x,
+          y: yYeux - depart.y,
+          z: pos.z - depart.z,
+          lacet: dl - tour * Math.round(dl / tour),
+          tangage: tangageVu - depart.tangage,
+        };
+        const loin = Math.hypot(e.x, e.y, e.z);
+        if (loin < 0.01 && Math.abs(e.lacet) < 0.01) return;
+        const duree = Math.min(3, 0.6 + loin / 6 + Math.abs(e.lacet) * 0.4);
+        ecart = { ...e, debut: maintenant, duree };
       },
       visible(v) {
         visibleEcran = v;

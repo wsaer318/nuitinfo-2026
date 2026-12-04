@@ -3,10 +3,11 @@ import { SALLES, SOUVENIRS } from '../../core/index.ts';
 import {
   ARRETEE,
   avancer,
-  DUREE_HALL,
   DUREE_RETOUR,
+  DUREE_TRAJET,
   demarrer,
   dureeLecture,
+  dureePhase,
   dureeTotale,
   type Etape,
   entreDansSalle,
@@ -65,12 +66,18 @@ test('la lecture dure plus longtemps pour un long cartel, entre deux bornes', ()
   expect(moyen).toBeLessThan(long);
 });
 
-test('on passe par le hall au départ et à chaque changement de salle', () => {
+test('on entre dans une salle au départ et à chaque changement de salle', () => {
   expect(PETIT.map((_, i) => entreDansSalle(PETIT, i))).toEqual([true, false, true]);
 });
 
-test('démarrer : par le hall, ou directement devant le souvenir en mouvement réduit', () => {
-  expect(demarrer(PETIT)).toEqual({ statut: 'en_cours', rang: 0, phase: 'hall', ecoule: 0 });
+test('un trajet dure le temps de son chemin, quand il est connu', () => {
+  const minute = [{ ...(PETIT[0] as Etape), trajet: 12_345 }, PETIT[1] as Etape];
+  expect(dureePhase(minute, 0, 'trajet')).toBe(12_345);
+  expect(dureePhase(minute, 1, 'trajet')).toBe(DUREE_TRAJET);
+});
+
+test('démarrer : dehors, par un trajet, ou directement devant le souvenir en mouvement réduit', () => {
+  expect(demarrer(PETIT)).toEqual({ statut: 'en_cours', rang: 0, phase: 'trajet', ecoule: 0 });
   expect(demarrer(PETIT, true).phase).toBe('approche');
   expect(demarrer([]).statut).toBe('finie');
 });
@@ -92,17 +99,17 @@ test('le trajet va de 2006 à 2046 et s’arrête', () => {
   expect(avancer(etat, ETAPES, 60_000)).toBe(etat);
 });
 
-test('avancer enchaîne les phases : hall, approche, approche suivante, hall de la salle suivante', () => {
+test('avancer enchaîne les phases : un trajet avant chaque souvenir, même dans la même salle', () => {
   const lecture = dureeLecture(PETIT[0] as Etape);
-  let etat = avancer(demarrer(PETIT), PETIT, DUREE_HALL - 10);
-  expect(etat).toMatchObject({ rang: 0, phase: 'hall', ecoule: DUREE_HALL - 10 });
+  let etat = avancer(demarrer(PETIT), PETIT, DUREE_TRAJET - 10);
+  expect(etat).toMatchObject({ rang: 0, phase: 'trajet', ecoule: DUREE_TRAJET - 10 });
   etat = avancer(etat, PETIT, 10);
   expect(etat).toMatchObject({ rang: 0, phase: 'approche', ecoule: 0 });
   etat = avancer(etat, PETIT, lecture);
-  expect(etat).toMatchObject({ rang: 1, phase: 'approche', ecoule: 0 });
-  etat = avancer(etat, PETIT, lecture);
-  expect(etat).toMatchObject({ rang: 2, phase: 'hall' });
-  etat = avancer(avancer(etat, PETIT, DUREE_HALL), PETIT, lecture);
+  expect(etat).toMatchObject({ rang: 1, phase: 'trajet', ecoule: 0 });
+  etat = avancer(avancer(etat, PETIT, DUREE_TRAJET), PETIT, lecture);
+  expect(etat).toMatchObject({ rang: 2, phase: 'trajet' });
+  etat = avancer(avancer(etat, PETIT, DUREE_TRAJET), PETIT, lecture);
   expect(etat).toMatchObject({ rang: 2, phase: 'retour' });
   etat = avancer(etat, PETIT, DUREE_RETOUR);
   expect(etat.statut).toBe('finie');
@@ -112,7 +119,7 @@ test('après un long silence (arrière-plan), une seule phase passe : aucun cart
   const approche = { ...demarrer(PETIT), phase: 'approche' as const };
   expect(avancer(approche, PETIT, 10 * 60_000)).toMatchObject({
     rang: 1,
-    phase: 'approche',
+    phase: 'trajet',
     ecoule: 0,
   });
 });
@@ -129,7 +136,7 @@ test('retenir garde le temps passé sans quitter le souvenir en cours', () => {
   expect(retenir(pause(approche), PETIT, 1000)).toEqual(pause(approche));
 });
 
-test('la vue : la salle en entier au hall et au retour, le souvenir à l’approche', () => {
+test('la vue : la salle pendant le trajet et au retour, le souvenir à l’approche', () => {
   expect(vue(ARRETEE, PETIT)).toBeNull();
   const depart = demarrer(PETIT);
   expect(vue(depart, PETIT)).toEqual({ salle: 'a', souvenir: null });
@@ -146,7 +153,7 @@ test('la pause arrête le temps ; la reprise repart d’où l’on était', () =
   const enPause = pause(enCours);
   expect(enPause.statut).toBe('en_pause');
   expect(avancer(enPause, PETIT, 60_000)).toBe(enPause);
-  expect(restant(enPause, PETIT)).toBe(DUREE_HALL - 1000);
+  expect(restant(enPause, PETIT)).toBe(DUREE_TRAJET - 1000);
   expect(reprendre(enPause)).toEqual(enCours);
   // Sans effet hors de leur état.
   expect(pause(ARRETEE)).toBe(ARRETEE);
@@ -155,13 +162,17 @@ test('la pause arrête le temps ; la reprise repart d’où l’on était', () =
 
 test('suivant : un souvenir de plus, même en pause, et la fin après le dernier', () => {
   let etat = demarrer(PETIT);
-  // Au hall, « Suivant » arrive tout de suite devant le souvenir vers lequel on allait.
+  // Pendant un trajet, « Suivant » arrive tout de suite devant le souvenir vers lequel on allait.
   etat = suivant(etat, PETIT);
   expect(etat).toMatchObject({ rang: 0, phase: 'approche', statut: 'en_cours' });
-  etat = suivant(pause(etat), PETIT);
+  // Le souvenir suivant : par son trajet, sauf en mouvement réduit.
+  expect(suivant(pause(etat), PETIT)).toMatchObject({
+    rang: 1,
+    phase: 'trajet',
+    statut: 'en_pause',
+  });
+  etat = suivant(pause(etat), PETIT, true);
   expect(etat).toMatchObject({ rang: 1, phase: 'approche', statut: 'en_pause' });
-  // Changement de salle : par le hall, sauf en mouvement réduit.
-  expect(suivant(etat, PETIT)).toMatchObject({ rang: 2, phase: 'hall' });
   etat = suivant(etat, PETIT, true);
   expect(etat).toMatchObject({ rang: 2, phase: 'approche' });
   etat = suivant(etat, PETIT);

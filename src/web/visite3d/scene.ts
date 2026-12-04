@@ -149,8 +149,30 @@ export interface OptionsScene {
   rappels: RappelsScene;
 }
 
+/**
+ * Où en est la visite guidée, pour que la caméra suive son chemin (travelling.ts) :
+ * - `trajet` : de `de` (absent : depuis le dehors) jusqu'à `vers` ;
+ * - `approche` : on s'approche de `vers`, le temps du cartel ;
+ * - `retour` : on quitte `de`, le dernier souvenir.
+ */
+export interface Guidage {
+  phase: 'trajet' | 'approche' | 'retour';
+  de: string | null;
+  vers: string | null;
+  /** Le temps déjà passé dans la phase, et sa durée, en millisecondes. */
+  ecoule: number;
+  duree: number;
+  /** En pause, la caméra reste où elle est et le visiteur reprend la main. */
+  enPause: boolean;
+}
+
 export interface Scene {
   parts(parts: Readonly<Record<string, number>>): void;
+  /**
+   * La visite guidée mène la caméra le long de son chemin, sans saut ; `null` rend la main.
+   * Tant qu'elle la mène, une salle ou un souvenir demandés ne déplacent plus la caméra.
+   */
+  guider(guidage: Guidage | null): void;
   /** Glisse la caméra jusqu'à un souvenir, ou revient à sa salle. */
   viser(id: string | null): void;
   /** Met une salle au premier plan. */
@@ -3109,6 +3131,8 @@ export function creerScene(o: OptionsScene): Scene {
       figer(actif) {
         fige = actif;
       },
+      // L'ancienne rotonde suit l'adresse, de cadrage en cadrage : pas de chemin à suivre.
+      guider() {},
       entrer(coupe) {
         fige = false;
         entrerDans(coupe);

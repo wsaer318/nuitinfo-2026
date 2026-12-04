@@ -1656,11 +1656,11 @@ html.mode-scene main {
     transform 0.35s;
 }
 
-/* Dehors : le cartouche d'entrée, posé au-dessus du rail, devant les portes. */
+/* Dehors : le cartouche d'entrée, au bas de l'écran (le rail s'efface dehors), devant les portes. */
 .seuil-entree {
   position: absolute;
   left: 50%;
-  bottom: calc(var(--rail-h, 6rem) + max(0.75rem, env(safe-area-inset-bottom)) + 1rem);
+  bottom: calc(max(0.75rem, env(safe-area-inset-bottom)) + 0.5rem);
   z-index: 4;
   display: grid;
   justify-items: center;
@@ -1704,6 +1704,27 @@ html.mode-scene main {
 
 .seuil-entree__bouton:hover {
   box-shadow: 0 0 1.8rem color-mix(in srgb, var(--accent) 70%, transparent);
+}
+
+/* En promenade autour du musée : il ne reste que le bouton, qui ne cache plus la vue. */
+.seuil-entree.seuil-entree--replie {
+  width: auto;
+  padding: 0;
+  border: 0;
+  background: none;
+  box-shadow: none;
+  backdrop-filter: none;
+}
+
+.seuil-entree--replie .seuil-entree__titre,
+.seuil-entree--replie .seuil-entree__texte {
+  display: none;
+}
+
+.seuil-entree--replie .seuil-entree__bouton {
+  margin-top: 0;
+  min-height: 2.6rem;
+  font-size: 1rem;
 }
 
 .seuil-entree__bouton:focus-visible {
