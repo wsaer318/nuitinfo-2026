@@ -52,6 +52,62 @@ test('curl reçoit un souvenir, et 404 pour un souvenir inconnu', async () => {
   expect(await inconnu.text()).toContain('Souvenir inconnu');
 });
 
+test('raviver depuis le terminal compte une visite que le web voit', async () => {
+  const serveur = await app();
+  const chemin = '/souvenirs/onde-gravitationnelle-2015/raviver';
+  const ravivages = async () => {
+    const memoire = await (await serveur.request('/api/memoire')).json();
+    return memoire.souvenirs['onde-gravitationnelle-2015'].ravivages;
+  };
+
+  const premier = await serveur.request(chemin, { method: 'POST', headers: CURL });
+  expect(premier.status).toBe(200);
+  expect(await premier.text()).toContain('de nouveau net');
+  expect(await ravivages()).toBe(1);
+
+  const { visites } = await (await serveur.request('/api/visites')).json();
+  expect(visites).toEqual([expect.objectContaining({ provenance: 'terminal' })]);
+
+  const second = await serveur.request(chemin, { method: 'POST', headers: CURL });
+  expect(second.status).toBe(200);
+  expect(await second.text()).toContain('déjà net');
+  expect(await ravivages()).toBe(1);
+});
+
+test('raviver un souvenir inconnu répond 404', async () => {
+  const reponse = await (await app()).request('/souvenirs/inconnu/raviver', {
+    method: 'POST',
+    headers: CURL,
+  });
+  expect(reponse.status).toBe(404);
+  expect(await reponse.text()).toContain('Souvenir inconnu');
+});
+
+test('un identifiant inconnu n’est jamais recopié dans la commande proposée', async () => {
+  const reponse = await (await app()).request('/souvenirs/x;rm/raviver', {
+    method: 'POST',
+    headers: CURL,
+  });
+  expect(reponse.status).toBe(404);
+  const texte = await reponse.text();
+  expect(texte).not.toContain('x;rm');
+  expect(texte).toContain('curl -sL http://localhost/salles');
+});
+
+test('trop de ravivages dans la minute répond 429', async () => {
+  const serveur = await app();
+  const raviver = (visiteur: number) =>
+    serveur.request('/souvenirs/onde-gravitationnelle-2015/raviver', {
+      method: 'POST',
+      headers: { ...CURL, 'X-Forwarded-For': `visiteur-${visiteur}` },
+    });
+  // Le musée accepte 30 ravivages par minute, toutes sessions confondues.
+  for (let i = 0; i < 30; i++) expect((await raviver(i)).status).toBe(200);
+  const sature = await raviver(30);
+  expect(sature.status).toBe(429);
+  expect(await sature.text()).toContain('reprend son souffle');
+});
+
 test('un navigateur ne reçoit pas le texte d’une salle inconnue', async () => {
   const reponse = await (await app()).request('/salles/inconnue', { headers: NAVIGATEUR });
   // Rien d'autre ne sert `/salles/:id` dans ce test : 404 prouve que le défi a laissé passer.
