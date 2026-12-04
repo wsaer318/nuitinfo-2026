@@ -1,10 +1,7 @@
 name: Mettre les tickets en cours de revue
 
+# Seulement sur les demandes de fusion : un push sur leur branche déclenche déjà « synchronize ».
 on:
-  push:
-    branches-ignore:
-      - main
-      - dev
   pull_request:
     types:
       - opened
@@ -27,25 +24,25 @@ jobs:
           REVIEW_STATUS_ID: a102b8c2
           PR_BODY: ${{ github.event.pull_request.body }}
           PR_NUMBER: ${{ github.event.pull_request.number }}
-          BRANCH_NAME: ${{ github.head_ref || github.ref_name }}
         run: |
-          if [ -z "$PR_NUMBER" ]; then
-            PR_JSON="$(gh pr list --repo "$GITHUB_REPOSITORY" --head "$BRANCH_NAME" --state open --json body,number)"
-            PR_BODY="$(printf '%s' "$PR_JSON" | jq -r '.[0].body // ""')"
-            PR_NUMBER="$(printf '%s' "$PR_JSON" | jq -r '.[0].number // ""')"
-          fi
-
-          ISSUE_NUMBER="$(printf '%s\n%s' "$PR_BODY" "$BRANCH_NAME" | grep -Eo '(Ticket[[:space:]]*#[0-9]+|#[0-9]+)' | head -n 1 | grep -Eo '[0-9]+')"
-          if [ -z "$ISSUE_NUMBER" ]; then
-            echo "Aucun numéro de ticket trouvé dans la PR ou la branche."
+          # Ce flux range une carte : il ne doit jamais faire échouer une demande de fusion.
+          if [ -z "$GH_TOKEN" ]; then
+            echo "::warning::Secret PROJECTS_TOKEN absent : la carte n'est pas déplacée."
             exit 0
           fi
 
-          PROJECT_JSON="$(gh project item-list 4 --owner wsaer318 --format json --limit 100)"
+          # Seul « Ticket #N » désigne le ticket : un « #N » seul peut être une autre demande.
+          ISSUE_NUMBER="$(printf '%s' "$PR_BODY" | grep -Eo 'Ticket[[:space:]]*#[0-9]+' | head -n 1 | grep -Eo '[0-9]+' || true)"
+          if [ -z "$ISSUE_NUMBER" ]; then
+            echo "Aucun « Ticket #N » dans la demande : rien à déplacer."
+            exit 0
+          fi
+
+          PROJECT_JSON="$(gh project item-list 4 --owner wsaer318 --format json --limit 200)"
           ITEM_ID="$(printf '%s' "$PROJECT_JSON" | jq -r --argjson number "$ISSUE_NUMBER" '.items[] | select(.content.number == $number) | .id' | head -n 1)"
           if [ -z "$ITEM_ID" ]; then
-            echo "Le ticket #$ISSUE_NUMBER n'est pas présent dans le projet."
-            exit 1
+            echo "::warning::Le ticket #$ISSUE_NUMBER n'est pas sur le tableau : rien à déplacer."
+            exit 0
           fi
 
           gh project item-edit \
