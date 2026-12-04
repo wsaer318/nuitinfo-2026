@@ -14,6 +14,7 @@ import { PageRegistre } from './pages/Registre.tsx';
 import { PageSalle } from './pages/Salle.tsx';
 import { PageSalles } from './pages/Salles.tsx';
 import { Seuil } from './pages/Seuil.tsx';
+import { PageSortie } from './pages/Sortie.tsx';
 import { FournisseurRideau, LienVue } from './transitions.tsx';
 import { FournisseurRendu, useRendu } from './visite3d/useNiveau.ts';
 
@@ -115,6 +116,7 @@ export function App() {
                 <Route path="/salles" element={<PageSalles />} />
                 <Route path="/salles/:id" element={<PageSalle />} />
                 <Route path="/souvenirs/:id" element={<FicheSouvenir />} />
+                <Route path="/sortie" element={<PageSortie />} />
                 <Route path="/registre" element={<PageRegistre />} />
                 <Route path="/guidee" element={<PageGuidee />} />
                 <Route path="/ephemere" element={<PageEphemere />} />
