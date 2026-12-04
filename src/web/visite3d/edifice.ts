@@ -89,9 +89,10 @@ import {
 import type { OptionsScene, Scene } from './scene.ts';
 
 /** Les souvenirs : or ambré pour les archives, azur pour les rapportés, violet en s'effaçant. */
-const OR_TRAIT = new Color('#c27d06');
-const AZUR = new Color('#1f7cc4');
-const REMANENCE = new Color('#7c4ccf');
+// Sur le fond bleu nuit des cadres, des teintes claires, qui brillent.
+const OR_TRAIT = new Color('#ffbe45');
+const AZUR = new Color('#62c0ff');
+const REMANENCE = new Color('#a98cf2');
 const HAUT = 3 * ETAGE;
 /** La hauteur des colonnes du portique. */
 const HP = HAUT - 9;
@@ -239,10 +240,10 @@ function rinceau(
   }
 }
 
-// La palette : peu de couleurs, profondes, et de l'or. Jamais de gris.
-const ROUGE_POMPEIEN = '#8e2326';
-const VERT_ANTIQUE = '#2b5a45';
-const BLEU_CAISSON = '#1f3a72';
+// La palette : le marbre crème, l'or, et quelques couleurs franches. Jamais de gris.
+const MARBRE_CREME = '#eee0c2';
+const SOUBASSEMENT = '#b98f63';
+const FOND_CAISSON = '#f7efdd';
 const IVOIRE = '#efe3c8';
 const CREME = '#f4ead4';
 const OCRE = '#c39a5c';
@@ -265,8 +266,8 @@ function texteMarbre(k: number): CanvasTexture {
 function texteGiallo(k: number): CanvasTexture {
   const [t, ctx] = toileMetres(2, 4, k);
   if (ctx) {
-    pave(ctx, '#e8c17a', 0, 0, 2, 4);
-    veines(ctx, 0, 0, 2, 4, 'giallo/rouge', 12, '#a8613a', 0.018);
+    pave(ctx, '#ecd5a4', 0, 0, 2, 4);
+    veines(ctx, 0, 0, 2, 4, 'giallo/rouge', 12, '#b98154', 0.016);
     veines(ctx, 0, 0, 2, 4, 'giallo/clair', 8, '#f8e2b0', 0.03);
   }
   return texture(t);
@@ -294,24 +295,25 @@ function filetDore(p: Peinture, x: number, y: number, l: number, h: number, e: n
 }
 
 /**
- * Un pan de mur, six mètres de large et un étage de haut : soubassement de marbre vert,
- * un grand panneau rouge pompéien encadré d'un filet d'or, une frise ivoire à rinceau
- * discret, une corniche crème. Le grain du plâtre s'y ajoute au chargement.
+ * Un pan de mur, six mètres de large et un étage de haut, tout de marbre crème : un
+ * soubassement plus brun, un grand panneau veiné cerné d'un filet d'or, une frise ivoire à
+ * rinceau discret, une corniche. Les pilastres, eux, sont de vrais volumes. Le grain du
+ * plâtre s'y ajoute au chargement.
  */
 function texteParoi(k: number): Peinture | null {
   const H = ETAGE;
   const p = peinture(6, H, k);
   if (!p) return null;
   const { ctx } = p;
-  pave(ctx, VERT_ANTIQUE, 0, 0, 6, 1.1);
-  veines(ctx, 0, 0, 6, 1.1, 'paroi/vert', 8, '#6fa88a', 0.012);
-  dorer(p, 0, 1.1, 6, 0.07);
-  pave(ctx, ROUGE_POMPEIEN, 0, 1.17, 6, 7.83);
-  // Un panneau par travée, cerné d'or, au fond à peine plus clair.
-  pave(ctx, '#992a2c', 0.55, 1.6, 4.9, 7.0);
-  filetDore(p, 0.55, 1.6, 4.9, 7.0, 0.05);
-  // Entre deux panneaux, un pilastre plat, d'un rouge plus sombre.
-  for (const cx of [0, 6]) pave(ctx, '#7c1e21', cx - 0.3, 1.17, 0.6, 7.83);
+  pave(ctx, SOUBASSEMENT, 0, 0, 6, 1.1);
+  veines(ctx, 0, 0, 6, 1.1, 'paroi/socle', 8, '#d8b48a', 0.012);
+  dorer(p, 0, 1.1, 6, 0.06);
+  pave(ctx, MARBRE_CREME, 0, 1.16, 6, 7.84);
+  veines(ctx, 0, 1.16, 6, 7.84, 'paroi/creme', 10, '#dcc49a', 0.014);
+  // Un panneau par travée, à peine plus clair, cerné d'un filet d'or.
+  pave(ctx, '#f6ecd8', 0.9, 1.7, 4.2, 6.6);
+  veines(ctx, 0.9, 1.7, 4.2, 6.6, 'paroi/panneau', 6, '#e2cda6', 0.012);
+  filetDore(p, 0.9, 1.7, 4.2, 6.6, 0.04);
   dorer(p, 0, 9.0, 6, 0.1);
   pave(ctx, IVOIRE, 0, 9.1, 6, 1.3);
   rinceau(ctx, 0, 6, 9.75, 0.3, 1.5, OCRE, 0.035);
@@ -322,17 +324,17 @@ function texteParoi(k: number): Peinture | null {
 }
 
 /**
- * Un caisson de plafond, six mètres de côté : des poutres dorées, un ressaut crème, un
- * fond bleu profond et une rosace d'or au centre. Le grain du plâtre s'y ajoute aussi.
+ * Un caisson de plafond, six mètres de côté : des poutres dorées, deux ressauts crème, un
+ * fond clair et une rosace d'or au centre. Le grain du plâtre s'y ajoute aussi.
  */
 function textePlafond(k: number): Peinture | null {
   const p = peinture(6, 6, k);
   if (!p) return null;
   const { ctx } = p;
   dorer(p, 0, 0, 6, 6);
-  pave(ctx, CREME, 0.35, 0.35, 5.3, 5.3);
-  pave(ctx, IVOIRE, 0.6, 0.6, 4.8, 4.8);
-  pave(ctx, BLEU_CAISSON, 0.8, 0.8, 4.4, 4.4);
+  pave(ctx, '#e9d9b8', 0.3, 0.3, 5.4, 5.4);
+  pave(ctx, IVOIRE, 0.55, 0.55, 4.9, 4.9);
+  pave(ctx, FOND_CAISSON, 0.8, 0.8, 4.4, 4.4);
   filetDore(p, 0.95, 0.95, 4.1, 4.1, 0.04);
   // La rosace : des pétales d'or autour d'un cœur.
   ctx.fillStyle = DORURE;
@@ -827,18 +829,24 @@ export function creerScene(o: OptionsScene): Scene {
       metallique: 0,
     });
     // Le pavement et la façade : un appareil de dalles de marbre, photographié.
+    // Les trois photographies servent à toutes les matières de marbre : chargées une fois.
+    const marbrePhoto = photo('marble_01_diff_1k.jpg', true);
+    const marbreRelief = physique ? photo('marble_01_nor_gl_1k.jpg', false) : null;
+    const marbreRugueux = physique ? photo('marble_01_rough_1k.jpg', false) : null;
     const dalles = (rugosite: number, teinte: string, mate: boolean) =>
       matiere({
         mate,
         couleur: teinte,
-        map: photo('marble_01_diff_1k.jpg', true),
-        relief: physique ? photo('marble_01_nor_gl_1k.jpg', false) : null,
-        rugueux: physique ? photo('marble_01_rough_1k.jpg', false) : null,
+        map: marbrePhoto,
+        relief: marbreRelief,
+        rugueux: marbreRugueux,
         rugosite,
         metallique: 0,
       });
     const dallage = dalles(0.42, '#fff6e6', false);
     const pierre = dalles(1, '#fffaf0', true);
+    // Les bandes incrustées du pavement : le même marbre, teinté de rouge brun.
+    const incrustation = dalles(0.36, '#b4583c', false);
     const paroi = peinte(texteParoi(96 * kp), 6, 0.85);
     const plafond = peinte(textePlafond(128 * kp), 6, 0.8);
     // Les plafonds passent devant le dessous des dalles, quelle que soit la distance.
@@ -848,7 +856,7 @@ export function creerScene(o: OptionsScene): Scene {
     const frise = peinte(texteFrise(128 * kp), 4, 0.7);
     const or = matiere({ couleur: '#e3a93f', rugosite: 0.3, metallique: 1, lueur: '#6a440c' });
     const bronze = matiere({ couleur: '#8f5a2c', rugosite: 0.45, metallique: 1, lueur: '#2a180a' });
-    const terre = matiere({ couleur: '#b8552c', rugosite: 0.8, metallique: 0, lueur: '#3a1608' });
+    const terre = matiere({ couleur: '#94442c', rugosite: 0.7, metallique: 0, lueur: '#2e1006' });
     const lapis = matiere({ couleur: LAPIS, rugosite: 0.35, metallique: 0, lueur: '#0c2258' });
     const verriere = garder(
       new MeshBasicMaterial({ map: garder(texteVerriere()), fog: false, toneMapped: false }),
@@ -860,6 +868,7 @@ export function creerScene(o: OptionsScene): Scene {
       [marbre, [4, 4]],
       [dallage, [5, 5]],
       [pierre, [6, 6]],
+      [incrustation, [5, 5]],
       [paroi, [6, ETAGE]],
       [plafond, [6, 6]],
       [frise, [4, 0.8]],
@@ -1301,6 +1310,56 @@ export function creerScene(o: OptionsScene): Scene {
       for (const z of [-24, -36, -78]) for (const x of [-8.5, 8.5]) statue(x, 0, z);
     }
 
+    // Les pilastres de marbre à chapiteau d'or, en vrai relief, tous les six mètres le long
+    // des murs des salles : sauf derrière un tableau ou sous le nom de la salle.
+    const PROFONDEUR = 0.24;
+    const pilastre = (s: number, z: number, y: number) => {
+      const xm = s * L;
+      const xp = s * (L - PROFONDEUR);
+      boite(marbre, xm, s * (L - PROFONDEUR - 0.06), y, y + 1.1, z - 0.55, z + 0.55);
+      boite(pierre, xm, xp, y + 1.1, y + 8.6, z - 0.4, z + 0.4);
+      boite(or, xm, s * (L - PROFONDEUR - 0.1), y + 8.6, y + 9.0, z - 0.55, z + 0.55);
+    };
+    for (let etage = 0; etage < 3; etage++) {
+      const y = etage * ETAGE;
+      for (const s of [-1, 1]) {
+        for (let z = -24; z > Z_FOND + 2; z -= 6) {
+          const cache = [...disposition.expositions.values()].some(
+            (e) => e.etage === etage && Math.sign(e.x) === s && Math.abs(e.z - z) < 2.6,
+          );
+          if (!cache) pilastre(s, z, y);
+        }
+      }
+    }
+
+    // Le pavement : des bandes de marbre rouge brun incrustées, qui dessinent un grand
+    // cadre par salle et un par travée de l'atrium. À peine au-dessus des dalles.
+    const BANDE = 0.32;
+    const EPAIS = 0.012;
+    const cadreAuSol = (x0: number, x1: number, z0: number, z1: number, y: number) => {
+      boite(incrustation, x0, x1, y, y + EPAIS, z0, z0 - BANDE);
+      boite(incrustation, x0, x1, y, y + EPAIS, z1 + BANDE, z1);
+      boite(incrustation, x0, x0 + BANDE, y, y + EPAIS, z0 - BANDE, z1 + BANDE);
+      boite(incrustation, x1 - BANDE, x1, y, y + EPAIS, z0 - BANDE, z1 + BANDE);
+    };
+    for (let etage = 0; etage < 3; etage++) {
+      const y = etage * ETAGE;
+      for (const s of [-1, 1]) {
+        const xi = s * (X_ATRIUM + 1.6);
+        const xe = s * (L - 3.6);
+        const [x0, x1] = [Math.min(xi, xe), Math.max(xi, xe)];
+        // Trois cadres par salle, séparés là où il n'y a pas de banc.
+        const coupes = [zMur - 4.5, -41, -63, Z_FOND + 4];
+        for (let k = 0; k < coupes.length - 1; k++) {
+          cadreAuSol(x0, x1, (coupes[k] ?? 0) - 0.4, (coupes[k + 1] ?? 0) + 0.4, y);
+        }
+      }
+    }
+    // Au rez-de-chaussée, le vestibule et la nef de l'atrium, de part et d'autre des escaliers.
+    cadreAuSol(-L + 3, L - 3, -2, Z_VESTIBULE + 2, 0);
+    cadreAuSol(-X_BALCON + 1.5, X_BALCON - 1.5, Z_VESTIBULE - 1, ESCALIER_BAS.zBas + 2, 0);
+    cadreAuSol(-X_BALCON + 1.5, X_BALCON - 1.5, ESCALIER_BAS.zHaut - 2, Z_FOND + 1.5, 0);
+
     // Les tentures qui tombent des balcons : une géométrie, une matière par couleur.
     const geoTenture = garder(new PlaneGeometry(2.6, ETAGE - 1.8));
     const matTentures = new Map<string, MeshLambertMaterial>();
@@ -1470,13 +1529,14 @@ export function creerScene(o: OptionsScene): Scene {
         new BoxGeometry(0.15, 0.2, 3.8).translate(0, -1.8, 0),
       ]),
     );
-    const fondCadre = garder(new MeshBasicMaterial({ color: '#f6efe0' }));
+    // Un fond bleu nuit, comme une toile tendue : le trait de lumière y brille.
+    const fondCadre = garder(new MeshBasicMaterial({ color: '#151c36' }));
     const geoFond = garder(new PlaneGeometry(3.6, 3.4));
     for (const s of o.souvenirs) {
       const e = disposition.expositions.get(s.id);
       if (!e || s.trait.length < 2) continue;
       const cote = e.x < 0 ? -1 : 1;
-      // Le socle, et derrière, un cadre d'or sur un fond clair : le trait s'y détache.
+      // Le socle, et derrière, un cadre d'or sur un fond bleu nuit : le trait s'y détache.
       const socle = new Mesh(geoSocle, marbre);
       socle.position.set(e.x - cote * 0.2, e.etage * ETAGE, e.z);
       const cadre = new Mesh(geoCadre, or);
