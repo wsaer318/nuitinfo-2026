@@ -18,16 +18,23 @@
  */
 import {
   AdditiveBlending,
+  BackSide,
+  BoxGeometry,
   BufferAttribute,
   BufferGeometry,
   CanvasTexture,
   CatmullRomCurve3,
   Color,
+  DoubleSide,
+  EdgesGeometry,
   FogExp2,
   Group,
+  HalfFloatType,
   Line,
   LinearFilter,
   LineBasicMaterial,
+  LineSegments,
+  type Material,
   Mesh,
   MeshBasicMaterial,
   OrthographicCamera,
@@ -42,12 +49,33 @@ import {
   SphereGeometry,
   type Texture,
   TubeGeometry,
+  UnsignedByteType,
   Vector2,
   Vector3,
+  Vector4,
   WebGLRenderer,
   WebGLRenderTarget,
 } from 'three';
+import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
+import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
+import { Pass } from 'three/examples/jsm/postprocessing/Pass.js';
+import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
 import { natureDe, type Salle, type Souvenir } from '../../core/index.ts';
+import { flottantes, type Grain, galaxie, reglagesAmbiance } from './ambiance.ts';
+import {
+  APOTHEME,
+  anglesFaces,
+  type DepartPorte,
+  ENTREE,
+  entree as etatEntree,
+  sortie as etatSortie,
+  faceEntree,
+  HAUTEUR_MUR,
+  HAUTEUR_PORTE,
+  LARGEUR_PORTE,
+  LONGUEUR_FACE,
+  RAYON_SOMMET,
+} from './batiment.ts';
 import {
   borner,
   course,
@@ -62,7 +90,19 @@ import {
   ZOOM_MAX,
   ZOOM_MIN,
 } from './cadrage.ts';
-import { abscisse, DEMI_LARGEUR, disposer, hacher, type Place } from './disposition.ts';
+import {
+  type Allee,
+  abscisse,
+  DEMI_CHEMIN,
+  DEMI_LARGEUR,
+  disposer,
+  FIN_GALERIE,
+  hacher,
+  MILIEU_GALERIE,
+  type Place,
+  RAYON_HALL,
+  versMonde,
+} from './disposition.ts';
 import { APPUI_INTERROMPU, type NiveauScene } from './niveau.ts';
 
 export interface ElementsScene {
@@ -87,6 +127,10 @@ export interface RappelsScene {
   fond(): void;
   /** L'appui a été relâché avant que le trait ne soit redessiné jusqu'au bout. */
   poseInterrompue(): void;
+  /** La scène est entrée d'elle-même : approche de la caméra, ou une demande de l'intérieur. */
+  porte(dedans: boolean): void;
+  /** Le visiteur marche ou tourne la tête de lui-même : la visite guidée se met en pause. */
+  deplacement?(): void;
 }
 
 export interface OptionsScene {
@@ -99,6 +143,8 @@ export interface OptionsScene {
   mouvementReduit: boolean;
   /** La salle au premier plan d'abord. */
   salle: string | null;
+  /** Commencer devant le musée, dehors. */
+  dehors?: boolean;
   elements: ElementsScene;
   rappels: RappelsScene;
 }
@@ -130,14 +176,33 @@ export interface Scene {
   zone(haut: number, bas: number): void;
   /** Défilement de la page, en hauteurs d'écran. */
   defilement(p: number): void;
+  /**
+   * Fige la caméra là où elle est (la pause de la visite guidée), ou la laisse repartir
+   * vers sa cible. Le moindre geste du visiteur, ou une autre demande de la page, la libère.
+   */
+  figer(actif: boolean): void;
   /** La scène est-elle à l'écran ? Sinon le rendu s'arrête. */
   visible(v: boolean): void;
   /** Compile les shaders et rend une première image, avant que la scène ne se montre. */
   preparer(): Promise<void>;
+  /**
+   * Entre dans le musée : les portes s'ouvrent et la caméra les franchit, ou, en coupe
+   * directe (`coupe`, ou moins d'animations), on se retrouve dedans. Déjà entré, `coupe`
+   * rend la caméra à l'intérieur si elle franchissait encore la porte.
+   */
+  entrer(coupe: boolean): void;
+  /** Ressort devant le musée ; les portes se referment. */
+  sortir(): void;
   detruire(): void;
 }
 
 const FOND = 0x05070f;
+/** Le ciel : l'horizon, bleu de nuit ; le zénith, violet ; sous l'horizon, presque noir. */
+const CIEL_HORIZON = new Color('#0e1838');
+const CIEL_ZENITH = new Color('#1c0f3a');
+const CIEL_DESSOUS = new Color('#04050c');
+/** Le sol : une encre bleue, que le brouillard fond dans l'horizon. */
+const SOL = 0x060a1a;
 const LUEUR = new Color('#ffd166');
 const AURORE = new Color('#5ce1e6');
 const REMANENCE = new Color('#b79cff');
@@ -223,6 +288,39 @@ function texteRonde(): CanvasTexture {
   return new CanvasTexture(toile);
 }
 
+const SERIF = '"Iowan Old Style", "Palatino Linotype", Palatino, Georgia, serif';
+const CHASSE_FIXE = 'ui-monospace, "Cascadia Code", Consolas, monospace';
+
+/** Un mot gravé au sol, dessiné à la volée. Rend la texture et le rapport largeur / hauteur. */
+function texteGrave(
+  texte: string,
+  police: string,
+  espacement = 0,
+): { texture: CanvasTexture; rapport: number } {
+  const hauteur = 96;
+  const toile = document.createElement('canvas');
+  const ctx = toile.getContext('2d');
+  const fonte = `500 ${Math.round(hauteur * 0.62)}px ${police}`;
+  let largeur = hauteur * texte.length * 0.6;
+  if (ctx) {
+    ctx.font = fonte;
+    largeur = ctx.measureText(texte).width + espacement * texte.length + hauteur * 0.4;
+  }
+  toile.width = Math.ceil(largeur);
+  toile.height = hauteur;
+  if (ctx) {
+    ctx.font = fonte;
+    ctx.fillStyle = '#ffffff';
+    ctx.textBaseline = 'middle';
+    ctx.textAlign = 'left';
+    if ('letterSpacing' in ctx) ctx.letterSpacing = `${espacement}px`;
+    ctx.fillText(texte, hauteur * 0.2, hauteur * 0.54);
+  }
+  const texture = new CanvasTexture(toile);
+  texture.anisotropy = 4;
+  return { texture, rapport: toile.width / toile.height };
+}
+
 const SOMMET_PLEIN_ECRAN = /* glsl */ `
   varying vec2 vUv;
   void main() {
@@ -251,8 +349,179 @@ const FRAGMENT_AJOUT = /* glsl */ `
   void main() {
     // La courbe resserre le halo : les traînes pâles s'éteignent, le pied reste vif.
     vec3 c = texture2D(carte, vUv).rgb;
-    gl_FragColor = vec4(pow(c, vec3(1.45)) * force, 1.0);
+    gl_FragColor = vec4(pow(max(c, vec3(0.0)), vec3(1.45)) * force, 1.0);
     #include <colorspace_fragment>
+  }
+`;
+
+/** Bruit de valeur en trois dimensions, et sa somme d'octaves : de quoi peindre des nuages. */
+const BRUIT = /* glsl */ `
+  float h3(vec3 p) {
+    p = fract(p * 0.3183099 + 0.1);
+    p *= 17.0;
+    return fract(p.x * p.y * p.z * (p.x + p.y + p.z));
+  }
+  float bruit(vec3 x) {
+    vec3 i = floor(x);
+    vec3 f = fract(x);
+    f = f * f * (3.0 - 2.0 * f);
+    return mix(
+      mix(mix(h3(i), h3(i + vec3(1, 0, 0)), f.x), mix(h3(i + vec3(0, 1, 0)), h3(i + vec3(1, 1, 0)), f.x), f.y),
+      mix(mix(h3(i + vec3(0, 0, 1)), h3(i + vec3(1, 0, 1)), f.x), mix(h3(i + vec3(0, 1, 1)), h3(i + vec3(1, 1, 1)), f.x), f.y),
+      f.z);
+  }
+  float fbm(vec3 p) {
+    float s = 0.0;
+    float a = 0.5;
+    for (int i = 0; i < 6; i++) {
+      s += a * bruit(p);
+      p = p * 2.03 + vec3(1.7, 9.2, 3.1);
+      a *= 0.5;
+    }
+    return s;
+  }
+`;
+
+/**
+ * La nébuleuse, peinte une seule fois dans une image équirectangulaire. Le bruit est tiré
+ * de la direction sur la sphère : l'image n'a pas de couture.
+ */
+const FRAGMENT_NEBULEUSE = /* glsl */ `
+  varying vec2 vUv;
+  ${BRUIT}
+  void main() {
+    float lon = (vUv.x - 0.5) * 6.2831853;
+    float lat = (vUv.y - 0.5) * 3.1415926;
+    vec3 d = vec3(cos(lat) * cos(lon), sin(lat), cos(lat) * sin(lon));
+    float n1 = fbm(d * 1.8 + 3.0);
+    float n2 = fbm(d * 3.6 + 11.0);
+    float n3 = fbm(d * 7.0 + 5.0);
+    // Une bande pâle en travers du ciel, comme une voie lactée.
+    // pow() est indéfini sur une base négative : on élève au carré à la main.
+    float travers = dot(d, normalize(vec3(0.35, 0.62, -0.7))) / 0.3;
+    float bande = exp(-travers * travers);
+    float nuage = smoothstep(0.42, 0.85, n1);
+    vec3 c = vec3(0.16, 0.05, 0.30) * nuage * nuage * 0.9;
+    c += vec3(0.03, 0.10, 0.26) * smoothstep(0.45, 0.9, n2) * 0.8;
+    float rose = smoothstep(0.5, 0.9, n1 * n2 * 1.6);
+    c += vec3(0.28, 0.06, 0.22) * rose * rose * 0.7;
+    c += vec3(0.18, 0.17, 0.24) * bande * (0.25 + 0.75 * smoothstep(0.35, 0.8, n3)) * 0.55;
+    // Des voiles sombres qui découpent les nuages.
+    c *= 0.55 + 0.45 * smoothstep(0.3, 0.6, n3);
+    gl_FragColor = vec4(c, 1.0);
+  }
+`;
+
+const SOMMET_CIEL = /* glsl */ `
+  varying vec3 vDir;
+  void main() {
+    vDir = position;
+    gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+  }
+`;
+
+/** Le ciel : un dégradé de nuit bleutée vers le violet du zénith, et la nébuleuse par-dessus. */
+const FRAGMENT_CIEL = /* glsl */ `
+  uniform sampler2D nebuleuse;
+  uniform vec3 horizon;
+  uniform vec3 zenith;
+  uniform vec3 dessous;
+  uniform float force;
+  varying vec3 vDir;
+  void main() {
+    vec3 d = normalize(vDir);
+    float h = d.y;
+    vec3 c = h > 0.0
+      ? mix(horizon, zenith, smoothstep(0.0, 0.9, h))
+      : mix(horizon, dessous, smoothstep(0.0, 0.3, -h));
+    vec2 uv = vec2(atan(d.z, d.x) / 6.2831853 + 0.5, asin(clamp(d.y, -1.0, 1.0)) / 3.1415926 + 0.5);
+    c += texture2D(nebuleuse, uv).rgb * force * smoothstep(-0.2, 0.25, h);
+    gl_FragColor = vec4(c, 1.0);
+    #include <colorspace_fragment>
+  }
+`;
+
+const SOMMET_ETOILES = /* glsl */ `
+  attribute vec3 teinte;
+  attribute float taille;
+  attribute float phase;
+  uniform float temps;
+  uniform float ratio;
+  varying vec3 vTeinte;
+  void main() {
+    float scintille = 0.72 + 0.28 * sin(temps * (0.6 + phase * 2.0) + phase * 40.0);
+    // Près de l'horizon, la brume éteint les étoiles.
+    float hauteur = smoothstep(-0.05, 0.35, normalize(position).y);
+    vTeinte = teinte * scintille * (0.25 + 0.75 * hauteur);
+    gl_PointSize = taille * ratio;
+    gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+  }
+`;
+
+const FRAGMENT_POINT = /* glsl */ `
+  varying vec3 vTeinte;
+  void main() {
+    float r = length(gl_PointCoord - 0.5) * 2.0;
+    float a = 1.0 - smoothstep(0.0, 1.0, r);
+    gl_FragColor = vec4(vTeinte, a * a);
+    #include <colorspace_fragment>
+  }
+`;
+
+/** Nombre d'ondes de ravivage que la poussière suit à la fois. */
+const N_ONDES_POUSSIERE = 3;
+
+/**
+ * La poussière : chaque grain dérive lentement autour de sa place ; une onde de ravivage
+ * l'éclaire au passage, et près du souvenir ravivé, l'attire puis le relâche.
+ */
+const SOMMET_POUSSIERE = /* glsl */ `
+  attribute float temps;
+  attribute float eclat;
+  attribute float taille;
+  attribute float phase;
+  uniform float horloge;
+  uniform float derive;
+  uniform float echelle;
+  uniform float brume;
+  uniform float lumiere;
+  uniform vec3 or;
+  uniform vec3 cyan;
+  uniform vec4 ondes[${N_ONDES_POUSSIERE}];
+  varying vec3 vTeinte;
+  void main() {
+    vec3 p = position;
+    float ph = phase * 6.2831853;
+    p += derive * vec3(
+      sin(horloge * 0.21 + ph * 3.0),
+      0.6 * sin(horloge * 0.17 + ph * 5.0),
+      cos(horloge * 0.19 + ph * 7.0));
+    float reveil = 0.0;
+    for (int i = 0; i < ${N_ONDES_POUSSIERE}; i++) {
+      vec4 o = ondes[i];
+      if (o.w <= 0.0) continue;
+      vec2 ecart = p.xz - o.xy;
+      float d = length(ecart);
+      // L'anneau qui s'éloigne, à la vitesse de l'onde au sol.
+      float front = (d - o.z * 8.0) / 1.4;
+      float anneau = exp(-front * front) * o.w;
+      // Près du souvenir : la poussière s'approche et s'élève, puis repart.
+      float pres = exp(-d * d / 18.0) * o.w;
+      float aller = sin(min(o.z, 3.1415926));
+      p.xz -= ecart * pres * 0.4 * aller;
+      p.y += pres * 0.7 * aller;
+      reveil += anneau + pres * 0.9;
+    }
+    vec4 vue = modelViewMatrix * vec4(p, 1.0);
+    float distance = max(0.5, -vue.z);
+    float scintille = 0.75 + 0.25 * sin(horloge * (0.8 + phase * 1.7) + ph * 11.0);
+    float epaisseur = brume * distance;
+    float voile = exp(-epaisseur * epaisseur);
+    vec3 c = mix(or, cyan, smoothstep(0.35, 0.65, temps));
+    c = mix(c, vec3(1.0, 0.97, 0.9), clamp(reveil * 0.4, 0.0, 0.6));
+    vTeinte = c * eclat * scintille * voile * lumiere * (1.0 + reveil * 2.5);
+    gl_PointSize = echelle * taille * (1.0 + reveil * 0.6) / distance;
+    gl_Position = projectionMatrix * vue;
   }
 `;
 
@@ -272,6 +541,11 @@ interface Trace {
   reflet: Group | null;
   matiereReflet: MeshBasicMaterial | null;
   flaque: Mesh<PlaneGeometry, MeshBasicMaterial>;
+  /** Le socle de verre sombre, et le liseré de lumière qui borde son plateau. */
+  socle: Group;
+  lisere: LineBasicMaterial;
+  /** Orientation de la galerie du souvenir. */
+  angle: number;
   eclats: Points<BufferGeometry, PointsMaterial>;
   eclatsDirections: Float32Array;
   eclatsBase: Float32Array;
@@ -326,7 +600,7 @@ export function creerScene(o: OptionsScene): Scene {
   const reduit = o.mouvementReduit;
   const grand = niveau === 'grand';
   const diorama = niveau === 'diorama';
-  // Pour les essais (`?mesure=1&couper=halo,trainee,reflets,poussiere,aa,adapte`) : retirer un
+  // Pour les essais (`?mesure=1&couper=halo,bloom,flottant,ciel,galaxie,poussiere,trainee,reflets,aa,adapte`) : retirer un
   // élément à la fois pour en lire le coût.
   const couper = new Set(
     elements.compteur
@@ -405,9 +679,10 @@ export function creerScene(o: OptionsScene): Scene {
     toile.setAttribute('aria-hidden', 'true');
     hote.appendChild(toile);
 
+    const ambiance = reglagesAmbiance(niveau, reduit);
     const scene = new SceneThree();
-    scene.background = new Color(FOND);
-    const brouillard = new FogExp2(FOND, 0.025);
+    // Le ciel couvre le fond ; le brouillard prend la couleur de l'horizon pour s'y fondre.
+    const brouillard = new FogExp2(CIEL_HORIZON.getHex(), 0.025);
     scene.fog = brouillard;
     const sceneHalo = new SceneThree();
     sceneHalo.fog = brouillard;
@@ -433,7 +708,11 @@ export function creerScene(o: OptionsScene): Scene {
     );
     const ajout = garder(
       new ShaderMaterial({
-        uniforms: { carte: { value: cibleHalo.texture }, force: { value: FORCE_HALO[niveau] } },
+        uniforms: {
+          carte: { value: cibleHalo.texture },
+          // Avec le bloom, le halo des traits n'a plus à porter seul la lueur.
+          force: { value: FORCE_HALO[niveau] * (ambiance.bloom && !couper.has('bloom') ? 0.7 : 1) },
+        },
         vertexShader: SOMMET_PLEIN_ECRAN,
         fragmentShader: FRAGMENT_AJOUT,
         blending: AdditiveBlending,
@@ -447,7 +726,7 @@ export function creerScene(o: OptionsScene): Scene {
     const scenePlate = new SceneThree();
     scenePlate.add(quad);
 
-    function rendreHalo(): void {
+    function rendreHalo(cible: WebGLRenderTarget | null): void {
       renderer.setClearColor(0x000000, 1);
       renderer.setRenderTarget(cibleHalo);
       renderer.clear();
@@ -465,25 +744,229 @@ export function creerScene(o: OptionsScene): Scene {
         renderer.setRenderTarget(cibleHalo);
         renderer.render(scenePlate, cameraPlate);
       }
-      renderer.setRenderTarget(null);
+      renderer.setRenderTarget(cible);
       renderer.setClearColor(FOND, 1);
     }
 
     const sansHalo = couper.has('halo');
-    function rendre(): void {
-      if (sansHalo) {
-        renderer.render(scene, camera);
-        return;
-      }
-      rendreHalo();
+    /** La scène et son halo de traits, dans une image (le bloom la reprend) ou à l'écran. */
+    function dessiner(cible: WebGLRenderTarget | null): void {
+      if (!sansHalo) rendreHalo(cible);
+      renderer.setRenderTarget(cible);
       renderer.render(scene, camera);
+      if (sansHalo) return;
       quad.material = ajout;
       renderer.autoClear = false;
       renderer.render(scenePlate, cameraPlate);
       renderer.autoClear = true;
     }
 
+    // ---------- Le bloom : tout ce qui brille rayonne (grand spectacle et fluide) ----------
+
+    // Le bloom et la nébuleuse travaillent en demi-flottants. Rendre dans une telle image est
+    // une option de la carte graphique, et l'anticrénelage dessus aussi : on vérifie avant.
+    // three.js 0.187 ne démarre qu'en WebGL 2 (voir niveau.ts).
+    const gl = renderer.getContext() as WebGL2RenderingContext;
+    // `couper=flottant` simule une carte sans images flottantes, pour essayer le repli.
+    const flottant =
+      !couper.has('flottant') &&
+      (renderer.extensions.has('EXT_color_buffer_float') ||
+        renderer.extensions.has('EXT_color_buffer_half_float'));
+
+    /** La carte accepte-t-elle de dessiner dans cette image ? */
+    function cibleComplete(cible: WebGLRenderTarget): boolean {
+      try {
+        renderer.setRenderTarget(cible);
+        let complete = gl.checkFramebufferStatus(gl.FRAMEBUFFER) === gl.FRAMEBUFFER_COMPLETE;
+        // Avec l'anticrénelage, l'image est ensuite résolue dans une seconde : elle aussi.
+        const resolution = (
+          renderer.properties.get(cible) as { __webglFramebuffer?: WebGLFramebuffer }
+        ).__webglFramebuffer;
+        if (complete && cible.samples > 0 && resolution) {
+          gl.bindFramebuffer(gl.FRAMEBUFFER, resolution);
+          complete = gl.checkFramebufferStatus(gl.FRAMEBUFFER) === gl.FRAMEBUFFER_COMPLETE;
+        }
+        return complete;
+      } catch {
+        return false;
+      } finally {
+        renderer.setRenderTarget(null);
+      }
+    }
+
+    /** Le plus d'échantillons d'anticrénelage permis en demi-flottant, sans dépasser `voulu`. */
+    function echantillonsPermis(voulu: number): number {
+      if (voulu <= 0) return 0;
+      try {
+        const permis = gl.getInternalformatParameter(gl.RENDERBUFFER, gl.RGBA16F, gl.SAMPLES);
+        for (const n of (permis as Int32Array | null) ?? []) if (n <= voulu) return n;
+      } catch {
+        // Question refusée : pas d'anticrénelage.
+      }
+      return 0;
+    }
+
+    /** L'image de la scène pour le bloom : avec anticrénelage si possible, sinon sans, sinon rien. */
+    function cibleBloom(): WebGLRenderTarget | null {
+      if (!flottant) return null;
+      const voulu = couper.has('aa') ? 0 : grand ? 4 : 2;
+      for (const samples of new Set([echantillonsPermis(voulu), 0])) {
+        const essai = new WebGLRenderTarget(1, 1, { type: HalfFloatType, samples });
+        if (cibleComplete(essai)) return essai;
+        essai.dispose();
+      }
+      return null;
+    }
+
+    const reglesBloom = couper.has('bloom') ? null : ambiance.bloom;
+    let composeur: EffectComposer | null = null;
+    // Sans image flottante complète, pas de bloom : la scène se rend comme en diorama.
+    const cibleScene = reglesBloom ? cibleBloom() : null;
+    if (reglesBloom && cibleScene) {
+      // L'image de la scène garde l'anticrénelage : les traits fins ne doivent pas scintiller.
+      composeur = garder(new EffectComposer(renderer, cibleScene));
+      const passeScene = new Pass();
+      passeScene.needsSwap = false;
+      passeScene.render = (_renderer, _ecriture, lecture) => dessiner(lecture);
+      composeur.addPass(passeScene);
+      const bloom = garder(
+        new UnrealBloomPass(
+          new Vector2(1, 1),
+          reglesBloom.force,
+          reglesBloom.rayon,
+          reglesBloom.seuil,
+        ),
+      );
+      // En « fluide », le flou travaille sur une image encore plus petite : moins de pixels.
+      const diviseur = reglesBloom.diviseur;
+      if (diviseur > 1) {
+        const tailler = bloom.setSize.bind(bloom);
+        bloom.setSize = (largeur, hauteur) =>
+          tailler(Math.max(2, largeur / diviseur), Math.max(2, hauteur / diviseur));
+      }
+      // three 0.187 oublie ce matériau en libérant le bloom.
+      garder({ dispose: () => bloom.materialHighPassFilter.dispose() });
+      composeur.addPass(bloom);
+      composeur.addPass(garder(new OutputPass()));
+    }
+
+    function rendre(): void {
+      if (composeur) composeur.render();
+      else dessiner(null);
+    }
+
     const ronde = garder(texteRonde());
+
+    // ---------- Le ciel : dégradé, nébuleuse et étoiles, rien de chargé ----------
+
+    const sansCiel = couper.has('ciel');
+    // La nébuleuse est peinte une fois, sur le processeur graphique, dans une image.
+    // En demi-flottant contre les aplats en escalier ; en octets si la carte ne le permet pas.
+    const nouvelleNebuleuse = (type: typeof HalfFloatType | typeof UnsignedByteType) =>
+      new WebGLRenderTarget(diorama ? 512 : 1024, diorama ? 256 : 512, {
+        type,
+        minFilter: LinearFilter,
+        magFilter: LinearFilter,
+        depthBuffer: false,
+      });
+    let essaiNebuleuse: WebGLRenderTarget | null = flottant
+      ? nouvelleNebuleuse(HalfFloatType)
+      : null;
+    if (essaiNebuleuse && !cibleComplete(essaiNebuleuse)) {
+      essaiNebuleuse.dispose();
+      essaiNebuleuse = null;
+    }
+    const cibleNebuleuse = garder(essaiNebuleuse ?? nouvelleNebuleuse(UnsignedByteType));
+    if (!sansCiel) {
+      const peintre = new ShaderMaterial({
+        vertexShader: SOMMET_PLEIN_ECRAN,
+        fragmentShader: FRAGMENT_NEBULEUSE,
+        depthTest: false,
+        depthWrite: false,
+      });
+      quad.material = peintre;
+      renderer.setRenderTarget(cibleNebuleuse);
+      renderer.render(scenePlate, cameraPlate);
+      renderer.setRenderTarget(null);
+      quad.material = flou;
+      peintre.dispose();
+    }
+    const ciel = new Mesh(
+      garder(new SphereGeometry(150, 48, 24)),
+      garder(
+        new ShaderMaterial({
+          uniforms: {
+            nebuleuse: { value: cibleNebuleuse.texture },
+            horizon: { value: CIEL_HORIZON.clone() },
+            zenith: { value: CIEL_ZENITH.clone() },
+            dessous: { value: CIEL_DESSOUS.clone() },
+            force: { value: sansCiel ? 0 : 1 },
+          },
+          vertexShader: SOMMET_CIEL,
+          fragmentShader: FRAGMENT_CIEL,
+          side: BackSide,
+          depthWrite: false,
+          fog: false,
+        }),
+      ),
+    );
+    ciel.renderOrder = -10;
+    ciel.frustumCulled = false;
+    ciel.name = 'ciel';
+    scene.add(ciel);
+
+    const nEtoiles = sansCiel ? 0 : ambiance.etoiles;
+    const uEtoiles = { temps: { value: 0 }, ratio: { value: 1 } };
+    const matiereEtoiles = garder(
+      new ShaderMaterial({
+        uniforms: uEtoiles,
+        vertexShader: SOMMET_ETOILES,
+        fragmentShader: FRAGMENT_POINT,
+        transparent: true,
+        blending: AdditiveBlending,
+        depthWrite: false,
+        fog: false,
+      }),
+    );
+    const etoiles = new Points(garder(new BufferGeometry()), matiereEtoiles);
+    {
+      const positions = new Float32Array(nEtoiles * 3);
+      const teintes = new Float32Array(nEtoiles * 3);
+      const tailles = new Float32Array(nEtoiles);
+      const phases = new Float32Array(nEtoiles);
+      const froide = new Color('#bcd2ff');
+      const chaude = new Color('#ffd9a0');
+      const c = new Color();
+      for (let i = 0; i < nEtoiles; i++) {
+        const alea = (k: number) => hacher(`etoile/${i}/${k}`);
+        // Une direction au hasard, surtout au-dessus de l'horizon : c'est là qu'on regarde.
+        const y = 1 - 2 * alea(1);
+        const hauteur = y < -0.15 ? -y * 0.6 : y;
+        const a = alea(2) * Math.PI * 2;
+        const rayon = Math.sqrt(Math.max(0, 1 - hauteur * hauteur));
+        positions[i * 3] = Math.cos(a) * rayon * 140;
+        positions[i * 3 + 1] = hauteur * 140;
+        positions[i * 3 + 2] = Math.sin(a) * rayon * 140;
+        // Beaucoup d'étoiles pâles, quelques-unes vives.
+        const vive = alea(3) ** 7;
+        c.copy(froide).lerp(chaude, alea(4)).lerp(BLANC, 0.4);
+        const force = 0.12 + 0.9 * vive;
+        teintes[i * 3] = c.r * force;
+        teintes[i * 3 + 1] = c.g * force;
+        teintes[i * 3 + 2] = c.b * force;
+        tailles[i] = 1.2 + 2.6 * vive;
+        phases[i] = alea(5);
+      }
+      etoiles.geometry.setAttribute('position', new BufferAttribute(positions, 3));
+      etoiles.geometry.setAttribute('teinte', new BufferAttribute(teintes, 3));
+      etoiles.geometry.setAttribute('taille', new BufferAttribute(tailles, 1));
+      etoiles.geometry.setAttribute('phase', new BufferAttribute(phases, 1));
+    }
+    etoiles.renderOrder = -9;
+    etoiles.frustumCulled = false;
+    etoiles.visible = nEtoiles > 0;
+    etoiles.name = 'etoiles';
+    scene.add(etoiles);
     const dispo = disposer(o.souvenirs, o.salles);
     const rangs = new Map(dispo.allees.map((a) => [a.salle, a.rang]));
 
@@ -494,9 +977,9 @@ export function creerScene(o: OptionsScene): Scene {
       garder(new PlaneGeometry(160, 160)),
       garder(
         new MeshBasicMaterial({
-          color: FOND,
+          color: SOL,
           transparent: true,
-          opacity: diorama ? 1 : 0.82,
+          opacity: diorama ? 0.94 : 0.8,
           depthWrite: false,
         }),
       ),
@@ -529,41 +1012,237 @@ export function creerScene(o: OptionsScene): Scene {
       geoLigne.setAttribute('position', new BufferAttribute(positions, 3));
       geoLigne.setAttribute('color', new BufferAttribute(couleurs, 3));
     }
-    const lignes = new Map<string, Line<BufferGeometry, LineBasicMaterial>>();
+    // ---------- Le bâtiment : le hall et ses six galeries ----------
+
+    /** Ce qui s'allume avec une galerie : chaque matière et sa pleine opacité. */
+    interface Galerie {
+      allee: Allee;
+      batiment: Group;
+      matieres: { matiere: { opacity: number }; pleine: number }[];
+      /** Les arches s'effacent quand la caméra passe tout près : elles ne bouchent pas la vue. */
+      arches: { matiere: MeshBasicMaterial; pleine: number; piliers: Vector3[] }[];
+    }
+    const galeries = new Map<string, Galerie>();
+    const alleeDe = (salle: string): Allee | undefined =>
+      dispo.allees.find((a) => a.salle === salle);
+
+    const additif = (couleur: Color, opacite = 0) =>
+      garder(
+        new MeshBasicMaterial({
+          color: couleur.clone(),
+          transparent: true,
+          opacity: opacite,
+          blending: AdditiveBlending,
+          depthWrite: false,
+          side: DoubleSide,
+        }),
+      );
+
+    // Les années, gravées une fois, posées dans chaque galerie.
+    const annees = [2006, 2016, 2026, 2036, 2046].map((annee) => ({
+      annee,
+      ...texteGrave(String(annee), CHASSE_FIXE, 4),
+    }));
+    for (const a of annees) garder(a.texture);
+
+    // Une arche de lumière : deux piliers et un demi-cercle, dans le plan de la galerie.
+    function arche(demi: number, hauteur: number): CatmullRomCurve3 {
+      const pts: Vector3[] = [new Vector3(0, 0, demi), new Vector3(0, hauteur, demi)];
+      for (let i = 1; i < 24; i++) {
+        const a = (i / 24) * Math.PI;
+        pts.push(new Vector3(0, hauteur + Math.sin(a) * demi * 0.7, Math.cos(a) * demi));
+      }
+      pts.push(new Vector3(0, hauteur, -demi), new Vector3(0, 0, -demi));
+      return new CatmullRomCurve3(pts, false, 'centripetal');
+    }
+    const geoArcheEntree = garder(new TubeGeometry(arche(DEMI_CHEMIN + 0.15, 2.7), 80, 0.022, 4));
+    const geoArcheFin = garder(new TubeGeometry(arche(DEMI_CHEMIN - 0.2, 2.3), 80, 0.018, 4));
+    const geoChemin = garder(new PlaneGeometry(2 * DEMI_LARGEUR + 2.4, 2 * DEMI_CHEMIN));
+
     for (const allee of dispo.allees) {
-      const ligne = new Line(
-        geoLigne,
-        garder(
-          new LineBasicMaterial({
-            vertexColors: true,
-            transparent: true,
-            opacity: 0,
-            blending: AdditiveBlending,
-            depthWrite: false,
-          }),
+      const salle = o.salles.find((s) => s.id === allee.salle);
+      const batiment = new Group();
+      batiment.rotation.y = allee.angle;
+      scene.add(batiment);
+      const matieres: Galerie['matieres'] = [];
+      const suivre = <T extends { opacity: number }>(matiere: T, pleine: number): T => {
+        matieres.push({ matiere, pleine });
+        return matiere;
+      };
+
+      // Le chemin : une bande d'encre un peu plus claire que la nuit.
+      const chemin = new Mesh(
+        geoChemin,
+        suivre(
+          garder(
+            new MeshBasicMaterial({
+              color: 0x141b3d,
+              transparent: true,
+              opacity: 0,
+              depthWrite: false,
+            }),
+          ),
+          0.5,
         ),
       );
-      ligne.position.set(0, 0.015, allee.z);
-      ligne.renderOrder = 2;
-      scene.add(ligne);
-      lignes.set(allee.salle, ligne);
+      chemin.rotation.x = -Math.PI / 2;
+      chemin.position.set(MILIEU_GALERIE + 0.4, 0.004, 0);
+      chemin.renderOrder = 1;
+      batiment.add(chemin);
+
+      // La ligne du temps au milieu, et deux filets qui bordent le chemin.
+      for (const [v, pleine, etire] of [
+        [0, 1, 1],
+        [DEMI_CHEMIN, 0.45, 1.12],
+        [-DEMI_CHEMIN, 0.3, 1.12],
+      ] as const) {
+        const ligne = new Line(
+          geoLigne,
+          suivre(
+            garder(
+              new LineBasicMaterial({
+                vertexColors: true,
+                transparent: true,
+                opacity: 0,
+                blending: AdditiveBlending,
+                depthWrite: false,
+              }),
+            ),
+            pleine,
+          ),
+        );
+        ligne.position.set(MILIEU_GALERIE + 0.4, 0.015, v);
+        ligne.scale.x = etire;
+        ligne.renderOrder = 2;
+        batiment.add(ligne);
+      }
+
+      // Le nom de la salle, gravé au sol à l'entrée de la galerie, du côté du regard.
+      if (salle) {
+        const { texture, rapport } = texteGrave(salle.nom.toUpperCase(), SERIF, 10);
+        garder(texture);
+        const haut = 0.5;
+        const nom = new Mesh(
+          geoPlan,
+          suivre(
+            garder(
+              new MeshBasicMaterial({
+                map: texture,
+                color: BLANC.clone().multiplyScalar(0.9),
+                transparent: true,
+                opacity: 0,
+                blending: AdditiveBlending,
+                depthWrite: false,
+              }),
+            ),
+            0.85,
+          ),
+        );
+        nom.scale.set(haut * rapport, haut, 1);
+        nom.rotation.x = -Math.PI / 2;
+        nom.position.set(
+          MILIEU_GALERIE - DEMI_LARGEUR - 0.9 + (haut * rapport) / 2,
+          0.02,
+          DEMI_CHEMIN + 0.55,
+        );
+        nom.renderOrder = 3;
+        batiment.add(nom);
+      }
+
+      // Les années, au bord du chemin.
+      for (const { annee, texture, rapport } of annees) {
+        const u = abscisse(annee);
+        const haut = 0.3;
+        const couleur = annee < 2026 ? LUEUR : annee > 2026 ? AURORE : BLANC;
+        const marque = new Mesh(
+          geoPlan,
+          suivre(
+            garder(
+              new MeshBasicMaterial({
+                map: texture,
+                color: couleur.clone(),
+                transparent: true,
+                opacity: 0,
+                blending: AdditiveBlending,
+                depthWrite: false,
+              }),
+            ),
+            0.55,
+          ),
+        );
+        marque.scale.set(haut * rapport, haut, 1);
+        marque.rotation.x = -Math.PI / 2;
+        marque.position.set(MILIEU_GALERIE + u, 0.02, DEMI_CHEMIN - 0.32);
+        marque.renderOrder = 3;
+        batiment.add(marque);
+      }
+
+      // L'arche d'entrée, dorée, et celle du bout, cyan : on entre par le passé.
+      const arches: Galerie['arches'] = [];
+      for (const [geo, couleur, u, pleine] of [
+        [geoArcheEntree, LUEUR, -DEMI_LARGEUR - 1.0, 0.55],
+        [geoArcheFin, AURORE, DEMI_LARGEUR + 1.0, 0.4],
+      ] as const) {
+        const matiere = additif(couleur);
+        const maille = new Mesh(geo, matiere);
+        maille.position.x = MILIEU_GALERIE + u;
+        batiment.add(maille);
+        // Les deux piliers : c'est par eux que l'arche passe au plus près de la caméra.
+        const piliers = [DEMI_CHEMIN, -DEMI_CHEMIN].map((v) => {
+          const p = versMonde(allee.angle, u, v, 1.4);
+          return new Vector3(p.x, p.y, p.z);
+        });
+        arches.push({ matiere, pleine, piliers });
+      }
+
+      galeries.set(allee.salle, { allee, batiment, matieres, arches });
     }
+
+    // Le hall : des cercles gravés au sol, et au centre deux anneaux qui tournent
+    // lentement, l'or du passé et le cyan de l'avenir.
+    const hall = new Group();
+    scene.add(hall);
+    for (const [r, force] of [
+      [RAYON_HALL, 0.32],
+      [RAYON_HALL - 0.18, 0.12],
+      [1.5, 0.22],
+      [FIN_GALERIE + 1.6, 0.1],
+    ] as const) {
+      const cercle = new Mesh(garder(new RingGeometry(r - 0.025, r, 160)), additif(BLANC, force));
+      cercle.rotation.x = -Math.PI / 2;
+      cercle.position.y = 0.012;
+      cercle.renderOrder = 2;
+      hall.add(cercle);
+    }
+    const geoEmbleme = garder(new RingGeometry(1.25, 1.3, 96));
+    const emblemes = [LUEUR, AURORE].map((couleur, i) => {
+      const anneau = new Mesh(geoEmbleme, additif(couleur, 1));
+      anneau.position.y = 2.1;
+      anneau.rotation.y = i * (Math.PI / 2);
+      hall.add(anneau);
+      return anneau;
+    });
+    const socleHall = new Mesh(garder(new RingGeometry(0, 1.05, 64)), additif(BLANC, 0.06));
+    socleHall.rotation.x = -Math.PI / 2;
+    socleHall.position.y = 0.01;
+    hall.add(socleHall);
+
     const presenceAllee = new Map(dispo.allees.map((a) => [a.salle, 0]));
+
+    // ---------- Les socles ----------
+
+    const geoSocle = garder(new BoxGeometry(0.9, 0.5, 0.9));
+    const geoArete = garder(new EdgesGeometry(geoSocle));
+    const matiereSocle = garder(new MeshBasicMaterial({ color: 0x0a0f28 }));
 
     // ---------- Les traits ----------
 
     const geoDebut = garder(new SphereGeometry(0.05, 10, 6));
     const traces = new Map<string, Trace>();
     for (const s of o.souvenirs) {
-      const placeAllee = dispo.places.get(s.id);
-      if (!placeAllee || s.trait.length < 2) continue;
-      // Un peu de profondeur dans l'allée : les traits ne sont pas alignés au cordeau.
-      const place = {
-        x: placeAllee.x,
-        // Les allées du fond restent basses : elles ne montent pas jusqu'au texte.
-        y: 1.75 + (placeAllee.y - 1.3) * 0.2,
-        z: placeAllee.z + (hacher(`${s.id}/profondeur`) - 0.5) * 1.1,
-      };
+      const place = dispo.places.get(s.id);
+      if (!place || s.trait.length < 2) continue;
+      const angle = alleeDe(s.salle)?.angle ?? 0;
       const points = s.trait.map(([x, y, z]) => new Vector3(x, y, z));
       const courbe = new CatmullRomCurve3(points, false, 'centripetal');
       const segments = SEGMENTS[niveau];
@@ -659,6 +1338,26 @@ export function creerScene(o: OptionsScene): Scene {
       flaque.name = 'flaque';
       scene.add(flaque);
 
+      // Le socle : un bloc de verre sombre, bordé d'un liseré de la couleur du souvenir.
+      const socle = new Group();
+      socle.position.set(place.x, 0.25, place.z);
+      socle.rotation.y = angle;
+      const bloc = new Mesh(geoSocle, matiereSocle);
+      bloc.renderOrder = 1;
+      socle.add(bloc);
+      const lisere = garder(
+        new LineBasicMaterial({
+          color: base.clone(),
+          transparent: true,
+          opacity: 0,
+          blending: AdditiveBlending,
+          depthWrite: false,
+        }),
+      );
+      socle.add(new LineSegments(geoArete, lisere));
+      socle.name = 'socle';
+      scene.add(socle);
+
       // Ce qui s'est détaché de la fin : quelques points qui dérivent.
       const geoEclats = garder(new BufferGeometry());
       geoEclats.setAttribute('position', new BufferAttribute(new Float32Array(N_ECLATS * 3), 3));
@@ -701,7 +1400,7 @@ export function creerScene(o: OptionsScene): Scene {
 
       const partReelle = limiter(o.parts[s.id] ?? 0, 0, 1);
       // L'arrivée est une vague, de 2006 vers 2046.
-      const vague = (place.x + DEMI_LARGEUR) / (2 * DEMI_LARGEUR);
+      const vague = (place.u + DEMI_LARGEUR) / (2 * DEMI_LARGEUR);
       traces.set(s.id, {
         id: s.id,
         salle: s.salle,
@@ -718,6 +1417,9 @@ export function creerScene(o: OptionsScene): Scene {
         reflet,
         matiereReflet,
         flaque,
+        socle,
+        lisere,
+        angle,
         eclats,
         eclatsDirections,
         eclatsBase: new Float32Array(N_ECLATS * 3),
@@ -744,42 +1446,68 @@ export function creerScene(o: OptionsScene): Scene {
       trace.couleur.copy(trace.base).lerp(REMANENCE, (1 - trace.partReelle) * 0.45);
     }
 
-    // ---------- Poussière lumineuse (grand spectacle) ----------
+    // ---------- La galaxie et les poussières (grand spectacle et fluide) ----------
 
-    let poussiere: Points<BufferGeometry, PointsMaterial> | null = null;
-    if (grand && !couper.has('poussiere')) {
-      const n = 420;
+    // Vue d'en haut, la rotonde est une galaxie : le hall en est le noyau, les galeries les bras.
+    const anglesGaleries = dispo.allees.map((a) => a.angle);
+    const ondesPoussiere = Array.from({ length: N_ONDES_POUSSIERE }, () => new Vector4(0, 0, 0, 0));
+    const debutsOndes = new Float32Array(N_ONDES_POUSSIERE).fill(-1);
+    /** Les réglages communs aux deux nuages de poussière. */
+    const uPoussiere = {
+      horloge: { value: 0 },
+      echelle: { value: 1 },
+      brume: { value: 0.02 },
+      lumiere: { value: 1 },
+      or: { value: LUEUR.clone() },
+      cyan: { value: AURORE.clone() },
+      ondes: { value: ondesPoussiere },
+    };
+    function semer(grains: Grain[], nom: string, derive: number): void {
+      if (grains.length === 0) return;
+      const n = grains.length;
       const positions = new Float32Array(n * 3);
-      const couleurs = new Float32Array(n * 3);
-      for (let i = 0; i < n; i++) {
-        const alea = (k: number) => hacher(`poussiere/${i}/${k}`);
-        positions[i * 3] = (alea(1) - 0.5) * 24;
-        positions[i * 3 + 1] = 0.1 + alea(2) * 6;
-        positions[i * 3 + 2] = (alea(3) - 0.5) * 18 - 1;
-        const force = 0.2 + alea(4) * 0.45;
-        couleurs[i * 3] = BLANC.r * force;
-        couleurs[i * 3 + 1] = BLANC.g * force;
-        couleurs[i * 3 + 2] = BLANC.b * force;
-      }
+      const temps = new Float32Array(n);
+      const eclats = new Float32Array(n);
+      const tailles = new Float32Array(n);
+      const phases = new Float32Array(n);
+      grains.forEach((g, i) => {
+        positions[i * 3] = g.x;
+        positions[i * 3 + 1] = g.y;
+        positions[i * 3 + 2] = g.z;
+        temps[i] = g.temps;
+        eclats[i] = g.eclat;
+        tailles[i] = g.taille;
+        phases[i] = g.phase;
+      });
       const geo = garder(new BufferGeometry());
       geo.setAttribute('position', new BufferAttribute(positions, 3));
-      geo.setAttribute('color', new BufferAttribute(couleurs, 3));
-      poussiere = new Points(
-        geo,
-        garder(
-          new PointsMaterial({
-            size: 0.065,
-            map: ronde,
-            vertexColors: true,
-            transparent: true,
-            blending: AdditiveBlending,
-            depthWrite: false,
-          }),
-        ),
+      geo.setAttribute('temps', new BufferAttribute(temps, 1));
+      geo.setAttribute('eclat', new BufferAttribute(eclats, 1));
+      geo.setAttribute('taille', new BufferAttribute(tailles, 1));
+      geo.setAttribute('phase', new BufferAttribute(phases, 1));
+      const matiere = garder(
+        new ShaderMaterial({
+          uniforms: { ...uPoussiere, derive: { value: ambiance.anime ? derive : 0 } },
+          vertexShader: SOMMET_POUSSIERE,
+          fragmentShader: FRAGMENT_POINT,
+          transparent: true,
+          blending: AdditiveBlending,
+          depthWrite: false,
+          fog: false,
+        }),
       );
-      poussiere.renderOrder = 4;
-      scene.add(poussiere);
+      const nuage = new Points(geo, matiere);
+      nuage.frustumCulled = false;
+      // Après le sol semi-transparent : la galaxie brille par-dessus.
+      nuage.renderOrder = 2;
+      nuage.name = nom;
+      scene.add(nuage);
     }
+    if (!couper.has('galaxie')) semer(galaxie(ambiance.galaxie, anglesGaleries), 'galaxie', 0.05);
+    if (!couper.has('poussiere')) {
+      semer(flottantes(ambiance.flottantes, anglesGaleries), 'poussiere', 0.35);
+    }
+    let lumiereAmbiance = 1;
 
     // ---------- Étincelles de la pose longue ----------
 
@@ -879,6 +1607,8 @@ export function creerScene(o: OptionsScene): Scene {
     let zoneBas = 0;
     const pointeur = new Vector2(0, 0);
     let pointeurActif = false;
+    /** La caméra reste où elle est : la visite guidée est en pause. */
+    let fige = false;
 
     const cam: Camera = {
       cible: new Vector3(0, 2.4, 0),
@@ -895,6 +1625,337 @@ export function creerScene(o: OptionsScene): Scene {
       decalage: 0,
     };
 
+    // ---------- Le bâtiment, vu du dehors ----------
+
+    let dehors = o.dehors === true;
+    /**
+     * L'entrée ou la sortie en cours : son début (secondes) et l'état d'où elle part, pour
+     * qu'un demi-tour reprenne les portes et les vitres là où elles sont.
+     */
+    let transition: { sens: 'entree' | 'sortie'; debut: number; depart: DepartPorte } | null = null;
+    /** La caméra franchit la porte ; une autre demande (visite, salle, souvenir) l'en libère. */
+    let passage = -1;
+    let portes = dehors ? 0 : 1;
+    let coque = dehors ? 1 : 0;
+    /** Dehors, s'approcher rapproche la caméra des portes ; assez près, on entre. */
+    let zoomDehors = 1;
+    /** La caméra saute à son objectif à la prochaine image : la coupe directe. */
+    let sauter = false;
+    // La porte est du côté où la caméra arrive : on entre face à la salle de départ.
+    const angleEntree = faceEntree((alleeDe(salleCourante)?.angle ?? 0) - 0.3 - Math.PI / 2);
+
+    const musee = new Group();
+    musee.name = 'musee';
+    scene.add(musee);
+    const matieresMusee: { matiere: Material; pleine: number }[] = [];
+    const suivreMusee = <T extends Material>(matiere: T, pleine: number): T => {
+      matieresMusee.push({ matiere, pleine });
+      matiere.transparent = true;
+      return garder(matiere);
+    };
+    const verre = suivreMusee(
+      new MeshBasicMaterial({ color: '#86a8ff', depthWrite: false, side: DoubleSide }),
+      0.07,
+    );
+    const pierre = suivreMusee(new MeshBasicMaterial({ color: 0x0b1026 }), 1);
+    const filet = suivreMusee(
+      new LineBasicMaterial({ color: '#e6cf98', blending: AdditiveBlending, depthWrite: false }),
+      0.5,
+    );
+    const lanterne = suivreMusee(
+      new MeshBasicMaterial({
+        color: LUEUR.clone(),
+        blending: AdditiveBlending,
+        depthWrite: false,
+      }),
+      1,
+    );
+    const geoLanterne = garder(new SphereGeometry(0.14, 10, 6));
+    const L = LONGUEUR_FACE;
+    const H = HAUTEUR_MUR;
+    const W = LARGEUR_PORTE;
+    const HP = HAUTEUR_PORTE;
+    const SOCLE = 0.6;
+    /** Un panneau de verre dans le plan de la face (x = APOTHEME), de z0 à z1 et de y0 à y1. */
+    const vitre = (z0: number, z1: number, y0: number, y1: number, x = APOTHEME): Mesh => {
+      const m = new Mesh(garder(new PlaneGeometry(z1 - z0, y1 - y0)), verre);
+      m.rotation.y = Math.PI / 2;
+      m.position.set(x, (y0 + y1) / 2, (z0 + z1) / 2);
+      m.renderOrder = 6;
+      return m;
+    };
+    const geoPlinthe = garder(new BoxGeometry(0.5, SOCLE, L));
+    const geoCorniche = garder(new BoxGeometry(0.8, 0.8, L + 0.7));
+    const geoPilier = garder(new BoxGeometry(0.7, H + 0.8, 0.7));
+    let battantGauche: Group | null = null;
+    let battantDroit: Group | null = null;
+    // En diorama, le pavillon s'allège : les baies se lisent à leurs meneaux, sans grands
+    // panneaux transparents à mélanger ; seules la façade de la porte et ses lanternes restent.
+    for (const f of anglesFaces()) {
+      const porte = Math.abs(f - angleEntree) < 1e-6;
+      const face = new Group();
+      face.rotation.y = f;
+      musee.add(face);
+      if (porte) {
+        face.add(vitre(-L / 2, -W / 2, SOCLE, H), vitre(W / 2, L / 2, SOCLE, H));
+        face.add(vitre(-W / 2, W / 2, HP, H));
+      } else if (!diorama) {
+        face.add(vitre(-L / 2, L / 2, SOCLE, H));
+      }
+      const plinthe = new Mesh(geoPlinthe, pierre);
+      plinthe.position.set(APOTHEME, SOCLE / 2, 0);
+      if (porte) {
+        // La plinthe s'interrompt sous la porte.
+        plinthe.scale.z = 1;
+        const gauche = new Mesh(geoPlinthe, pierre);
+        const part = (L / 2 - W / 2) / L;
+        gauche.scale.z = part;
+        gauche.position.set(APOTHEME, SOCLE / 2, -L / 2 + (L * part) / 2);
+        const droite = gauche.clone();
+        droite.position.z = -gauche.position.z;
+        face.add(gauche, droite);
+      } else {
+        face.add(plinthe);
+      }
+      const corniche = new Mesh(geoCorniche, pierre);
+      corniche.position.set(APOTHEME, H + 0.4, 0);
+      face.add(corniche);
+      const pilier = new Mesh(geoPilier, pierre);
+      pilier.position.set(APOTHEME, (H + 0.8) / 2, L / 2);
+      face.add(pilier);
+      if (!diorama) {
+        const feu = new Mesh(geoLanterne, lanterne);
+        feu.position.set(APOTHEME + 0.2, H + 1.05, L / 2);
+        face.add(feu);
+      }
+
+      // Les meneaux : des filets de lumière pâle qui découpent les baies.
+      const traits: number[] = [];
+      const segment = (z0: number, y0: number, z1: number, y1: number) =>
+        traits.push(APOTHEME + 0.03, y0, z0, APOTHEME + 0.03, y1, z1);
+      for (let k = 1; k < 8; k++) {
+        const z = -L / 2 + (k * L) / 8;
+        if (porte && Math.abs(z) < W / 2 + 0.2) {
+          segment(z, HP, z, H);
+        } else {
+          segment(z, SOCLE, z, H);
+        }
+      }
+      segment(-L / 2, H, L / 2, H);
+      segment(-L / 2, 5.2, L / 2, 5.2);
+      if (porte) {
+        segment(-L / 2, SOCLE, -W / 2, SOCLE);
+        segment(W / 2, SOCLE, L / 2, SOCLE);
+        segment(-W / 2, HP, W / 2, HP);
+        segment(-W / 2, 0, -W / 2, HP);
+        segment(W / 2, 0, W / 2, HP);
+      } else {
+        segment(-L / 2, SOCLE, L / 2, SOCLE);
+      }
+      const geoTraits = garder(new BufferGeometry());
+      geoTraits.setAttribute('position', new BufferAttribute(new Float32Array(traits), 3));
+      const meneaux = new LineSegments(geoTraits, filet);
+      meneaux.renderOrder = 7;
+      face.add(meneaux);
+
+      if (!porte) continue;
+      // Les deux battants : une vitre cerclée d'or, qui coulisse derrière le mur.
+      const geoBattant = garder(new PlaneGeometry(W / 2, HP));
+      const cadre = garder(new BufferGeometry());
+      cadre.setAttribute(
+        'position',
+        new BufferAttribute(
+          new Float32Array([
+            0,
+            0,
+            -W / 4,
+            0,
+            HP,
+            -W / 4,
+            0,
+            HP,
+            -W / 4,
+            0,
+            HP,
+            W / 4,
+            0,
+            HP,
+            W / 4,
+            0,
+            0,
+            W / 4,
+            0,
+            0,
+            W / 4,
+            0,
+            0,
+            -W / 4,
+            0,
+            1.1,
+            -0.15,
+            0,
+            2.3,
+            -0.15,
+          ]),
+          3,
+        ),
+      );
+      const battant = (sens: 1 | -1): Group => {
+        const g = new Group();
+        const v = new Mesh(geoBattant, verre);
+        v.rotation.y = Math.PI / 2;
+        v.position.y = HP / 2;
+        v.renderOrder = 6;
+        const bord = new LineSegments(cadre, filet);
+        bord.scale.z = sens;
+        bord.renderOrder = 7;
+        g.add(v, bord);
+        g.position.set(APOTHEME + 0.12, 0, (sens * W) / 4);
+        face.add(g);
+        return g;
+      };
+      battantGauche = battant(-1);
+      battantDroit = battant(1);
+      // De chaque côté de la porte, une lanterne ; au-dessus, le nom du musée.
+      for (const z of [-W / 2 - 0.5, W / 2 + 0.5]) {
+        const l = new Mesh(geoLanterne, lanterne);
+        l.position.set(APOTHEME + 0.35, HP - 0.3, z);
+        l.scale.setScalar(1.3);
+        face.add(l);
+      }
+      const { texture, rapport } = texteGrave('RÉMANENCE', SERIF, 18);
+      garder(texture);
+      const enseigne = new Mesh(
+        geoPlan,
+        suivreMusee(
+          new MeshBasicMaterial({
+            map: texture,
+            color: BLANC.clone(),
+            blending: AdditiveBlending,
+            depthWrite: false,
+          }),
+          0.95,
+        ),
+      );
+      enseigne.scale.set(0.6 * rapport, 0.6, 1);
+      enseigne.rotation.y = Math.PI / 2;
+      enseigne.position.set(APOTHEME + 0.45, H + 0.4, 0);
+      enseigne.renderOrder = 8;
+      face.add(enseigne);
+      // Le parvis : deux filets d'or mènent à la porte, et une flaque de lumière au seuil.
+      const parvis = garder(new BufferGeometry());
+      parvis.setAttribute(
+        'position',
+        new BufferAttribute(
+          new Float32Array([
+            APOTHEME,
+            0.02,
+            -W / 2,
+            APOTHEME + 12,
+            0.02,
+            -W * 1.2,
+            APOTHEME,
+            0.02,
+            W / 2,
+            APOTHEME + 12,
+            0.02,
+            W * 1.2,
+          ]),
+          3,
+        ),
+      );
+      face.add(new LineSegments(parvis, filet));
+      const seuil = new Mesh(
+        geoPlan,
+        suivreMusee(
+          new MeshBasicMaterial({
+            map: ronde,
+            color: LUEUR.clone(),
+            blending: AdditiveBlending,
+            depthWrite: false,
+          }),
+          0.35,
+        ),
+      );
+      seuil.rotation.x = -Math.PI / 2;
+      seuil.position.set(APOTHEME + 2, 0.03, 0);
+      seuil.scale.set(6, 5, 1);
+      seuil.renderOrder = 2;
+      face.add(seuil);
+    }
+    {
+      // La verrière : six nervures courbes qui montent des angles vers un faîte.
+      const n = 16;
+      const pts: number[] = [];
+      for (let k = 0; k < 6; k++) {
+        const a = (k * Math.PI) / 3;
+        for (let i = 0; i < n; i++) {
+          for (const s of [i / n, (i + 1) / n]) {
+            const r = RAYON_SOMMET * (1 - s);
+            pts.push(Math.cos(a) * r, H + 0.8 + 5 * Math.sin((s * Math.PI) / 2), -Math.sin(a) * r);
+          }
+        }
+      }
+      const geoVerriere = garder(new BufferGeometry());
+      geoVerriere.setAttribute('position', new BufferAttribute(new Float32Array(pts), 3));
+      const verriere = new LineSegments(geoVerriere, filet);
+      verriere.renderOrder = 7;
+      musee.add(verriere);
+    }
+
+    function appliquerMusee(): void {
+      musee.visible = coque > 0.005;
+      if (!musee.visible) return;
+      for (const { matiere, pleine } of matieresMusee) matiere.opacity = pleine * coque;
+      const ouvert = (portes * W) / 2;
+      if (battantGauche) battantGauche.position.z = -W / 4 - ouvert;
+      if (battantDroit) battantDroit.position.z = W / 4 + ouvert;
+    }
+    appliquerMusee();
+
+    function entrerDans(coupe: boolean): void {
+      if (!dehors) {
+        // Déjà entré, la caméra encore dans la porte : une coupe la rend à l'intérieur.
+        if (coupe) couperPassage();
+        return;
+      }
+      dehors = false;
+      lacetUtil = 0;
+      tangageUtil = 0;
+      zoomDehors = 1;
+      if (coupe || reduit) {
+        transition = null;
+        passage = -1;
+        portes = 1;
+        coque = 0;
+        sauter = true;
+        appliquerMusee();
+      } else {
+        const debut = performance.now() / 1000;
+        transition = { sens: 'entree', debut, depart: { portes, coque } };
+        passage = debut;
+      }
+    }
+
+    /**
+     * Une demande de l'intérieur arrive pendant le travelling : la caméra la suit tout de
+     * suite ; les portes et les vitres finissent de s'effacer sans saut.
+     */
+    function couperPassage(): void {
+      passage = -1;
+    }
+
+    /** Une demande de l'intérieur (une salle, un souvenir, le temps) fait entrer sans détour. */
+    function entrerSeul(): void {
+      if (!dehors) {
+        couperPassage();
+        return;
+      }
+      entrerDans(true);
+      rappels.porte(true);
+    }
+
+    let tailleComposeur = { l: 0, h: 0, ratio: 0 };
     function ajuster(): void {
       ({ l, h } = dimensions());
       camera.aspect = l / h;
@@ -908,6 +1969,17 @@ export function creerScene(o: OptionsScene): Scene {
       const hh = Math.max(1, Math.round((h * ratio) / d));
       cibleHalo.setSize(lh, hh);
       cibleFlou.setSize(lh, hh);
+      if (composeur) {
+        // setPixelRatio redimensionne déjà : on ne refait que ce qui a changé.
+        const tailleChangee = l !== tailleComposeur.l || h !== tailleComposeur.h;
+        if (tailleChangee) composeur.setSize(l, h);
+        if (ratio !== tailleComposeur.ratio) composeur.setPixelRatio(ratio);
+        tailleComposeur = { l, h, ratio };
+      }
+      uEtoiles.ratio.value = ratio;
+      // Taille d'un grain de poussière : sa taille dans la scène, ramenée en pixels.
+      const pixelsParUnite = (h * ratio) / (2 * Math.tan((camera.fov * Math.PI) / 360));
+      uPoussiere.echelle.value = 0.07 * pixelsParUnite;
       if (toileTrainee && trainee && toileTrainee.width !== Math.max(1, Math.round(l / 2))) {
         // La traînée est floue par nature : une demi-définition suffit, et coûte quatre fois moins.
         toileTrainee.width = Math.max(1, Math.round(l / 2));
@@ -928,13 +2000,46 @@ export function creerScene(o: OptionsScene): Scene {
       const biais = -0.3;
       if (!Number.isFinite(lacetUtil)) lacetUtil = 0;
       tangageUtil = limiter(tangageUtil, TANGAGE_MIN, TANGAGE_MAX);
-      objectif.lacet = biais + lacetUtil + balance;
       // Vue de côté, la caméra s'élève : les traits s'étagent au lieu de s'empiler.
       const hausse = plongee(lacetUtil);
+      /**
+       * Le regard se règle dans le repère de la galerie, puis tourne avec elle autour
+       * du hall, par le plus court chemin : changer de salle fait tourner la rotonde.
+       */
+      const regarder = (angle: number, local: number): number => {
+        const tour = 2 * Math.PI;
+        return angle + tour * Math.round((cam.lacet - local - angle) / tour) + local;
+      };
+
+      const age = !dehors && passage >= 0 ? t - passage : -1;
+      if (dehors || age >= 0) {
+        const haut = zoneBas > zoneHaut + 40 ? zoneHaut : 0;
+        const bas = zoneBas > zoneHaut + 40 ? zoneBas : h;
+        objectif.lacet = regarder(angleEntree + Math.PI / 2, dehors ? lacetUtil : 0);
+        if (dehors || age < ENTREE.attente) {
+          // Dehors : tout le pavillon tient à l'écran, vu d'un peu plus haut que la corniche.
+          const tanZ = tanH * ((bas - haut) / h);
+          const demi = portrait ? 22 : 30;
+          const ajuste = Math.max(demi / (tanH * aspect), 11 / Math.max(0.05, tanZ)) + 24;
+          objectif.distance = ajuste * (dehors ? zoomDehors : 1);
+          objectif.tangage = limiter(0.14 + tangageUtil * 0.5, 0.02, 0.7);
+          objectif.cible.set(0, 3.2, 0);
+          objectif.decalage = (haut + bas) / 2 - h / 2;
+        } else {
+          // Le passage : la caméra franchit la porte, à hauteur d'homme.
+          const r = APOTHEME * 0.55;
+          objectif.distance = 6;
+          objectif.tangage = 0.05;
+          objectif.cible.set(Math.cos(angleEntree) * r, 2, -Math.sin(angleEntree) * r);
+          objectif.decalage = 0;
+        }
+        return;
+      }
 
       if (vise) {
         const trace = traces.get(vise);
         if (trace) {
+          objectif.lacet = regarder(trace.angle, biais + lacetUtil);
           const d = portrait ? 8.5 : 7.4;
           objectif.distance = d;
           objectif.tangage = limiter(0.12 + tangageUtil + hausse * 0.5, 0.03, 1.1);
@@ -960,18 +2065,21 @@ export function creerScene(o: OptionsScene): Scene {
       const hauteurZone = bas - haut;
       objectif.decalage = (haut + bas) / 2 - h / 2;
       const tanZ = tanH * (hauteurZone / h);
-      // Grand spectacle et fluide, sur un écran assez large : tout le musée tient à
-      // l'écran, ses six salles l'une derrière l'autre. Sinon, une salle à la fois.
+      objectif.lacet = regarder(allee.angle, biais + lacetUtil + balance);
+      // Grand spectacle et fluide, sur un écran assez large : toute la rotonde tient à
+      // l'écran, la galerie choisie face au regard. Sinon, une galerie à la fois.
       const entier = !diorama && !portrait;
       const vide = entier || allee.souvenirs.length === 0;
       const xMin = vide ? -DEMI_LARGEUR : allee.xMin;
       const xMax = vide ? DEMI_LARGEUR : allee.xMax;
       // Sur un écran étroit, on voit une part de la salle, de face, et l'on fait défiler le reste.
-      const demiLargeur = portrait
-        ? Math.min(2.6, Math.max(2.2, (xMax - xMin) / 2 + 1.5))
-        : Math.max(3.2, (xMax - xMin) / 2 + 1.5);
-      const demiHauteur = entier ? 3.4 : 1.9;
-      const raccourci = Math.cos(biais) * 1.08;
+      const demiLargeur = entier
+        ? FIN_GALERIE * 0.95
+        : portrait
+          ? Math.min(2.6, Math.max(2.2, (xMax - xMin) / 2 + 1.5))
+          : Math.max(3.2, (xMax - xMin) / 2 + 1.5);
+      const demiHauteur = entier ? FIN_GALERIE * 0.42 : 1.9;
+      const raccourci = entier ? 1 : Math.cos(biais) * 1.08;
       const d = Math.max((demiLargeur * raccourci) / (tanH * aspect), demiHauteur / tanZ) + 1.2;
       // Toutes les bornes viennent de cadrage.ts, testées à part.
       const avant = borner(
@@ -980,30 +2088,23 @@ export function creerScene(o: OptionsScene): Scene {
       );
       zoom = avant.zoom;
       objectif.distance = distanceSure(
-        limiter(d, 4.5, 34) * (1 + defilLisse * 0.8) * zoomLisse * recul(lacetUtil),
+        limiter(d, 4.5, 60) * (1 + defilLisse * 0.8) * zoomLisse * recul(lacetUtil),
       );
       demiVisible = (objectif.distance * tanH * aspect) / Math.cos(biais) / recul(lacetUtil);
       bornesVoyage = vide ? { min: 0, max: 0 } : course(xMin, xMax, demiVisible);
       voyage = limiter(avant.voyage, bornesVoyage.min, bornesVoyage.max);
       objectif.tangage = limiter(
-        (portrait ? 0.4 : entier ? 0.46 : 0.26) + tangageUtil + hausse + defilLisse * 0.12,
+        (portrait ? 0.4 : entier ? 0.74 : 0.26) + tangageUtil + hausse + defilLisse * 0.12,
         0.03,
-        1.1,
+        1.25,
       );
-      const milieu = (xMin + xMax) / 2;
       if (entier) {
-        // Le centre du musée, un peu tiré vers la salle choisie.
-        const premiere = dispo.allees[0] ?? allee;
-        const derniere = dispo.allees[dispo.allees.length - 1] ?? allee;
-        const zCentre = (premiere.z + derniere.z) / 2;
-        const yCentre = (premiere.y + derniere.y) / 2;
-        objectif.cible.set(
-          milieu + voyage,
-          1.75 + (yCentre * 0.7 + allee.y * 0.3 - 1.3) * 0.6,
-          zCentre * 0.7 + allee.z * 0.3,
-        );
+        // Le hall au centre, un peu tiré vers la galerie choisie.
+        const c = versMonde(allee.angle, -MILIEU_GALERIE * 0.86, 0, 0.6);
+        objectif.cible.set(c.x, c.y, c.z);
       } else {
-        objectif.cible.set(milieu + voyage, 1.75 + (allee.y - 1.3) * 0.2, allee.z);
+        const c = versMonde(allee.angle, (xMin + xMax) / 2 + voyage);
+        objectif.cible.set(c.x, c.y, c.z);
       }
     }
 
@@ -1025,6 +2126,8 @@ export function creerScene(o: OptionsScene): Scene {
     function viserAuPointeur(x: number, y: number): string | null {
       const rect = toile.getBoundingClientRect();
       if (rect.width === 0 || rect.height === 0) return null;
+      // Dehors, les traits se devinent à travers les vitres : on ne les vise pas.
+      if (dehors || passage >= 0) return null;
       ndc.set(((x - rect.left) / rect.width) * 2 - 1, -((y - rect.top) / rect.height) * 2 + 1);
       lanceur.setFromCamera(ndc, camera);
       const rayon = lanceur.ray;
@@ -1069,7 +2172,7 @@ export function creerScene(o: OptionsScene): Scene {
       if (trace && !reduit) {
         for (const autre of traces.values()) {
           if (autre.id === id || autre.salle !== trace.salle) continue;
-          const d = Math.abs(autre.place.x - trace.place.x);
+          const d = Math.abs(autre.place.u - trace.place.u);
           if (d < 4) autre.frisson = Math.max(autre.frisson, 0.35 * (1 - d / 4));
         }
       }
@@ -1160,6 +2263,7 @@ export function creerScene(o: OptionsScene): Scene {
             // Écran étroit : la salle ne tient pas en largeur, glisser la fait défiler
             // le long du temps. Ailleurs, glisser fait tourner autour de la salle.
             const defile = !vise && l / Math.max(1, h) < 0.8;
+            fige = false;
             if (defile) {
               const pas = (-dx * 2 * demiVisible) / Math.max(1, l);
               voyage = limiter(voyage + pas, bornesVoyage.min, bornesVoyage.max);
@@ -1480,12 +2584,37 @@ export function creerScene(o: OptionsScene): Scene {
       // La caméra.
       defilLisse += (defil - defilLisse) * (reduit ? 1 : amortir(6, dt));
       zoomLisse += (zoom - zoomLisse) * (reduit ? 1 : amortir(6, dt));
+      // Les portes et le bâtiment, pendant l'entrée ou la sortie.
+      if (transition) {
+        const age = t - transition.debut;
+        const e =
+          transition.sens === 'entree'
+            ? etatEntree(age, transition.depart)
+            : etatSortie(age, transition.depart);
+        portes = e.portes;
+        coque = e.coque;
+        if (e.fini) {
+          transition = null;
+          passage = -1;
+        }
+        appliquerMusee();
+      }
       viserObjectif(t);
-      cam.cible.lerp(objectif.cible, a);
-      cam.distance += (objectif.distance - cam.distance) * a;
-      cam.tangage += (objectif.tangage - cam.tangage) * a;
-      cam.lacet += (objectif.lacet - cam.lacet) * a;
-      cam.decalage += (objectif.decalage - cam.decalage) * a;
+      if (sauter) {
+        sauter = false;
+        cam.cible.copy(objectif.cible);
+        cam.distance = objectif.distance;
+        cam.tangage = objectif.tangage;
+        cam.lacet = objectif.lacet;
+        cam.decalage = objectif.decalage;
+      }
+      if (!fige) {
+        cam.cible.lerp(objectif.cible, a);
+        cam.distance += (objectif.distance - cam.distance) * a;
+        cam.tangage += (objectif.tangage - cam.tangage) * a;
+        cam.lacet += (objectif.lacet - cam.lacet) * a;
+        cam.decalage += (objectif.decalage - cam.decalage) * a;
+      }
       appliquerDecalage();
       const cosT = Math.cos(cam.tangage);
       camera.position.set(
@@ -1499,20 +2628,29 @@ export function creerScene(o: OptionsScene): Scene {
       eclat += (eclatCible - eclat) * amortir(1.5, dt);
       flash *= Math.exp(-dt * 3);
 
-      // Les allées : celle du premier plan en pleine lumière, les autres en demi-lumière.
-      const rangCourant = rangs.get(salleCourante) ?? 0;
-      for (const [salle, ligne] of lignes) {
-        const rang = rangs.get(salle) ?? 0;
-        const derriere = rang - rangCourant;
-        // Tout le musée reste à l'écran : les autres salles en demi-lumière, celles
-        // de devant un peu plus effacées pour ne pas masquer la salle choisie.
-        let voulue = derriere === 0 ? 1 : derriere > 0 ? 0.42 : 0.28;
-        if ((diorama || l / Math.max(1, h) < 0.8) && rang !== rangCourant) voulue = 0;
+      // Les galeries : celle du premier plan en pleine lumière, les autres en demi-lumière.
+      const uneSeule = diorama || l / Math.max(1, h) < 0.8;
+      for (const [salle, galerie] of galeries) {
+        let voulue = salle === salleCourante ? 1 : uneSeule ? 0 : 0.5;
         if (vise) voulue *= 0.3;
         const p = (presenceAllee.get(salle) ?? 0) + (voulue - (presenceAllee.get(salle) ?? 0)) * a;
         presenceAllee.set(salle, p);
-        ligne.material.opacity = Math.min(1, p * p * 1.1 + 0.25 * p);
-        ligne.visible = p > 0.01;
+        // Le bâtiment reste visible même éteint : c'est l'architecture, pas un souvenir.
+        const lumiere = Math.min(1, 0.35 + p * 0.65);
+        for (const { matiere, pleine } of galerie.matieres) matiere.opacity = pleine * lumiere;
+        for (const { matiere, pleine, piliers } of galerie.arches) {
+          let d = Number.POSITIVE_INFINITY;
+          for (const pilier of piliers) {
+            d = Math.min(d, camera.position.distanceTo(pilier));
+          }
+          matiere.opacity = pleine * lumiere * limiter((d - 3) / 5, 0, 1);
+        }
+        galerie.batiment.visible = !uneSeule || salle === salleCourante;
+      }
+      if (!reduit) {
+        const [or, cyan] = emblemes;
+        if (or) or.rotation.y = t * 0.25;
+        if (cyan) cyan.rotation.y = t * 0.25 + Math.PI / 2;
       }
 
       // Un trait qui s'éteint (changement de salle) ne garde pas le survol.
@@ -1544,18 +2682,27 @@ export function creerScene(o: OptionsScene): Scene {
       publierPose();
 
       // Les traits.
+      const amortissementPresence = reduit ? 1 : amortir(3.5, dt);
       for (const trace of traces.values()) {
         const allee = presenceAllee.get(trace.salle) ?? 0;
         let voulue = allee;
         if (vise) {
           voulue = trace.id === vise ? 1 : trace.salle === salleCourante ? 0.018 : allee * 0.5;
         }
-        trace.presence += (voulue - trace.presence) * (reduit ? 1 : amortir(3.5, dt));
+        // Un souvenir qui frôle la caméra s'efface : il boucherait la vue, énorme et flou.
+        const proche = limiter((camera.position.distanceTo(trace.centre) - 2.5) / 3, 0, 1);
+        if (trace.id !== vise) voulue *= proche;
+        trace.presence += (voulue - trace.presence) * amortissementPresence;
         const montre = trace.presence > 0.01;
         trace.groupe.visible = montre;
         trace.groupeHalo.visible = montre;
         trace.flaque.visible = montre;
         if (trace.reflet) trace.reflet.visible = montre;
+        // Le socle reste en place même quand le souvenir s'éteint : la vitrine attend.
+        const galerieVisible = galeries.get(trace.salle)?.batiment.visible ?? true;
+        trace.socle.visible = galerieVisible && (proche > 0.05 || trace.id === vise);
+        trace.lisere.opacity =
+          (0.12 + 0.5 * trace.presence * (0.3 + 0.7 * trace.partReelle)) * (1 + trace.survol);
         if (!montre) continue;
 
         const enPose = pose?.id === trace.id ? pose : null;
@@ -1625,8 +2772,8 @@ export function creerScene(o: OptionsScene): Scene {
           }
         }
         trace.groupe.position.set(trace.place.x + jx, trace.place.y + jy, trace.place.z);
-        // Chaque trait fait face au regard, même quand l'allée fuit en biais.
-        const face = faceAuRegard(cam.lacet) + trace.tourne;
+        // Chaque trait fait face au regard, même quand la galerie fuit en biais.
+        const face = trace.angle + faceAuRegard(cam.lacet - trace.angle) + trace.tourne;
         trace.groupe.rotation.y = face;
         trace.groupeHalo.position.copy(trace.groupe.position);
         trace.groupeHalo.rotation.y = face;
@@ -1692,7 +2839,24 @@ export function creerScene(o: OptionsScene): Scene {
         }
       }
 
-      if (poussiere) poussiere.rotation.y = reduit ? 0 : t * 0.012;
+      // Le ciel suit la caméra : il est à l'infini.
+      ciel.position.copy(camera.position);
+      etoiles.position.copy(camera.position);
+      const horloge = ambiance.anime ? t : 0;
+      uEtoiles.temps.value = horloge;
+      // Un souvenir ouvert : la poussière baisse sa lumière, le trait reste seul en scène.
+      lumiereAmbiance += ((vise ? 0.45 : 1) - lumiereAmbiance) * a;
+      for (let i = 0; i < N_ONDES_POUSSIERE; i++) {
+        const onde = ondesPoussiere[i];
+        const debut = debutsOndes[i] ?? -1;
+        if (!onde) continue;
+        const age = debut < 0 ? 99 : t - debut;
+        onde.z = age;
+        onde.w = age < 7 ? (1 - age / 7) ** 1.5 : 0;
+      }
+      uPoussiere.horloge.value = horloge;
+      uPoussiere.brume.value = brouillard.density;
+      uPoussiere.lumiere.value = lumiereAmbiance;
 
       placerBulle();
       dessinerTrainee(dt, maintenant);
@@ -1820,6 +2984,9 @@ export function creerScene(o: OptionsScene): Scene {
         }
       },
       viser(id) {
+        fige = false;
+        // Dehors, le souvenir attend : l'adresse fait entrer, et la caméra le rejoint alors.
+        if (id) couperPassage();
         if (pose && pose.id !== id && pose.phase === 'monte') pose.phase = 'retour';
         const trace = id ? traces.get(id) : undefined;
         if (trace) {
@@ -1831,7 +2998,9 @@ export function creerScene(o: OptionsScene): Scene {
         }
       },
       salle(id) {
+        fige = false;
         if (!rangs.has(id)) return;
+        couperPassage();
         if (pose && pose.phase === 'monte') pose.phase = 'retour';
         // Une autre salle repart toujours du cadrage propre, même au milieu d'un geste.
         if (id !== salleCourante) api.recadrer();
@@ -1839,6 +3008,8 @@ export function creerScene(o: OptionsScene): Scene {
         vise = null;
       },
       recadrer() {
+        fige = false;
+        couperPassage();
         // Retour de face par le plus court chemin, même après plusieurs tours.
         cam.lacet += raccourcir(lacetUtil) - lacetUtil;
         lacetUtil = 0;
@@ -1846,16 +3017,32 @@ export function creerScene(o: OptionsScene): Scene {
         vitesseVoyage = 0;
         voyage = 0;
         zoom = 1;
+        zoomDehors = 1;
       },
       zoomer(pas) {
+        fige = false;
+        if (dehors) {
+          // Dehors, s'approcher mène aux portes ; tout près, elles s'ouvrent.
+          zoomDehors = limiter(zoomDehors * (1 + pas), 0.3, 1.5);
+          if (zoomDehors < 0.5) {
+            entrerDans(false);
+            rappels.porte(true);
+          }
+          return;
+        }
+        couperPassage();
         zoom = limiter(zoom * (1 + pas), ZOOM_MIN, ZOOM_MAX);
       },
       allerA(annee) {
+        fige = false;
+        entrerSeul();
         const allee = dispo.allees.find((a) => a.salle === salleCourante);
         if (!allee || allee.souvenirs.length === 0) return;
         voyage = abscisse(annee) - (allee.xMin + allee.xMax) / 2;
       },
       voyager(annees) {
+        fige = false;
+        entrerSeul();
         voyage += annees * UNITE_ANNEE;
       },
       poser(actif) {
@@ -1911,6 +3098,43 @@ export function creerScene(o: OptionsScene): Scene {
         anneau.maille.material.color.copy(trace.couleur);
         anneau.maille.visible = true;
         anneau.touches = new Set([id]);
+        // La poussière se réveille autour du souvenir, et l'onde la traverse.
+        let libre = 0;
+        for (let i = 1; i < N_ONDES_POUSSIERE; i++) {
+          if ((debutsOndes[i] ?? 0) < (debutsOndes[libre] ?? 0)) libre = i;
+        }
+        debutsOndes[libre] = anneau.debut;
+        ondesPoussiere[libre]?.set(trace.place.x, trace.place.z, 0, 1);
+      },
+      figer(actif) {
+        fige = actif;
+      },
+      entrer(coupe) {
+        fige = false;
+        entrerDans(coupe);
+      },
+      sortir() {
+        if (dehors) return;
+        fige = false;
+        dehors = true;
+        passage = -1;
+        vise = null;
+        lacetUtil = 0;
+        tangageUtil = 0;
+        zoomDehors = 1;
+        if (reduit) {
+          transition = null;
+          portes = 0;
+          coque = 1;
+          sauter = true;
+          appliquerMusee();
+        } else {
+          transition = {
+            sens: 'sortie',
+            debut: performance.now() / 1000,
+            depart: { portes, coque },
+          };
+        }
       },
       zone(haut, bas) {
         zoneHaut = haut;
@@ -1962,7 +3186,43 @@ export function creerScene(o: OptionsScene): Scene {
 
     // Pour les essais de fluidité (`?mesure=1` seulement) : la scène, à portée de la console.
     if (elements.compteur) {
-      (window as unknown as { __scene3d?: unknown }).__scene3d = { scene, sceneHalo, renderer };
+      /**
+       * Le banc : `n` images calculées et rendues d'affilée, puis une seule attente de la
+       * fin du travail (lecture d'un pixel), dont la latence propre est mesurée à vide et
+       * retranchée. Rend la durée moyenne d'une image en millisecondes : le coût réel, même
+       * quand le navigateur bride les images d'une fenêtre cachée.
+       */
+      const banc = (n = 240): number => {
+        const gl = renderer.getContext();
+        const pixel = new Uint8Array(4);
+        const attendre = () => gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, pixel);
+        attendre();
+        let depart = performance.now();
+        attendre();
+        const latence = performance.now() - depart;
+        depart = performance.now();
+        for (let i = 0; i < n; i++) {
+          const maintenant = depart + i * 16.7;
+          animer(1 / 60, maintenant / 1000, maintenant);
+          rendre();
+        }
+        attendre();
+        return Math.max(0, performance.now() - depart - latence) / n;
+      };
+      (window as unknown as { __scene3d?: unknown }).__scene3d = {
+        scene,
+        sceneHalo,
+        renderer,
+        banc,
+        // Ce que la carte a permis : bloom, anticrénelage, nébuleuse en demi-flottants.
+        rendu: {
+          bloom: composeur !== null,
+          echantillons: cibleScene?.samples ?? 0,
+          nebuleuse: cibleNebuleuse.texture.type === HalfFloatType ? 'demi-flottant' : 'octets',
+        },
+        onde: (id: string) => api.onde(id),
+        parts: (parts: Readonly<Record<string, number>>) => api.parts(parts),
+      };
     }
 
     boucler();

@@ -157,10 +157,25 @@ mouvements racistes ; le mot suffit.
 
 ## Couleurs
 
-Le musée se visite de nuit ; la lumière est ce qui montre qu'un souvenir est vivant. Les
-contrastes ci-dessous sont calculés, pas estimés.
+Le site et ses défis prennent les couleurs de l'édifice : le marbre, l'ivoire et l'or des salles.
+Les panneaux posés sur la scène et les pages partagent la même palette. Les contrastes
+ci-dessous sont calculés, pas estimés.
 
-### Thème nocturne (la visite 3D et le site par défaut)
+### Thème du marbre (le site par défaut, la scène et les défis)
+
+| Nom | Valeur | Rôle | Contraste sur Ivoire / Marbre |
+|---|---|---|---|
+| Marbre | `#EFE6D6` | Fond des pages | |
+| Ivoire | `#FBF6EC` | Panneaux, cartels | |
+| Encre brune | `#2A1F14` | Texte principal | 14,9 / 13,0 |
+| Taupe | `#5F4E3B` | Texte secondaire | 7,4 / 6,4 |
+| Or bruni | `#8A5A00` | Accent, traits d'avant 2026 | 5,5 / 4,8 |
+| Sarcelle | `#00666E` | Traits d'après 2026 | 6,2 / 5,4 |
+| Violet | `#5B3FC4` | Souvenirs voilés | 6,6 / 5,7 |
+| Rouge | `#A3261A` | Presque effacé, erreurs | 6,8 / 6,0 |
+| Or | `#E0B046` | Aplats : boutons, points ; texte en encre dessus (8,9) | |
+
+### Thème nocturne (l'ancien thème par défaut, gardé pour mémoire)
 
 | Nom | Valeur | Rôle | Contraste sur Nuit |
 |---|---|---|---|

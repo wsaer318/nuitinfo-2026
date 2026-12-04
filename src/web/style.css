@@ -1,34 +1,42 @@
 /*
- * Rémanence. Le noir d'abord ; les traits sont la seule lumière.
+ * Rémanence. Le marbre et l'or de l'édifice : ivoire, encre brune, filets dorés.
  * Palette et polices : docs/UNIVERS.md. Polices du système uniquement, aucune ressource tierce.
  */
 
 /* ---------- Palette et thèmes ---------- */
 
 :root {
-  /* Thème nocturne (par défaut) */
-  --nuit: #0b1026;
-  --encre: #141b3d;
-  --papier: #f4f1ea;
-  --brume: #a8b2d1;
-  --lueur: #ffd166;
-  --aurore: #5ce1e6;
-  --remanence: #b79cff;
-  --alerte: #ff8a7a;
+  /* Thème du marbre (par défaut), pris aux salles de l'édifice */
+  --nuit: #1e160d; /* l'encre la plus sombre : le texte posé sur l'or */
+  --encre: #2a1f14;
+  --papier: #fbf6ec; /* l'ivoire des panneaux */
+  --marbre: #efe6d6;
+  --brume: #8a7a62;
+  --lueur: #e0b046; /* l'or, en aplat : boutons, points, filets */
+  --aurore: #2aa3aa;
+  --remanence: #5b3fc4;
+  --alerte: #a3261a;
+  --lapis: #33308c; /* les bannières de l'édifice */
+  --toile: #1c2452; /* le fond bleu des toiles où les souvenirs sont dessinés */
 
   /* Rôles */
-  --fond: var(--nuit);
-  --surface: var(--encre);
-  --texte: var(--papier);
-  --texte-2: var(--brume);
-  --lien: var(--papier);
-  --accent: var(--lueur);
-  --trait-archive: var(--lueur);
-  --trait-rapporte: var(--aurore);
-  --etat-net: var(--papier);
+  --fond: var(--marbre);
+  --surface: var(--papier);
+  --texte: var(--encre);
+  --texte-2: #5f4e3b;
+  --lien: var(--encre);
+  /* L'or bruni : lisible en texte sur l'ivoire (5,5:1). L'or clair reste aux aplats. */
+  --accent: #8a5a00;
+  --dore: var(--lueur);
+  --trait-archive: #8a5a00;
+  --trait-rapporte: #00666e;
+  --etat-net: var(--encre);
   --etat-voile: var(--remanence);
   --etat-efface: var(--alerte);
-  --filet: color-mix(in srgb, var(--brume) 22%, transparent);
+  --filet: color-mix(in srgb, #b08a3e 40%, transparent);
+  /* Les panneaux posés sur la scène : ivoire presque opaque, filet d'or, ombre brune. */
+  --panneau: rgb(251 246 236 / 0.94);
+  --ombre: rgb(60 40 15 / 0.22);
 
   /* Polices */
   /* Fraunces, servie par le site (SIL OFL 1.1) ; la pile du système reste le repli. */
@@ -39,7 +47,7 @@
   --marge: clamp(1rem, 5vw, 3rem);
   --lecture: 38rem;
 
-  color-scheme: dark;
+  color-scheme: light;
   background: var(--fond);
   color: var(--texte);
   font-family: var(--sans);
@@ -66,12 +74,7 @@ body {
   display: flex;
   flex-direction: column;
   background:
-    radial-gradient(
-      ellipse 80% 50% at 50% -10%,
-      color-mix(in srgb, var(--encre) 85%, transparent),
-      transparent 70%
-    ),
-    var(--fond);
+    radial-gradient(ellipse 80% 50% at 50% -10%, var(--papier), transparent 70%), var(--fond);
   font-size: 1.0625rem;
   overflow-wrap: break-word;
   overflow-x: clip;
@@ -168,7 +171,7 @@ a:hover {
   left: 0.5rem;
   z-index: 10;
   padding: 0.6rem 1rem;
-  background: var(--accent);
+  background: var(--dore);
   color: var(--nuit);
   font-weight: 600;
   text-decoration: none;
@@ -178,7 +181,7 @@ a:hover {
 
 .evitement:focus {
   transform: none;
-  outline-color: var(--papier);
+  outline-color: var(--nuit);
 }
 
 .bandeau {
@@ -863,6 +866,433 @@ main {
   color: var(--texte-2);
 }
 
+/*
+ * La fiche, page entière : un cartel de musée éclairé par son propre trait. La couleur du
+ * halo suit la nature du souvenir ; sa force suit la netteté (`--nettete`, posée par la page).
+ */
+.fiche {
+  --halo: var(--trait-archive);
+  position: relative;
+  isolation: isolate;
+}
+
+.fiche--rapporte {
+  --halo: var(--trait-rapporte);
+}
+
+/* La lueur de la scène, derrière l'image et le trait. */
+.fiche::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  inset: 5rem 0 auto;
+  height: min(44rem, 120vh);
+  background:
+    radial-gradient(
+      ellipse 42% 48% at 28% 52%,
+      color-mix(in srgb, var(--halo) 13%, transparent),
+      transparent 72%
+    ),
+    radial-gradient(
+      ellipse 38% 46% at 76% 46%,
+      color-mix(in srgb, var(--remanence) 11%, transparent),
+      transparent 72%
+    );
+  opacity: calc(0.45 + 0.55 * var(--nettete, 1));
+  pointer-events: none;
+}
+
+.fiche__entete {
+  max-width: 50rem;
+  margin: 2.5rem 0 2.25rem;
+}
+
+.fiche__mention {
+  margin: 0 0 0.75rem;
+  font-family: var(--mono);
+  font-size: 0.8125rem;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--texte-2);
+}
+
+.fiche__nature {
+  color: var(--halo);
+}
+
+.fiche .fiche__titre {
+  margin: 0 0 2rem;
+  font-size: clamp(2rem, 6vw, 3.4rem);
+  line-height: 1.1;
+  text-wrap: balance;
+  text-shadow: 0 0 1.2em color-mix(in srgb, var(--halo) 28%, transparent);
+}
+
+/* La frise du musée : l'archive en trait plein jusqu'à 2026, le rapporté en pointillé. */
+.frise {
+  max-width: 40rem;
+  padding-top: 2rem;
+}
+
+.frise__ligne {
+  position: relative;
+  height: 2px;
+  background: var(--filet);
+}
+
+.frise__passe {
+  position: absolute;
+  inset: 0 auto 0 0;
+  background: color-mix(in srgb, var(--trait-archive) 55%, transparent);
+}
+
+.frise__avenir {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  background: repeating-linear-gradient(
+    90deg,
+    color-mix(in srgb, var(--trait-rapporte) 65%, transparent) 0 6px,
+    transparent 6px 10px
+  );
+}
+
+.frise__point {
+  position: absolute;
+  top: 50%;
+  width: 4px;
+  height: 4px;
+  margin: -2px 0 0 -2px;
+  border-radius: 50%;
+  background: var(--texte-2);
+  opacity: 0.55;
+}
+
+.frise__aujourdhui {
+  position: absolute;
+  top: -6px;
+  width: 1px;
+  height: 14px;
+  background: var(--texte-2);
+}
+
+.frise__repere {
+  position: absolute;
+  top: 50%;
+  width: 0.85rem;
+  height: 0.85rem;
+  margin: -0.425rem 0 0 -0.425rem;
+  border-radius: 50%;
+  background: var(--halo);
+  box-shadow:
+    0 0 0 4px color-mix(in srgb, var(--halo) 22%, transparent),
+    0 0 1rem var(--halo);
+}
+
+/* L'année au-dessus du repère, sans jamais sortir de la frise. */
+.frise__annee {
+  position: absolute;
+  bottom: calc(100% + 0.5rem);
+  left: 50%;
+  translate: calc(var(--p, 50%) * -1);
+  font-family: var(--mono);
+  font-size: 0.9375rem;
+  color: var(--halo);
+  white-space: nowrap;
+}
+
+.frise__bornes {
+  position: relative;
+  display: flex;
+  justify-content: space-between;
+  margin-top: 0.6rem;
+  font-family: var(--mono);
+  font-size: 0.75rem;
+  color: var(--texte-2);
+}
+
+.frise__borne-milieu {
+  position: absolute;
+  top: 0;
+  translate: -50%;
+}
+
+/* La vitrine : l'image encadrée à côté du trait. */
+.fiche__vitrine {
+  display: grid;
+  gap: 2.5rem 3rem;
+  align-items: center;
+  margin: 0 0 3.5rem;
+}
+
+@media (min-width: 52rem) {
+  .fiche__vitrine:not(.fiche__vitrine--seule) {
+    grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
+  }
+}
+
+.fiche .fiche__trait {
+  margin: 0;
+}
+
+.fiche .trait--grand {
+  max-height: 26rem;
+}
+
+.fiche__vitrine--seule .trait--grand {
+  max-width: 36rem;
+}
+
+/* Le cadre d'image de la fiche seulement : .cadre seul est le panneau commun du site. */
+.cadre--archive,
+.cadre--imaginee {
+  display: grid;
+  justify-items: start;
+  gap: 0.85rem;
+  margin: 0;
+}
+
+.cadre__figure {
+  display: grid;
+  justify-items: start;
+  gap: 0.85rem;
+  margin: 0;
+}
+
+/* Un passe-partout d'encre, un filet de la couleur du trait, et la lueur derrière. */
+.cadre__vitre {
+  position: relative;
+  max-width: 100%;
+  padding: 0.6rem;
+  overflow: hidden;
+  background: linear-gradient(
+    160deg,
+    color-mix(in srgb, var(--halo) 16%, var(--toile)),
+    var(--toile) 65%
+  );
+  border: 1px solid color-mix(in srgb, var(--halo) 50%, transparent);
+  border-radius: 4px;
+  box-shadow:
+    0 1.5rem 3rem -1rem var(--ombre),
+    0 0 2.5rem -0.5rem color-mix(in srgb, var(--halo) 38%, transparent);
+}
+
+.cadre__image {
+  display: block;
+  width: 100%;
+  max-width: 100%;
+  height: auto;
+  max-height: 32rem;
+  object-fit: contain;
+  filter: saturate(calc(1 - 0.6 * var(--voile, 0))) brightness(calc(1 - 0.2 * var(--voile, 0)));
+  transition: filter 1.2s ease;
+}
+
+/* Le voile monte depuis le bas quand le souvenir pâlit ; il ne couvre jamais tout. */
+.cadre__voile {
+  position: absolute;
+  right: 0.6rem;
+  bottom: 0.6rem;
+  left: 0.6rem;
+  height: calc((100% - 1.2rem) * var(--voile, 0) * 0.92);
+  /* Une brume pâle, pas une ombre : le souvenir blanchit et se brouille. */
+  background: linear-gradient(
+    to top,
+    color-mix(in srgb, var(--brume) 50%, transparent),
+    color-mix(in srgb, var(--brume) 28%, transparent) 70%,
+    color-mix(in srgb, var(--remanence) 12%, transparent)
+  );
+  backdrop-filter: blur(2.5px) saturate(0.5);
+  box-shadow: 0 -1px 0 color-mix(in srgb, var(--remanence) 45%, transparent);
+  pointer-events: none;
+  transition: height 1.4s cubic-bezier(0.22, 0.7, 0.2, 1);
+  animation: voile-monte 2.4s 0.4s cubic-bezier(0.22, 0.7, 0.2, 1) both;
+}
+
+.cadre[data-nette] .cadre__voile {
+  box-shadow: none;
+}
+
+@keyframes voile-monte {
+  from {
+    height: 0;
+  }
+}
+
+.cadre__etiquette {
+  position: absolute;
+  top: 1.1rem;
+  left: 1.1rem;
+  padding: 0.2rem 0.65rem;
+  font-family: var(--mono);
+  font-size: 0.6875rem;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--papier);
+  background: var(--halo);
+  border-radius: 999px;
+}
+
+.cadre__legende {
+  max-width: 42rem;
+  font-size: 0.875rem;
+  color: var(--texte-2);
+}
+
+.cadre__legende a {
+  overflow-wrap: anywhere;
+}
+
+.cadre__nature {
+  color: var(--halo);
+}
+
+.cadre__nette {
+  min-height: 2.75rem;
+  padding: 0.4rem 1.1rem;
+  font: inherit;
+  font-size: 0.9375rem;
+  color: var(--texte);
+  background: transparent;
+  border: 1px solid color-mix(in srgb, var(--brume) 45%, transparent);
+  border-radius: 999px;
+  cursor: pointer;
+}
+
+.cadre__nette:hover {
+  border-color: var(--brume);
+}
+
+/* Enfoncé : une coche, pas seulement une couleur. */
+.cadre__nette[aria-pressed="true"] {
+  background: color-mix(in srgb, var(--accent) 10%, transparent);
+  border-color: var(--texte);
+}
+
+.cadre__nette[aria-pressed="true"]::before {
+  content: "✓ ";
+}
+
+/* Le corps : le cartel à gauche, la mémoire commune à droite, qui reste en vue. */
+.fiche__corps {
+  display: grid;
+  gap: 2.5rem 4rem;
+  align-items: start;
+}
+
+.fiche .fiche__texte {
+  max-width: var(--lecture);
+  margin: 0;
+}
+
+@media (min-width: 60rem) {
+  .fiche__corps {
+    grid-template-columns: minmax(0, var(--lecture)) minmax(17rem, 21rem);
+    justify-content: space-between;
+  }
+
+  .fiche .memoire-souvenir {
+    position: sticky;
+    top: 1.5rem;
+  }
+}
+
+.fiche .memoire-souvenir {
+  margin: 0;
+  padding: 1.75rem 1.5rem 1.5rem;
+  background:
+    radial-gradient(
+      ellipse 90% 70% at 50% 0%,
+      color-mix(in srgb, var(--halo) 13%, transparent),
+      transparent 70%
+    ),
+    var(--surface);
+  border: 1px solid color-mix(in srgb, var(--halo) 40%, transparent);
+  border-radius: 6px;
+  box-shadow: 0 0 3rem -1rem color-mix(in srgb, var(--halo) 45%, transparent);
+}
+
+/* Presque effacé : le cadre se défait en pointillé, en plus du mot et du pictogramme. */
+.fiche--presque-efface .memoire-souvenir {
+  border-style: dashed;
+}
+
+.fiche .memoire-souvenir__etat {
+  margin: 0 0 1rem;
+  font-family: var(--serif);
+  font-size: 1.6rem;
+}
+
+.nettete__texte {
+  margin: 0 0 0.4rem;
+  font-family: var(--mono);
+  font-size: 0.8125rem;
+  color: var(--texte-2);
+}
+
+.nettete__jauge {
+  display: block;
+  height: 6px;
+  margin-bottom: 1.25rem;
+  overflow: hidden;
+  background: var(--filet);
+  border-radius: 3px;
+}
+
+.nettete__part {
+  display: block;
+  width: calc(var(--nettete, 1) * 100%);
+  height: 100%;
+  background: linear-gradient(90deg, color-mix(in srgb, var(--halo) 45%, transparent), var(--halo));
+  box-shadow: 0 0 0.75rem var(--halo);
+  transition: width 1.2s ease;
+}
+
+.fiche .raviver {
+  margin-top: 1.5rem;
+}
+
+.fiche .bouton-raviver {
+  width: 100%;
+  justify-content: center;
+  min-height: 3.25rem;
+  font-size: 1.0625rem;
+}
+
+/* Un souvenir qui pâlit appelle davantage : le bouton luit déjà. */
+.fiche--voile .bouton-raviver,
+.fiche--presque-efface .bouton-raviver {
+  box-shadow: 0 0 1.75rem color-mix(in srgb, var(--accent) 28%, transparent);
+}
+
+.fiche .memoire-souvenir__registre {
+  margin: 1rem 0 0;
+  font-size: 0.9375rem;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cadre__image,
+  .cadre__voile,
+  .nettete__part {
+    transition: none;
+    animation: none;
+  }
+}
+
+@media print {
+  .fiche::before,
+  .cadre__voile,
+  .cadre__etiquette,
+  .cadre__nette {
+    display: none;
+  }
+
+  .cadre__image {
+    filter: none;
+  }
+}
+
 /* ---------- Introuvable ---------- */
 
 .introuvable {
@@ -885,7 +1315,7 @@ main {
   width: 1em;
   height: 1em;
   overflow: visible;
-  color: var(--lueur);
+  color: var(--accent);
   filter: drop-shadow(0 0 0.12em color-mix(in srgb, currentColor 55%, transparent));
 }
 
@@ -979,13 +1409,13 @@ main {
   0% {
     opacity: 0;
     filter: blur(0.12em);
-    color: #fff;
+    color: var(--accent);
     transform: translateY(0.05em);
   }
   30% {
     opacity: 1;
     filter: blur(0);
-    color: #fff8e6;
+    color: var(--accent);
     text-shadow:
       0 0 0.2em var(--lueur),
       0 0 0.7em var(--lueur);
@@ -1003,7 +1433,7 @@ main {
   width: 0.14em;
   height: 0.14em;
   border-radius: 50%;
-  background: #fff;
+  background: var(--lueur);
   box-shadow:
     0 0 0.25em 0.08em var(--lueur),
     0 0 1em 0.3em color-mix(in srgb, var(--lueur) 50%, transparent);
@@ -1042,17 +1472,17 @@ main {
 
 /* ---------- Le cadre : un seul modèle pour tout ce qui se pose sur la lumière ---------- */
 
-/* Sombre, presque opaque, un filet lumineux fin, un rayon et des marges réguliers.
+/* Ivoire, presque opaque, un filet d'or fin, un rayon et des marges réguliers.
    Pas de flou d'arrière-plan : au-dessus de la toile animée, il se recalcule à chaque image. */
 .cadre {
   --bord: var(--accent);
   color: var(--texte);
-  background: rgb(6 9 22 / 0.92);
-  border: 1px solid color-mix(in srgb, var(--bord) 30%, transparent);
+  background: var(--panneau);
+  border: 1px solid color-mix(in srgb, var(--bord) 45%, transparent);
   border-radius: 0.75rem;
   box-shadow:
-    0 0 0 1px rgb(255 255 255 / 0.03) inset,
-    0 0.75rem 2.5rem rgb(0 0 0 / 0.5),
+    0 0 0 1px rgb(255 255 255 / 0.55) inset,
+    0 0.75rem 2.5rem var(--ombre),
     0 0 1.75rem color-mix(in srgb, var(--bord) 8%, transparent);
 }
 
@@ -1112,7 +1542,7 @@ html.mode-scene main {
 :where(html.mode-scene) .barre {
   position: fixed;
   inset: 0 0 auto;
-  background: linear-gradient(to bottom, rgb(5 7 15 / 0.92), rgb(5 7 15 / 0));
+  background: linear-gradient(to bottom, rgb(246 239 226 / 0.94), rgb(246 239 226 / 0));
 }
 
 .seuil--scene {
@@ -1137,8 +1567,8 @@ html.mode-scene main {
   pointer-events: none;
   transform: translateX(-50%);
   text-shadow:
-    0 0 1em #05070f,
-    0 0 0.35em #05070f;
+    0 0 1em #f6efe2,
+    0 0 0.35em #f6efe2;
   transition:
     opacity 0.6s,
     transform 0.6s;
@@ -1167,7 +1597,7 @@ html.mode-scene main {
   left: 0.5rem;
   z-index: 8;
   padding: 0.6rem 1rem;
-  background: var(--accent);
+  background: var(--dore);
   color: var(--nuit);
   font-weight: 600;
   text-decoration: none;
@@ -1207,7 +1637,7 @@ html.mode-scene main {
 
 .croix:hover {
   color: var(--texte);
-  background: rgb(255 255 255 / 0.08);
+  background: rgb(138 90 0 / 0.08);
 }
 
 /* ---------- Le rail : salle, puis temps, puis souvenir ---------- */
@@ -1224,6 +1654,61 @@ html.mode-scene main {
   transition:
     opacity 0.35s,
     transform 0.35s;
+}
+
+/* Dehors : le cartouche d'entrée, posé au-dessus du rail, devant les portes. */
+.seuil-entree {
+  position: absolute;
+  left: 50%;
+  bottom: calc(var(--rail-h, 6rem) + max(0.75rem, env(safe-area-inset-bottom)) + 1rem);
+  z-index: 4;
+  display: grid;
+  justify-items: center;
+  gap: 0.35rem;
+  width: min(22rem, calc(100% - 1.5rem));
+  padding: 0.9rem 1.25rem 1rem;
+  border-radius: 1.1rem;
+  text-align: center;
+  transform: translateX(-50%);
+}
+
+.seuil-entree__titre {
+  margin: 0;
+  font-family: var(--serif);
+  font-size: 1.35rem;
+  font-weight: 500;
+  color: var(--texte);
+}
+
+.seuil-entree__texte {
+  margin: 0;
+  font-size: 0.9375rem;
+  color: var(--texte-2);
+}
+
+.seuil-entree__bouton {
+  margin-top: 0.4rem;
+  min-width: 9rem;
+  min-height: 2.9rem;
+  padding: 0.55rem 1.6rem;
+  border: 0;
+  border-radius: 999px;
+  background: var(--dore);
+  color: var(--nuit);
+  font: inherit;
+  font-size: 1.1rem;
+  font-weight: 600;
+  cursor: pointer;
+  box-shadow: 0 0 1.2rem color-mix(in srgb, var(--accent) 45%, transparent);
+}
+
+.seuil-entree__bouton:hover {
+  box-shadow: 0 0 1.8rem color-mix(in srgb, var(--accent) 70%, transparent);
+}
+
+.seuil-entree__bouton:focus-visible {
+  outline: 3px solid var(--texte);
+  outline-offset: 3px;
 }
 
 .rail__haut {
@@ -1272,7 +1757,7 @@ html.mode-scene main {
   font: inherit;
   font-size: 1rem;
   color: var(--texte);
-  background: rgb(255 255 255 / 0.04);
+  background: rgb(138 90 0 / 0.04);
   border: 1px solid color-mix(in srgb, var(--accent) 22%, transparent);
   border-radius: 999px;
   cursor: pointer;
@@ -1342,7 +1827,11 @@ html.mode-scene main {
   right: 0;
   height: 2px;
   border-radius: 2px;
-  background: linear-gradient(to right, var(--lueur) 0 50%, var(--aurore) 52.5% 100%);
+  background: linear-gradient(
+    to right,
+    var(--trait-archive) 0 50%,
+    var(--trait-rapporte) 52.5% 100%
+  );
   opacity: 0.55;
 }
 
@@ -1375,11 +1864,11 @@ html.mode-scene main {
 }
 
 .temps__point--hier {
-  color: var(--lueur);
+  color: var(--trait-archive);
 }
 
 .temps__point--demain {
-  color: var(--aurore);
+  color: var(--trait-rapporte);
 }
 
 .temps__point:hover::before,
@@ -1397,7 +1886,7 @@ html.mode-scene main {
   font-size: 1rem;
   white-space: nowrap;
   color: var(--texte);
-  background: rgb(6 9 22 / 0.95);
+  background: var(--panneau);
   border: 1px solid color-mix(in srgb, currentColor 40%, transparent);
   border-radius: 0.5rem;
   pointer-events: none;
@@ -1436,7 +1925,7 @@ html.mode-scene main {
 
 .pastille:hover {
   box-shadow:
-    0 0.75rem 2.5rem rgb(0 0 0 / 0.5),
+    0 0.75rem 2.5rem var(--ombre),
     0 0 1.6rem color-mix(in srgb, var(--alerte) 30%, transparent);
 }
 
@@ -1523,7 +2012,7 @@ html.mode-scene main {
 }
 
 .tiroir__corps button:hover {
-  background: rgb(255 255 255 / 0.06);
+  background: rgb(138 90 0 / 0.06);
 }
 
 .tiroir .tiroir__salle {
@@ -1584,7 +2073,7 @@ html.mode-scene main {
 .commutateur {
   display: flex;
   padding: 0.2rem;
-  background: rgb(6 9 22 / 0.85);
+  background: var(--panneau);
   border: 1px solid color-mix(in srgb, var(--accent) 25%, transparent);
   border-radius: 999px;
 }
@@ -1611,7 +2100,7 @@ html.mode-scene main {
 
 .commutateur__choix[aria-current="page"] {
   color: var(--nuit);
-  background: var(--accent);
+  background: var(--dore);
 }
 
 .barre__droite {
@@ -1632,7 +2121,7 @@ html.mode-scene main {
   font: inherit;
   font-size: 1rem;
   color: var(--texte-2);
-  background: rgb(6 9 22 / 0.6);
+  background: rgb(251 246 236 / 0.7);
   border: 1px solid transparent;
   border-radius: 999px;
   cursor: pointer;
@@ -1782,10 +2271,7 @@ html.mode-scene main {
   height: 3.5rem;
   margin: -1.75rem 0 0 -1.75rem;
   border-radius: 50%;
-  background: conic-gradient(
-    var(--accent) calc(var(--pose, 0) * 360deg),
-    rgb(255 255 255 / 0.12) 0
-  );
+  background: conic-gradient(var(--accent) calc(var(--pose, 0) * 360deg), rgb(60 40 15 / 0.18) 0);
   -webkit-mask: radial-gradient(circle, transparent 58%, #000 61%);
   mask: radial-gradient(circle, transparent 58%, #000 61%);
   filter: drop-shadow(0 0 0.4rem var(--accent));
@@ -1947,7 +2433,7 @@ html.mode-scene main {
 .reglages select {
   font: inherit;
   color: var(--texte);
-  background: rgb(6 9 22 / 0.92);
+  background: var(--panneau);
   border: 1px solid color-mix(in srgb, var(--accent) 30%, transparent);
   border-radius: 999px;
   padding: 0.3rem 0.75rem;
@@ -2010,7 +2496,7 @@ html.mode-scene main {
   font-family: var(--mono);
   font-size: 0.875rem;
   color: var(--texte);
-  background: rgb(6 9 22 / 0.92);
+  background: var(--panneau);
   border: 1px solid var(--filet);
   border-radius: 0.375rem;
 }
@@ -2047,7 +2533,7 @@ html.mode-scene main {
     opacity 0.35s,
     transform 0.35s;
   box-shadow:
-    0 0.75rem 2.5rem rgb(0 0 0 / 0.5),
+    0 0.75rem 2.5rem var(--ombre),
     0 0 2.25rem color-mix(in srgb, var(--accent) 30%, transparent);
 }
 
@@ -2077,7 +2563,7 @@ html.mode-scene main {
   position: absolute;
   inset: 0;
   overflow: hidden;
-  background: #05070f;
+  background: #e9e1d2;
 }
 
 .scene__toile,
@@ -2124,6 +2610,22 @@ html.mode-scene main {
   font-family: var(--serif);
 }
 
+/* Le rappel des commandes de marche : sur le sol, au centre, jusqu'au premier pas. */
+.scene__consigne {
+  position: absolute;
+  top: 60%;
+  left: 50%;
+  width: max-content;
+  max-width: calc(100vw - 2rem);
+  margin: 0;
+  padding: 0.5rem 1rem;
+  font-size: 0.95rem;
+  line-height: 1.35;
+  text-align: center;
+  pointer-events: none;
+  transform: translateX(-50%);
+}
+
 .scene__bulle-annee {
   flex: none;
   font-family: var(--mono);
@@ -2131,11 +2633,11 @@ html.mode-scene main {
 }
 
 .scene__bulle-annee--archive {
-  color: var(--lueur);
+  color: var(--trait-archive);
 }
 
 .scene__bulle-annee--rapporte {
-  color: var(--aurore);
+  color: var(--trait-rapporte);
 }
 
 /* ---------- Le cartel posé sur la scène ---------- */
@@ -2151,7 +2653,7 @@ html.mode-scene main {
   overflow: auto;
   padding: 1.5rem 1.6rem 1.25rem;
   /* Pas de flou d'arrière-plan : au-dessus d'une toile animée, il se recalcule à chaque image. */
-  background: rgb(6 9 22 / 0.95);
+  background: var(--panneau);
   pointer-events: auto;
   transform: translateY(-50%);
   animation: cartel-entree 0.45s cubic-bezier(0.2, 0.7, 0.2, 1) both;
@@ -2186,8 +2688,8 @@ html.mode-scene main {
 .cartel-scene[data-eclat] {
   border-color: color-mix(in srgb, var(--bord) 70%, transparent);
   box-shadow:
-    0 0 0 1px rgb(255 255 255 / 0.03) inset,
-    0 0.75rem 2.5rem rgb(0 0 0 / 0.5),
+    0 0 0 1px rgb(255 255 255 / 0.55) inset,
+    0 0.75rem 2.5rem var(--ombre),
     0 0 3rem color-mix(in srgb, var(--bord) 30%, transparent);
 }
 
@@ -2252,7 +2754,7 @@ html.mode-scene main {
 
 @keyframes compte {
   0% {
-    color: #fff;
+    color: var(--accent);
     transform: translateY(-0.4em) scale(1.12);
     text-shadow: 0 0 0.8em var(--bord);
   }
@@ -2437,7 +2939,7 @@ kbd {
   z-index: 50;
   display: grid;
   place-items: center;
-  background: #03050c;
+  background: var(--fond);
   pointer-events: none;
 }
 
@@ -2471,7 +2973,7 @@ kbd {
 @keyframes rideau-sortie {
   0%,
   20% {
-    background-color: #03050c;
+    background-color: var(--fond);
   }
   100% {
     background-color: transparent;
@@ -2700,4 +3202,420 @@ html:not(.polices-pretes) .seuil__titre .logo circle {
     left: 28%;
     max-width: min(28rem, 50vw);
   }
+}
+
+/* ---------- Le registre ---------- */
+
+.registre {
+  max-width: 60rem;
+  margin: var(--marge) auto;
+}
+
+.registre__souvenir {
+  padding: 1.25rem;
+  margin-bottom: 1.25rem;
+  overflow-x: auto;
+}
+
+.registre table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.registre th,
+.registre td {
+  padding: 0.4rem 0.75rem;
+  text-align: left;
+  border-bottom: 1px solid var(--filet);
+}
+
+.registre td:first-child,
+.registre td:nth-child(3) {
+  font-family: var(--mono);
+}
+
+/* ---------- L'exposition éphémère ---------- */
+
+.ephemere {
+  width: min(60rem, calc(100% - (2 * var(--marge))));
+  margin: 2rem auto;
+  padding: 0;
+}
+
+.ephemere__liste {
+  list-style: none;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(17rem, 1fr));
+  gap: 1.25rem;
+}
+
+.ephemere__carte {
+  padding: 1.25rem;
+  display: grid;
+  gap: 0.75rem;
+  min-width: 0;
+  color: var(--texte);
+  background: var(--surface);
+  border: 1px solid var(--filet);
+  border-radius: 0.5rem;
+}
+
+.ephemere__titre {
+  font-family: var(--serif);
+  font-size: 1.25rem;
+  margin: 0;
+}
+
+.ephemere__annonce {
+  color: var(--accent);
+  min-height: 1.6em;
+}
+
+/* ---------- Zoom 200 % et petit écran ---------- */
+
+.barre,
+.pied__salles,
+.fil,
+.ephemere__liste {
+  flex-wrap: wrap;
+  min-width: 0;
+}
+
+:where(.barre a, .pied a, .fil a, .ephemere a, .commutateur__choix) {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+}
+
+/* ---------- Les défis ---------- */
+
+.defis {
+  max-width: 60rem;
+  margin: var(--marge) auto;
+}
+
+.defis__intro {
+  max-width: 42rem;
+  color: var(--texte-2);
+}
+
+.defis__liste {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 24rem), 1fr));
+  gap: 1.25rem;
+  margin: 2rem 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.defi {
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+  padding: 1.5rem;
+}
+
+.defi > * {
+  margin: 0;
+}
+
+.defi__nom {
+  font-size: 1.5rem;
+}
+
+.defi__porteur {
+  font-size: 0.875rem;
+  color: var(--texte-2);
+}
+
+.defi__acces {
+  margin-top: auto;
+  padding-top: 0.6rem;
+  border-top: 1px solid var(--filet);
+}
+
+.defi__acces > * {
+  margin: 0.4rem 0 0;
+}
+
+.defi__lien {
+  display: inline-flex;
+  align-items: center;
+  min-height: 2.75rem;
+  font-weight: 600;
+}
+
+.defi__consigne,
+.defi__precision {
+  font-size: 0.875rem;
+  color: var(--texte-2);
+}
+
+/* Les documents du jury : une ligne de liens, chacun assez grand pour le doigt. */
+.defi__documents ul {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 1.25rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.defi__documents a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 2.75rem;
+  font-weight: 600;
+}
+
+/* La commande se copie d'un bloc : un triple clic la sélectionne entière. */
+.defi__commande {
+  padding: 0.6rem 0.8rem;
+  overflow-x: auto;
+  font-family: var(--mono);
+  font-size: 0.875rem;
+  border: 1px solid var(--filet);
+  border-radius: 0.4rem;
+  user-select: all;
+}
+
+/* ---------- La visite guidée en pages : un souvenir à la fois ---------- */
+
+.guidee__entete {
+  max-width: var(--lecture);
+  margin: 0 auto;
+  padding: clamp(1.5rem, 5vh, 3rem) 0 0;
+}
+
+.guidee__salle {
+  margin-bottom: 1rem;
+}
+
+.guidee__pas {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem 1rem;
+}
+
+.guidee__lien {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  min-width: 2.75rem;
+  min-height: 2.75rem;
+  padding: 0 1.1rem;
+  color: var(--texte);
+  text-decoration: none;
+  border: 1px solid color-mix(in srgb, var(--accent) 30%, transparent);
+  border-radius: 999px;
+  transition:
+    color 0.2s,
+    border-color 0.2s,
+    box-shadow 0.2s;
+}
+
+.guidee__lien--fort {
+  color: var(--accent);
+  border-color: color-mix(in srgb, var(--accent) 60%, transparent);
+}
+
+.guidee__lien:not(.guidee__lien--inactif):hover {
+  color: var(--accent);
+  border-color: color-mix(in srgb, var(--accent) 70%, transparent);
+  box-shadow: 0 0 1.1rem color-mix(in srgb, var(--accent) 30%, transparent);
+}
+
+.guidee__lien--inactif {
+  opacity: 0.35;
+}
+
+.guidee__place {
+  display: grid;
+  justify-items: center;
+  gap: 0.35rem;
+  margin: 0;
+  font-family: var(--mono);
+  font-size: 0.9375rem;
+  color: var(--texte-2);
+}
+
+.guidee__rang {
+  color: var(--texte);
+}
+
+.guidee__jauge {
+  display: block;
+  width: 7rem;
+  height: 2px;
+  background: var(--filet);
+}
+
+.guidee__jauge span {
+  display: block;
+  height: 100%;
+  background: linear-gradient(90deg, var(--trait-archive), var(--trait-rapporte));
+}
+
+.guidee__auto {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 1rem;
+  margin: 1rem 0 0;
+}
+
+.guidee__bouton {
+  font: inherit;
+  background: none;
+  cursor: pointer;
+}
+
+.guidee__etat {
+  font-size: 0.9375rem;
+  color: var(--texte-2);
+}
+
+.guidee__trait {
+  margin-top: 2rem;
+}
+
+/* Un trait plus petit que sur la fiche : le cartel reste à portée, sans long défilement. */
+.guidee__trait .trait--grand {
+  max-width: min(26rem, 100%);
+}
+
+.guidee__fiche {
+  margin: 0 0 2rem;
+}
+
+.guidee__fin {
+  padding-top: 2rem;
+  border-top: 1px solid var(--filet);
+}
+
+.guidee__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+}
+
+/* Écran étroit : la place sur sa ligne, Précédent et Suivant de part et d'autre en dessous. */
+@media (max-width: 30rem) {
+  .guidee__place {
+    order: -1;
+    flex: 1 1 100%;
+  }
+}
+
+/* ---------- La sortie ---------- */
+
+.sortie {
+  max-width: 60rem;
+  margin-inline: auto;
+  padding-inline: var(--marge);
+}
+
+.sortie__dessin {
+  display: grid;
+  max-width: 28rem;
+  margin-inline: auto;
+}
+
+/* Tous les traits dans la même case : ils se superposent. */
+.sortie__dessin > * {
+  grid-area: 1 / 1;
+}
+
+.sortie__liste {
+  list-style: none;
+  padding: 0;
+  display: grid;
+  gap: 0.75rem;
+}
+
+.sortie__liste li {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+}
+
+/* ---------- La sortie : la promesse et le livre d'or ---------- */
+
+.sortie__choix {
+  display: grid;
+  gap: 0.25rem;
+  margin: 2rem 0 1rem;
+  padding: 1rem;
+  border: 1px solid color-mix(in srgb, var(--texte-2) 35%, transparent);
+  border-radius: 0.75rem;
+}
+
+.sortie__choix legend {
+  padding-inline: 0.5rem;
+  color: var(--accent);
+}
+
+/* Chaque choix est une cible d'au moins 44 px de haut, toute la ligne est cliquable. */
+.sortie__option {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  min-height: 44px;
+  padding-inline: 0.5rem;
+  border-radius: 0.5rem;
+  cursor: pointer;
+}
+
+.sortie__option input {
+  width: 1.25rem;
+  height: 1.25rem;
+  margin: 0;
+  flex: none;
+  accent-color: var(--accent);
+}
+
+.sortie__option:has(input:focus-visible) {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.sortie__bouton {
+  min-height: 44px;
+  padding: 0.6rem 1.4rem;
+  font: inherit;
+  color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 6%, transparent);
+  border: 1px solid var(--accent);
+  border-radius: 999px;
+  cursor: pointer;
+}
+
+.sortie__bouton:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 3px;
+}
+
+.sortie__bouton:disabled {
+  color: var(--texte-2);
+  border-color: color-mix(in srgb, var(--texte-2) 50%, transparent);
+  background: transparent;
+  cursor: not-allowed;
+}
+
+.sortie__livre {
+  margin-top: 3rem;
+}
+
+.sortie__promesses {
+  display: grid;
+  gap: 0.5rem;
+  padding-left: 1.5rem;
+}
+
+.sortie__promesses li span {
+  margin-left: 0.75rem;
+  color: var(--texte-2);
 }

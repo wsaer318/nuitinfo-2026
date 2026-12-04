@@ -101,18 +101,18 @@ son test. L'interface se vérifie dans le navigateur avec `quickstart.md`.
 
 ## Phase 7: User Story 5 - Exposition éphémère et registre (P5)
 
-- [ ] T038 [P] [US5] Écrire la page de l'exposition éphémère dans `src/web/pages/Ephemere.tsx` et sa route
-- [ ] T039 [P] [US5] Écrire la page du registre (visites par souvenir, total égal au compteur) dans `src/web/pages/Registre.tsx` et sa route
+- [x] T038 [P] [US5] Écrire la page de l'exposition éphémère dans `src/web/pages/Ephemere.tsx` et sa route
+- [x] T039 [P] [US5] Écrire la page du registre (visites par souvenir, total égal au compteur) dans `src/web/pages/Registre.tsx` et sa route
 
 ## Phase 8: User Story 4 - Visite guidée (P4)
 
-- [ ] T040 [US4] Écrire la caméra sur rails avec pause, reprise, suivant, sortie dans `src/web/visite3d/guide.ts`
-- [ ] T041 [US4] Écrire la visite guidée en pages dans `src/web/pages/Guidee.tsx` et sa route
+- [x] T040 [US4] Écrire la caméra sur rails avec pause, reprise, suivant, sortie dans `src/web/visite3d/guide.ts`
+- [x] T041 [US4] Écrire la visite guidée en pages dans `src/web/pages/Guidee.tsx` et sa route
 
 ## Phase 9: User Story 6 - Sortie et livre d'or (P6)
 
-- [ ] T042 [US6] Ajouter `promettre()` et `promesses()` au musée (`src/core/musee.ts`) et les routes `/api/promesses` (`src/server/routes-musee.ts`), avec leurs tests
-- [ ] T043 [US6] Écrire la page de sortie (souvenirs ravivés pendant la visite, traits réunis, promesse, compteurs) dans `src/web/pages/Sortie.tsx` et sa route
+- [x] T042 [US6] Ajouter `promettre()` et `promesses()` au musée (`src/core/musee.ts`) et les routes `/api/promesses` (`src/server/routes-musee.ts`), avec leurs tests
+- [x] T043 [US6] Écrire la page de sortie (souvenirs ravivés pendant la visite, traits réunis, promesse, compteurs) dans `src/web/pages/Sortie.tsx` et sa route
 
 ## Phase 10: Finitions
 
