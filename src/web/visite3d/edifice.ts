@@ -3407,6 +3407,13 @@ export function creerScene(o: OptionsScene): Scene {
 
     function animer(dt: number, t: number): boolean {
       let bouge = false;
+      // Les portes s'ouvrent quand on s'en approche, du parvis comme du vestibule, et se
+      // referment derrière soi. Pendant une entrée par le bouton, elles restent ouvertes.
+      if (!vol && !entreeA) {
+        const pres = pos.y > -1 && Math.abs(pos.x) < 9 && pos.z > -4.5 && pos.z < 9;
+        portesVoulues = pres ? 1 : 0;
+        if (reduit) portes = portesVoulues;
+      }
       // Les portes.
       if (Math.abs(portes - portesVoulues) > 1e-3) {
         portes +=
@@ -3598,10 +3605,17 @@ export function creerScene(o: OptionsScene): Scene {
         const p = marcher(pos, pos.x + dx / n, pos.z + dz / n, portes > 0.6);
         Object.assign(pos, p);
       }
-      // Dedans, c'est sous le toit : le long des ailes ou derrière le fond, on reste dehors.
+      // Passer les portes à pied, dans un sens ou dans l'autre : un pas à la fois, on
+      // compare la position à l'état, pas à celle d'avant ce pas. Dedans, c'est sous le
+      // toit : le long des ailes ou derrière le fond, on reste dehors.
       if (dehors && pos.z < -1 && Math.abs(pos.x) < DEMI_LARGEUR && pos.z > Z_FOND) {
         dehors = false;
         rappels.porte(true);
+      } else if (!dehors && pos.z > 1.5 && pos.y > -1) {
+        // Sorti à pied, par les portes ouvertes : on est devant le musée.
+        dehors = true;
+        vise = null;
+        rappels.porte(false);
       }
       sale = true;
     }
