@@ -7,7 +7,7 @@ un serveur MCP en HTTP : un assistant y parcourt les salles, lit les souvenirs e
 la personne, ravive un souvenir qui s'efface. Ce ravivage compte comme une visite, visible par tous
 sur le site.
 
-- Serveur : à compléter au déploiement (ticket #15) : l'adresse publique du site, suivie de `/mcp`
+- Serveur : `https://remanence.51.178.84.135.nip.io/mcp`
 - Brancher un client : [`src/defis/ia-qu-a-demander/README.md`](../../src/defis/ia-qu-a-demander/README.md)
 - Code : `src/defis/ia-qu-a-demander/`, SDK officiel `@modelcontextprotocol/server`
 

@@ -12,13 +12,13 @@ commande a répondu en moins de 0,03 seconde.
 ## Les commandes
 
 ```
-curl -sL --max-time 10 https://ADRESSE-DU-SITE/
-curl -sL https://ADRESSE-DU-SITE/salles
-curl -sL https://ADRESSE-DU-SITE/salles/explorer
-curl -sL https://ADRESSE-DU-SITE/souvenirs/onde-gravitationnelle-2015
-curl -sL -X POST https://ADRESSE-DU-SITE/souvenirs/onde-gravitationnelle-2015/raviver
-curl -sL https://ADRESSE-DU-SITE/ephemere
-curl -sL https://ADRESSE-DU-SITE/ | grep "<"
+curl -sL --max-time 10 https://remanence.51.178.84.135.nip.io/
+curl -sL https://remanence.51.178.84.135.nip.io/salles
+curl -sL https://remanence.51.178.84.135.nip.io/salles/explorer
+curl -sL https://remanence.51.178.84.135.nip.io/souvenirs/onde-gravitationnelle-2015
+curl -sL -X POST https://remanence.51.178.84.135.nip.io/souvenirs/onde-gravitationnelle-2015/raviver
+curl -sL https://remanence.51.178.84.135.nip.io/ephemere
+curl -sL https://remanence.51.178.84.135.nip.io/ | grep "<"
 ```
 
 Sous Windows, taper `curl.exe` (et `findstr "<"` à la place de `grep "<"`).
@@ -26,7 +26,7 @@ Sous Windows, taper `curl.exe` (et `findstr "<"` à la place de `grep "<"`).
 ## L'accueil (palier éliminatoire)
 
 ```
-curl -sL --max-time 10 https://ADRESSE-DU-SITE/
+curl -sL --max-time 10 https://remanence.51.178.84.135.nip.io/
 ```
 
 
@@ -58,7 +58,7 @@ curl -sL --max-time 10 https://ADRESSE-DU-SITE/
 ## Les six salles
 
 ```
-curl -sL https://ADRESSE-DU-SITE/salles
+curl -sL https://remanence.51.178.84.135.nip.io/salles
 ```
 
 
@@ -98,7 +98,7 @@ curl -sL https://ADRESSE-DU-SITE/salles
 ## Une salle
 
 ```
-curl -sL https://ADRESSE-DU-SITE/salles/explorer
+curl -sL https://remanence.51.178.84.135.nip.io/salles/explorer
 ```
 
 
@@ -132,7 +132,7 @@ curl -sL https://ADRESSE-DU-SITE/salles/explorer
 ## Un souvenir et son trait en braille
 
 ```
-curl -sL https://ADRESSE-DU-SITE/souvenirs/onde-gravitationnelle-2015
+curl -sL https://remanence.51.178.84.135.nip.io/souvenirs/onde-gravitationnelle-2015
 ```
 
 
@@ -177,7 +177,7 @@ curl -sL https://ADRESSE-DU-SITE/souvenirs/onde-gravitationnelle-2015
 ## Raviver un souvenir (l'interaction)
 
 ```
-curl -sL -X POST https://ADRESSE-DU-SITE/souvenirs/onde-gravitationnelle-2015/raviver
+curl -sL -X POST https://remanence.51.178.84.135.nip.io/souvenirs/onde-gravitationnelle-2015/raviver
 ```
 
 
@@ -213,7 +213,7 @@ raviver. » et ne compte rien de plus.
 ## L'exposition éphémère
 
 ```
-curl -sL https://ADRESSE-DU-SITE/ephemere
+curl -sL https://remanence.51.178.84.135.nip.io/ephemere
 ```
 
 
@@ -246,7 +246,7 @@ curl -sL https://ADRESSE-DU-SITE/ephemere
 ## Aucune balise HTML
 
 ```
-curl -sL https://ADRESSE-DU-SITE/ | grep "<"
+curl -sL https://remanence.51.178.84.135.nip.io/ | grep "<"
 ```
 
 Cette commande n'affiche rien : la réponse de la racine ne contient aucun `<`.
