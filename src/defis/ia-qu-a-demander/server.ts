@@ -130,14 +130,43 @@ function inscrire<T>(
   );
 }
 
+/** Ramène une adresse IPv4 vue en IPv6 (`::ffff:192.0.2.1`) à sa forme courte. */
+function adresseCourte(adresse: string): string {
+  return adresse.startsWith('::ffff:') ? adresse.slice(7) : adresse;
+}
+
+/**
+ * Une adresse de la machine ou d'un réseau privé : celle d'un mandataire inverse
+ * placé devant le site (nginx, ou la passerelle de Docker). Jamais celle d'un
+ * client venu d'Internet.
+ */
+export function estMandataire(adresse: string): boolean {
+  const v4 = /^(\d{1,3})\.(\d{1,3})\.\d{1,3}\.\d{1,3}$/.exec(adresse);
+  if (v4) {
+    const a = Number(v4[1]);
+    const b = Number(v4[2]);
+    return a === 127 || a === 10 || (a === 172 && b >= 16 && b <= 31) || (a === 192 && b === 168);
+  }
+  return adresse === '::1' || /^f[cd][0-9a-f]{2}:/i.test(adresse);
+}
+
 /**
  * La session d'un assistant : l'adresse de sa connexion, et rien d'autre.
  * Aucun en-tête ni argument fourni par le client n'y entre : changer de
  * `User-Agent` ou de `Mcp-Session-Id` ne fait pas un nouveau visiteur, ni ne
- * remet à zéro la limite de débit.
+ * remet à zéro la limite de débit. Seule exception : quand la connexion vient
+ * d'un mandataire inverse (adresse locale ou privée), l'adresse est celle qu'il
+ * transmet par `X-Real-IP`, qu'il réécrit lui-même. Un client venu d'Internet
+ * qui envoie cet en-tête n'en tire rien.
  */
 export function sessionDe(c: Context): string {
-  const adresse = c.env?.incoming ? getConnInfo(c).remote.address : undefined;
+  const brute = c.env?.incoming ? getConnInfo(c).remote.address : undefined;
+  const connexion = brute === undefined ? undefined : adresseCourte(brute);
+  const relayee =
+    connexion !== undefined && estMandataire(connexion)
+      ? c.req.header('X-Real-IP')?.trim()
+      : undefined;
+  const adresse = relayee || connexion;
   const empreinte = createHash('sha256')
     .update(adresse ?? 'adresse inconnue')
     .digest('hex')

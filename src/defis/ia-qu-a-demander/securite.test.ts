@@ -181,6 +181,48 @@ test('session : changer de User-Agent ou de Mcp-Session-Id ne fait pas un nouvea
   expect(musee.etat(ID)?.ravivages).toBe(1);
 });
 
+test('session : derrière un mandataire inverse, chaque client garde sa propre adresse', async () => {
+  // Docker présente le mandataire (nginx) sous l'adresse de sa passerelle, vue en IPv6.
+  const musee = nouveauMusee();
+  const app = await nouvelleApp(musee);
+  const ID = 'expresso-espace-2015';
+  const demande = { id: ID, confirmer: true };
+  const mandataire = '::ffff:172.17.0.1';
+  const un = { 'X-Real-IP': '203.0.113.1' };
+  const deux = { 'X-Real-IP': '203.0.113.2' };
+  const premier = await outil(app, 'raviver_souvenir', demande, un, mandataire);
+  expect(premier.structuredContent).toMatchObject({ resultat: 'accepte', ravivages: 1 });
+  const second = await outil(app, 'raviver_souvenir', demande, deux, mandataire);
+  expect(second.structuredContent).toMatchObject({ resultat: 'accepte', ravivages: 2 });
+  const encore = await outil(app, 'raviver_souvenir', demande, un, mandataire);
+  expect(encore.structuredContent).toMatchObject({ resultat: 'repete', ravivages: 2 });
+});
+
+test("session : X-Real-IP n'est pas cru d'un client venu d'Internet", async () => {
+  const musee = nouveauMusee();
+  const app = await nouvelleApp(musee);
+  const ID = 'expresso-espace-2015';
+  const demande = { id: ID, confirmer: true };
+  const adresse = '203.0.113.50';
+  const premier = await outil(
+    app,
+    'raviver_souvenir',
+    demande,
+    { 'X-Real-IP': '198.51.100.1' },
+    adresse,
+  );
+  expect(premier.structuredContent).toMatchObject({ resultat: 'accepte', ravivages: 1 });
+  const usurpe = await outil(
+    app,
+    'raviver_souvenir',
+    demande,
+    { 'X-Real-IP': '198.51.100.2' },
+    adresse,
+  );
+  expect(usurpe.structuredContent).toMatchObject({ resultat: 'repete', ravivages: 1 });
+  expect(musee.visites(ID)).toHaveLength(1);
+});
+
 // Débit et taille ----------------------------------------------------------
 
 const LISTE = JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/list' });
