@@ -2016,6 +2016,13 @@ export function creerScene(o: OptionsScene): Scene {
         );
         for (let u = e.x1 + 0.3; u < RETOURS.x0 - 0.4; u += 0.6)
           balustresEscaliers.push(new Vector3(s * u, yp, zp0 - 0.19));
+        // Au bout du palier, côté aile, une balustrade ferme le vide jusqu'à la colonnade :
+        // dans l'alignement de celle de la volée de retour.
+        const xg = s * (RETOURS.x1 + 0.175);
+        boite(marbre, s * RETOURS.x1, s * (RETOURS.x1 + 0.4), yp - 0.6, yp, zp0, zp1);
+        boite(marbre, xg - 0.21, xg + 0.21, yp + 1.0, yp + 1.2, zp1 + 0.01, zp0 - 0.4);
+        for (let z = zp1 + 0.4; z < zp0 - 0.7; z += 0.6)
+          balustresEscaliers.push(new Vector3(xg, yp, z));
         // L'arcade sous l'aile du palier : deux murs percés d'un grand arc.
         const a0 = e.x1 + 0.8;
         const a1 = RETOURS.x1 - 0.8;
